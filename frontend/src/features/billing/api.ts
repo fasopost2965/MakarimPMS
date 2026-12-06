@@ -17,6 +17,31 @@ export function listFoliosByStay(stayId: number) {
   return apiRequest<Folio[]>(`/stays/${stayId}/folios`);
 }
 
+// Lot B3 — Multi-Folios (1..5) & transfert atomique de ligne
+export function createSecondaryFolio(
+  stayId: number,
+  input?: { libelle?: string; companyId?: number },
+) {
+  return apiRequest<Folio>(`/stays/${stayId}/folios`, {
+    method: 'POST',
+    body: JSON.stringify(input ?? {}),
+  });
+}
+
+export function transferFolioLine(
+  sourceFolioId: number,
+  lineId: number,
+  targetFolioId: number,
+) {
+  return apiRequest<FolioLine>(
+    `/folios/${sourceFolioId}/lignes/${lineId}/transfer`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ targetFolioId }),
+    },
+  );
+}
+
 export function getFolio(folioId: number) {
   return apiRequest<Folio>(`/folios/${folioId}`);
 }

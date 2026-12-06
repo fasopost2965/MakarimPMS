@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Download, Printer, Send } from 'lucide-react';
+import { ArrowRightLeft, Download, Plus, Printer, Send } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { toastManager } from '@/components/ui/toast';
 import {
   listFoliosByStay,
+  createSecondaryFolio,
+  transferFolioLine,
   generateInvoice,
   downloadInvoicePdf,
   requestInvoiceDelivery,
@@ -85,6 +87,63 @@ export function BillingTabContent({
   const [avoirMotif, setAvoirMotif] = useState('');
   const [avoirSubmitting, setAvoirSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  // Lot B3 — Multi-Folios (1..5) & transfert atomique de lignes
+  const [creatingFolio, setCreatingFolio] = useState(false);
+  const [transferringLineId, setTransferringLineId] = useState<number | null>(
+    null,
+  );
+  const [transferSubmittingId, setTransferSubmittingId] = useState<
+    number | null
+  >(null);
+
+  async function handleCreateSecondaryFolio() {
+    setCreatingFolio(true);
+    setActionError(null);
+    try {
+      const nextNum = folios.length + 1;
+      await createSecondaryFolio(stayId, {
+        libelle: nextNum === 2 ? 'Folio 2 — Extras' : `Folio ${nextNum}`,
+      });
+      toastManager.add({
+        title: `Folio ${nextNum} créé`,
+        description:
+          'Vous pouvez désormais transférer des lignes entre les folios de ce séjour.',
+        type: 'success',
+      });
+      await refetch();
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Erreur de création de folio',
+      );
+    } finally {
+      setCreatingFolio(false);
+    }
+  }
+
+  async function handleTransferLine(
+    sourceFolioId: number,
+    lineId: number,
+    targetFolioId: number,
+  ) {
+    setTransferSubmittingId(lineId);
+    setActionError(null);
+    try {
+      await transferFolioLine(sourceFolioId, lineId, targetFolioId);
+      setTransferringLineId(null);
+      toastManager.add({
+        title: 'Ligne transférée',
+        description: 'La charge a été déplacée vers le folio sélectionné.',
+        type: 'success',
+      });
+      await refetch();
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Erreur de transfert de ligne',
+      );
+    } finally {
+      setTransferSubmittingId(null);
+    }
+  }
 
   async function handleCreateAvoir(invoiceId: number) {
     setAvoirSubmitting(true);
@@ -241,6 +300,34 @@ export function BillingTabContent({
           </Button>
         </div>
       )}
+      {/* Lot B3 — Barre Multi-Folios (1..5) inspirée de Kamra Folio */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 px-3 py-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {folios.map((f, idx) => (
+            <Badge
+              key={f.id}
+              variant={idx === 0 ? 'default' : 'secondary'}
+              className="font-mono text-xs"
+            >
+              #{f.numero ?? idx + 1} · {f.libelle}
+            </Badge>
+          ))}
+        </div>
+        {folios.length < 5 && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-7 text-xs"
+            disabled={creatingFolio}
+            onClick={() => void handleCreateSecondaryFolio()}
+          >
+            <Plus className="mr-1 h-3.5 w-3.5" />
+            {creatingFolio ? 'Création…' : 'Nouveau folio'}
+          </Button>
+        )}
+      </div>
+
       {folios.map((folio) => (
         <div key={folio.id} className="rounded-lg border p-4">
           <div className="mb-3 flex items-center justify-between">
@@ -348,8 +435,62 @@ export function BillingTabContent({
                             Annuler
                           </Button>
                         )}
+                        {/* Lot B3 — transfert de ligne vers un autre folio du même séjour */}
+                        {folios.length > 1 &&
+                          ligne.type !== 'PAIEMENT' &&
+                          !ligne.annulee &&
+                          !folio.invoices.some((i) => i.statut === 'EMISE') && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="h-6 px-2 text-xs"
+                              onClick={() =>
+                                setTransferringLineId(
+                                  transferringLineId === ligne.id
+                                    ? null
+                                    : ligne.id,
+                                )
+                              }
+                            >
+                              <ArrowRightLeft className="mr-1 h-3 w-3" />
+                              Transférer
+                            </Button>
+                          )}
                       </div>
                     </div>
+                    {transferringLineId === ligne.id && (
+                      <div className="flex flex-wrap items-center gap-2 rounded bg-muted/40 px-2 py-1.5 text-xs">
+                        <span className="text-muted-foreground">
+                          Déplacer vers :
+                        </span>
+                        {folios
+                          .filter(
+                            (target) =>
+                              target.id !== folio.id &&
+                              !target.invoices.some((i) => i.statut === 'EMISE'),
+                          )
+                          .map((target) => (
+                            <Button
+                              key={target.id}
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-6 px-2 text-xs"
+                              disabled={transferSubmittingId === ligne.id}
+                              onClick={() =>
+                                void handleTransferLine(
+                                  folio.id,
+                                  ligne.id,
+                                  target.id,
+                                )
+                              }
+                            >
+                              Folio #{target.numero ?? target.id} ({target.libelle})
+                            </Button>
+                          ))}
+                      </div>
+                    )}
                     {ligne.annulee && ligne.motifAnnulation && (
                       <p className="text-muted-foreground text-xs italic">
                         Annulée — {ligne.motifAnnulation}

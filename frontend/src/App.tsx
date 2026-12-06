@@ -23,6 +23,11 @@ const ReservationsCalendarPage = lazy(() =>
     (m) => ({ default: m.ReservationsCalendarPage }),
   ),
 );
+const GroupsPage = lazy(() =>
+  import('@/features/groups/pages/GroupsPage').then((m) => ({
+    default: m.GroupsPage,
+  })),
+);
 const CheckinPage = lazy(() =>
   import('@/features/checkin/pages/CheckinPage').then((m) => ({
     default: m.CheckinPage,
@@ -124,6 +129,7 @@ import {
 export type Tab =
   | 'dashboard'
   | 'reservations'
+  | 'groups'
   | 'checkin'
   | 'housekeeping'
   | 'maintenance'
@@ -362,6 +368,7 @@ function App() {
                   {tab === 'reservations' && (
                     <ReservationsCalendarPage permissions={permissions} />
                   )}
+                  {tab === 'groups' && <GroupsPage />}
                   {tab === 'checkin' && (
                     <CheckinPage
                       permissions={permissions}

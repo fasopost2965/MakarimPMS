@@ -32,6 +32,7 @@ import { ChannelManagerModule } from './modules/channel-manager/channel-manager.
 import { RestaurantModule } from './modules/restaurant/restaurant.module';
 import { PurchaseOrdersModule } from './modules/purchase-orders/purchase-orders.module';
 import { NightAuditModule } from './modules/night-audit/night-audit.module';
+import { GroupsModule } from './modules/groups/groups.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { PermissionsGuard } from './common/guards/permissions.guard';
 import { CsrfGuard } from './common/guards/csrf.guard';
@@ -106,6 +107,7 @@ import { CsrfGuard } from './common/guards/csrf.guard';
     RestaurantModule,
     PurchaseOrdersModule,
     NightAuditModule,
+    GroupsModule,
   ],
   controllers: [AppController],
   providers: [

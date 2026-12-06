@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Download, Plus, Trash2, Users } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -10,12 +12,15 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import {
+  addCoOccupantPoliceRecord,
+  deletePoliceRecord,
   downloadPoliceRecordPdf,
   getPoliceRecord,
   getSelfCheckinPending,
+  listPoliceRecords,
   upsertPoliceRecord,
 } from '../api';
-import type { PoliceRecord, TypePiece } from '../types';
+import type { PoliceRecord, TypeOccupant, TypePiece } from '../types';
 
 const TYPE_PIECE_LABEL: Record<TypePiece, string> = {
   CIN: 'CIN',
@@ -120,6 +125,25 @@ export function PoliceRecordForm({
   const [error, setError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  // Lot B3 — Co-occupants DGSN (1-to-N)
+  const [coOccupants, setCoOccupants] = useState<PoliceRecord[]>([]);
+  const [addingCoOcc, setAddingCoOcc] = useState(false);
+  const [coOccSaving, setCoOccSaving] = useState(false);
+  const [coOccForm, setCoOccForm] = useState<{
+    nomComplet: string;
+    typeOccupant: TypeOccupant;
+    typePiece: TypePiece;
+    numeroPiece: string;
+    nationalite: string;
+    dateNaissance: string;
+  }>({
+    nomComplet: '',
+    typeOccupant: 'ADULTE',
+    typePiece: 'CIN',
+    numeroPiece: '',
+    nationalite: 'Marocaine',
+    dateNaissance: '',
+  });
 
   function updateField<K extends keyof FormState>(
     field: K,
@@ -139,7 +163,15 @@ export function PoliceRecordForm({
     setError(null);
     setFieldErrors({});
     try {
-      const existing = await getPoliceRecord(stayId);
+      const [existing, allRecords] = await Promise.all([
+        getPoliceRecord(stayId),
+        typeof listPoliceRecords === 'function'
+          ? listPoliceRecords(stayId)
+          : Promise.resolve([]),
+      ]);
+      setCoOccupants(
+        (allRecords ?? []).filter((r) => r.estPrincipal === false),
+      );
       if (existing) {
         setRecord(existing);
         setForm(formFromRecord(existing));
@@ -239,15 +271,71 @@ export function PoliceRecordForm({
     }
   }
 
-  async function handleDownloadPdf() {
+  async function handleDownloadPdf(recordId?: number) {
     setDownloading(true);
     setError(null);
     try {
-      await downloadPoliceRecordPdf(stayId);
+      await downloadPoliceRecordPdf(stayId, recordId);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur de téléchargement');
     } finally {
       setDownloading(false);
+    }
+  }
+
+  async function handleAddCoOccupant(e: React.FormEvent) {
+    e.preventDefault();
+    if (
+      !coOccForm.nomComplet.trim() ||
+      !coOccForm.numeroPiece.trim() ||
+      !coOccForm.nationalite.trim() ||
+      !coOccForm.dateNaissance
+    ) {
+      setError(
+        'Veuillez renseigner le nom complet, le numéro de pièce, la nationalité et la date de naissance du co-occupant.',
+      );
+      return;
+    }
+    setCoOccSaving(true);
+    setError(null);
+    try {
+      await addCoOccupantPoliceRecord(stayId, {
+        nomComplet: coOccForm.nomComplet.trim(),
+        typeOccupant: coOccForm.typeOccupant,
+        typePiece: coOccForm.typePiece,
+        numeroPiece: coOccForm.numeroPiece.trim(),
+        nationalite: coOccForm.nationalite.trim(),
+        dateNaissance: coOccForm.dateNaissance,
+        estPrincipal: false,
+      });
+      setAddingCoOcc(false);
+      setCoOccForm({
+        nomComplet: '',
+        typeOccupant: 'ADULTE',
+        typePiece: 'CIN',
+        numeroPiece: '',
+        nationalite: 'Marocaine',
+        dateNaissance: '',
+      });
+      await load();
+      onSaved?.();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Erreur d'ajout du co-occupant",
+      );
+    } finally {
+      setCoOccSaving(false);
+    }
+  }
+
+  async function handleDeleteCoOccupant(recordId: number) {
+    setError(null);
+    try {
+      await deletePoliceRecord(recordId);
+      setCoOccupants((prev) => prev.filter((r) => r.id !== recordId));
+      onSaved?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erreur de suppression');
     }
   }
 
@@ -413,7 +501,7 @@ export function PoliceRecordForm({
             <Button
               type="button"
               variant="outline"
-              onClick={handleDownloadPdf}
+              onClick={() => void handleDownloadPdf()}
               disabled={downloading}
             >
               {downloading ? 'Génération…' : 'Télécharger le PDF'}
@@ -421,6 +509,199 @@ export function PoliceRecordForm({
           )}
         </div>
       </form>
+
+      {/* Lot B3 — Co-occupants Police DGSN (1-to-N) */}
+      <div className="mt-2 border-t pt-4">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Users className="h-4 w-4 text-muted-foreground" />
+            <h4 className="text-sm font-semibold">
+              Co-occupants enregistrés ({coOccupants.length})
+            </h4>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setAddingCoOcc((v) => !v)}
+          >
+            <Plus className="mr-1 h-3.5 w-3.5" />
+            {addingCoOcc ? 'Annuler' : 'Ajouter un co-occupant'}
+          </Button>
+        </div>
+
+        {coOccupants.length === 0 && !addingCoOcc && (
+          <p className="text-muted-foreground text-xs">
+            Aucun co-occupant déclaré pour cette chambre (conjoint, enfant, accompagnant).
+          </p>
+        )}
+
+        {coOccupants.length > 0 && (
+          <div className="mb-3 space-y-2">
+            {coOccupants.map((occ) => (
+              <div
+                key={occ.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-sm"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">
+                    {occ.nomComplet || `Occupant #${occ.id}`}
+                  </span>
+                  <Badge
+                    variant={
+                      occ.typeOccupant === 'ENFANT' ? 'secondary' : 'outline'
+                    }
+                  >
+                    {occ.typeOccupant === 'ENFANT' ? 'Enfant' : 'Adulte'}
+                  </Badge>
+                  <span className="text-muted-foreground font-mono text-xs">
+                    {TYPE_PIECE_LABEL[occ.typePiece]} : {occ.numeroPiece}
+                  </span>
+                  <span className="text-muted-foreground text-xs">
+                    ({occ.nationalite})
+                  </span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 px-2 text-xs"
+                    onClick={() => void handleDownloadPdf(occ.id)}
+                    title="Télécharger la fiche de police PDF"
+                  >
+                    <Download className="mr-1 h-3.5 w-3.5" />
+                    PDF
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 px-2 text-xs text-destructive hover:text-destructive"
+                    onClick={() => void handleDeleteCoOccupant(occ.id)}
+                    title="Supprimer ce co-occupant"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {addingCoOcc && (
+          <form
+            onSubmit={handleAddCoOccupant}
+            className="space-y-3 rounded-lg border bg-muted/20 p-3"
+          >
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Nouveau co-occupant (Registre DGSN)
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <FormField id="coOccNom" label="Nom complet" required>
+                <Input
+                  id="coOccNom"
+                  placeholder="Ex. Nadia El Amrani"
+                  value={coOccForm.nomComplet}
+                  onChange={(e) =>
+                    setCoOccForm((f) => ({ ...f, nomComplet: e.target.value }))
+                  }
+                />
+              </FormField>
+              <FormField id="coOccTypeOcc" label="Catégorie" required>
+                <Select
+                  value={coOccForm.typeOccupant}
+                  onValueChange={(v) =>
+                    setCoOccForm((f) => ({
+                      ...f,
+                      typeOccupant: (v as TypeOccupant) || 'ADULTE',
+                    }))
+                  }
+                >
+                  <SelectTrigger id="coOccTypeOcc" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ADULTE">Adulte</SelectItem>
+                    <SelectItem value="ENFANT">Enfant</SelectItem>
+                  </SelectContent>
+                </Select>
+              </FormField>
+              <FormField id="coOccTypePiece" label="Type de pièce" required>
+                <Select
+                  value={coOccForm.typePiece}
+                  onValueChange={(v) =>
+                    setCoOccForm((f) => ({
+                      ...f,
+                      typePiece: (v as TypePiece) || 'CIN',
+                    }))
+                  }
+                >
+                  <SelectTrigger id="coOccTypePiece" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(TYPE_PIECE_LABEL).map(([value, label]) => (
+                      <SelectItem key={value} value={value}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </FormField>
+              <FormField id="coOccNumeroPiece" label="Numéro de pièce" required>
+                <Input
+                  id="coOccNumeroPiece"
+                  placeholder="Ex. L998877"
+                  value={coOccForm.numeroPiece}
+                  onChange={(e) =>
+                    setCoOccForm((f) => ({ ...f, numeroPiece: e.target.value }))
+                  }
+                />
+              </FormField>
+              <FormField id="coOccNationalite" label="Nationalité" required>
+                <Input
+                  id="coOccNationalite"
+                  value={coOccForm.nationalite}
+                  onChange={(e) =>
+                    setCoOccForm((f) => ({ ...f, nationalite: e.target.value }))
+                  }
+                />
+              </FormField>
+              <FormField
+                id="coOccDateNaissance"
+                label="Date de naissance"
+                required
+              >
+                <Input
+                  id="coOccDateNaissance"
+                  type="date"
+                  value={coOccForm.dateNaissance}
+                  onChange={(e) =>
+                    setCoOccForm((f) => ({
+                      ...f,
+                      dateNaissance: e.target.value,
+                    }))
+                  }
+                />
+              </FormField>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setAddingCoOcc(false)}
+              >
+                Annuler
+              </Button>
+              <Button type="submit" size="sm" disabled={coOccSaving}>
+                {coOccSaving ? 'Enregistrement…' : 'Enregistrer le co-occupant'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </div>
     </div>
   );
 }

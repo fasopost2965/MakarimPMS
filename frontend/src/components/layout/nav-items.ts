@@ -81,6 +81,13 @@ export const NAV_ITEMS: NavItem[] = [
     permission: 'reservations:read',
   },
   {
+    tab: 'groups',
+    label: 'Groupes',
+    icon: Users,
+    category: 'exploitation',
+    permission: 'reservations:read',
+  },
+  {
     tab: 'checkin',
     label: 'Check-in & séjours',
     icon: KeyRound,

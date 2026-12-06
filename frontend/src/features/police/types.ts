@@ -1,9 +1,13 @@
 export type TypePiece = 'CIN' | 'PASSEPORT' | 'SEJOUR' | 'AUTRE';
+export type TypeOccupant = 'ADULTE' | 'ENFANT';
 
 export interface PoliceRecord {
   id: number;
   stayId: number;
   guestId: number;
+  estPrincipal?: boolean;
+  typeOccupant?: TypeOccupant;
+  nomComplet?: string | null;
   numeroPiece: string;
   typePiece: TypePiece;
   nationalite: string;
@@ -23,6 +27,9 @@ export interface UpsertPoliceRecordInput {
   typePiece: TypePiece;
   nationalite: string;
   dateNaissance: string;
+  estPrincipal?: boolean;
+  typeOccupant?: TypeOccupant;
+  nomComplet?: string;
   paysProvenance?: string;
   villeProvenance?: string;
   paysDestination?: string;

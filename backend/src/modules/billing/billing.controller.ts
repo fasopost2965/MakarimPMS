@@ -21,6 +21,8 @@ import { BillingService } from './billing.service';
 import { TypeFacture } from '@prisma/client';
 import { AddFolioLineDto } from './dto/add-folio-line.dto';
 import { AssignFolioCompanyDto } from './dto/assign-folio-company.dto';
+import { CreateSecondaryFolioDto } from './dto/create-secondary-folio.dto';
+import { TransferFolioLineDto } from './dto/transfer-folio-line.dto';
 import { ExcludeFolioTaxesDto } from './dto/exclude-folio-taxes.dto';
 import { CreateCreditNoteDto } from './dto/create-credit-note.dto';
 import { CancelFolioLineDto } from './dto/cancel-folio-line.dto';
@@ -214,6 +216,38 @@ export class BillingController {
   @Get('stays/:stayId/folios')
   findFoliosByStay(@Param('stayId', ParseIntPipe) stayId: number) {
     return this.billingService.findFoliosByStayId(stayId);
+  }
+
+  @RequirePermission('billing', 'write')
+  @ApiOperation({
+    summary: "Crée un folio secondaire sur un séjour actif (jusqu'à 5 folios)",
+  })
+  @Post('stays/:stayId/folios')
+  createSecondaryFolio(
+    @Param('stayId', ParseIntPipe) stayId: number,
+    @Body() dto?: CreateSecondaryFolioDto,
+  ) {
+    return this.billingService.createSecondaryFolio(stayId, dto);
+  }
+
+  @RequirePermission('billing', 'write')
+  @ApiOperation({
+    summary:
+      "Transfère atomiquement une ligne de charge vers un autre folio du même séjour",
+  })
+  @Post('folios/:id/lignes/:lineId/transfer')
+  transferFolioLine(
+    @Param('id', ParseIntPipe) folioId: number,
+    @Param('lineId', ParseIntPipe) lineId: number,
+    @Body() dto: TransferFolioLineDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.billingService.transferFolioLine(
+      folioId,
+      lineId,
+      dto,
+      user.sub,
+    );
   }
 
   // CH-050 suite (docs/execution/PLAN_MODULE_FACTURATION.md) — déclenche

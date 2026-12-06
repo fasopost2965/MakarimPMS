@@ -98,6 +98,7 @@ model RoomType {
   seasonRates             SeasonRate[]
   rateRestrictions        RateRestriction[]
   channelRoomTypeMappings ChannelRoomTypeMapping[]
+  groupAllocations        GroupAllocation[]
 }
 
 // Grille tarifaire saisonnière (cahier des charges §5.1/§5.4) — configurable
@@ -160,6 +161,7 @@ model Room {
   housekeepingTasks  HousekeepingTask[]
   maintenanceTickets MaintenanceTicket[]
   stockMovements     StockMovement[]
+  groupAllocations   GroupAllocation[]
   // Soft delete (ADR-005 §3.1) — voir commentaire équivalent sur Reservation.
   deletedAt          DateTime?
 
@@ -375,6 +377,7 @@ model Company {
   reservations       Reservation[]
   folios             Folio[]
   invoices           Invoice[]
+  groupBookings      GroupBooking[]
   createdAt          DateTime         @default(now())
 }
 
@@ -572,7 +575,9 @@ model Stay {
   nbEnfants          Int                @default(0)
   nights             RoomNight[]
   folios             Folio[]
-  policeRecord       PoliceRecord?
+  // Lot B3 (DGSN Maroc) — 1-to-N : fiche principale + co-occupants de la chambre
+  policeRecords      PoliceRecord[]
+  groupAllocation    GroupAllocation?
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
   // Soft delete (ADR-005 §3.1) — voir commentaire équivalent sur Reservation.
@@ -588,32 +593,37 @@ enum TypePiece {
   AUTRE
 }
 
-// Registre légal des personnes hébergées (obligation DGSN, cahier des
-// charges — registre exportable sur demande). Une fiche par séjour
-// (stayId unique), jamais fusionnée dans Guest : un même client peut
-// présenter une pièce différente d'un séjour à l'autre (renouvellement,
-// document différent au passage de frontière), et le registre doit rester
-// un instantané figé par séjour, pas une fiche client réécrite
-// rétroactivement. Alimentée par PoliceService.upsert — seul chemin
-// d'écriture (même discipline que RoomStatusLog/GuestCategoryLog).
+// Lot B3 (DGSN Maroc) — distinction adulte / enfant sur les fiches co-occupants
+enum TypeOccupant {
+  ADULTE
+  ENFANT
+}
+
+// Lot B3 — relation 1-to-N avec Stay (plusieurs fiches par séjour : occupant
+// principal + co-occupants en chambre double/triple/familiale).
 model PoliceRecord {
-  id               Int       @id @default(autoincrement())
-  stayId           Int       @unique
-  stay             Stay      @relation(fields: [stayId], references: [id])
+  id               Int          @id @default(autoincrement())
+  stayId           Int
+  stay             Stay         @relation(fields: [stayId], references: [id])
   guestId          Int
-  guest            Guest     @relation(fields: [guestId], references: [id])
+  guest            Guest        @relation(fields: [guestId], references: [id])
+  estPrincipal     Boolean      @default(true)
+  typeOccupant     TypeOccupant @default(ADULTE)
+  nomComplet       String?
   numeroPiece      String
   typePiece        TypePiece
   nationalite      String
-  dateNaissance    DateTime  @db.Date
+  dateNaissance    DateTime     @db.Date
   paysProvenance   String?
   villeProvenance  String?
   paysDestination  String?
   villeDestination String?
   dateArrivee      DateTime
   dateDepart       DateTime?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@index([stayId])
 }
 
 enum TypeLigneFolio {
@@ -656,6 +666,8 @@ model Folio {
   id                Int                  @id @default(autoincrement())
   stayId            Int
   stay              Stay                 @relation(fields: [stayId], references: [id])
+  // Lot B3 — numérotation multi-folios (1..5 par séjour)
+  numero            Int                  @default(1)
   libelle           String
   // Lot B2 (B2B / City Ledger)
   companyId         Int?
@@ -1530,6 +1542,8 @@ enum AuditEntity {
   NightAuditException
   // Lot B2 — City Ledger
   Company
+  // Lot B3 — Dossiers Groupes
+  GroupBooking
 }
 
 enum AuditAction {
@@ -1633,6 +1647,77 @@ enum AuditAction {
   // Lot B2 — City Ledger (mise en compte entreprise, facture consolidée B2B)
   PUT_FOLIO_ON_ACCOUNT
   CREATE_CONSOLIDATED_INVOICE
+  // Lot B3 — Multi-folios & Dossiers Groupes
+  TRANSFER_FOLIO_LINE
+  CREATE_GROUP_BOOKING
+  GROUP_CHECKIN
+  GROUP_CHECKOUT
+}
+
+// ------------------------------------------------------------------
+// Lot B3 — Dossiers Groupes & Rooming List (Flex Axe 5)
+// ------------------------------------------------------------------
+
+enum StatutGroupe {
+  OPTION
+  CONFIRME
+  EN_SEJOUR
+  CLOTURE
+  ANNULE
+}
+
+enum ModeExtrasGroupe {
+  GLOBAL
+  PAR_CHAMBRE
+}
+
+model GroupBooking {
+  id           Int                @id @default(autoincrement())
+  code         String             @unique
+  nom          String
+  companyId    Int?
+  company      Company?           @relation(fields: [companyId], references: [id])
+  contactNom   String?
+  contactTel   String?
+  contactEmail String?
+  dateArrivee  DateTime           @db.Date
+  dateDepart   DateTime           @db.Date
+  dateOption   DateTime?          @db.Date
+  statut       StatutGroupe       @default(CONFIRME)
+  formule      FormuleHebergement @default(BED_AND_BREAKFAST)
+  modeExtras   ModeExtrasGroupe   @default(PAR_CHAMBRE)
+  notes        String?            @db.Text
+  allocations  GroupAllocation[]
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@index([companyId])
+  @@index([statut])
+}
+
+model GroupAllocation {
+  id             Int          @id @default(autoincrement())
+  groupId        Int
+  group          GroupBooking @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  roomTypeId     Int
+  roomType       RoomType     @relation(fields: [roomTypeId], references: [id])
+  roomId         Int?
+  room           Room?        @relation(fields: [roomId], references: [id])
+  stayId         Int?         @unique
+  stay           Stay?        @relation(fields: [stayId], references: [id])
+  guestNom       String?
+  guestPrenom    String?
+  guestCin       String?
+  guestTelephone String?
+  nbAdultes      Int          @default(1)
+  nbEnfants      Int          @default(0)
+  tarifNuit      Decimal      @db.Decimal(10, 2)
+  exclu          Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([groupId])
+  @@index([roomId])
 }
 
 // ------------------------------------------------------------------

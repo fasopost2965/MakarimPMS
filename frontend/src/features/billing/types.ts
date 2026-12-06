@@ -71,6 +71,7 @@ export interface FolioSummary {
 export interface Folio {
   id: number;
   stayId: number;
+  numero?: number;
   libelle: string;
   companyId?: number | null;
   company?: { id: number; raisonSociale: string; ice: string | null } | null;

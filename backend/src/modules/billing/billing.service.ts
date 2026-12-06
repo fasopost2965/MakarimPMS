@@ -29,6 +29,8 @@ import { AddFolioLineDto } from './dto/add-folio-line.dto';
 import { ExcludeFolioTaxesDto } from './dto/exclude-folio-taxes.dto';
 import { CreateCreditNoteDto } from './dto/create-credit-note.dto';
 import { CancelFolioLineDto } from './dto/cancel-folio-line.dto';
+import { CreateSecondaryFolioDto } from './dto/create-secondary-folio.dto';
+import { TransferFolioLineDto } from './dto/transfer-folio-line.dto';
 import { GenerateInvoiceDto } from './dto/generate-invoice.dto';
 import { ListInvoicesQueryDto } from './dto/list-invoices-query.dto';
 import { ListStaysFacturablesQueryDto } from './dto/list-stays-facturables-query.dto';
@@ -1013,12 +1015,165 @@ export class BillingService {
     return invoice;
   }
 
+  // Lot B3 (Multi-Folios 1..5) — crée un folio secondaire rattaché au même
+  // séjour (max 5 folios par séjour, numérotés 1..5). Permet de séparer
+  // hébergement entreprise vs extras personnels, ou de scinder une note.
+  async createSecondaryFolio(stayId: number, dto?: CreateSecondaryFolioDto) {
+    return this.prisma.$transaction(async (tx) => {
+      const stay = await tx.stay.findUnique({
+        where: { id: stayId },
+        include: { folios: true },
+      });
+      if (!stay) {
+        throw new NotFoundException(`Séjour ${stayId} introuvable.`);
+      }
+      if (stay.statut !== 'EN_COURS') {
+        throw new ConflictException(
+          "Impossible d'ajouter un folio à un séjour déjà clôturé.",
+        );
+      }
+      if (stay.folios.length >= 5) {
+        throw new ConflictException(
+          'Un séjour ne peut pas dépasser 5 folios simultanés.',
+        );
+      }
+      if (dto?.companyId !== undefined) {
+        const company = await tx.company.findUnique({
+          where: { id: dto.companyId },
+        });
+        if (!company) {
+          throw new NotFoundException(`Entreprise ${dto.companyId} introuvable.`);
+        }
+      }
+
+      const maxNum = stay.folios.reduce((m, f) => Math.max(m, f.numero), 0);
+      const nextNum = maxNum + 1;
+      return tx.folio.create({
+        data: {
+          stayId,
+          numero: nextNum,
+          libelle: dto?.libelle?.trim() || `Folio ${nextNum}`,
+          companyId: dto?.companyId ?? null,
+        },
+        include: {
+          lignes: true,
+          company: true,
+          payments: true,
+          invoices: { include: { creditNotes: true, payments: true } },
+        },
+      });
+    });
+  }
+
+  // Lot B3 — transfert atomique d'une ligne de charge d'un folio à un autre
+  // du même séjour (zéro mutation de montant, respecte CH-025 CHECK >= 0).
+  async transferFolioLine(
+    sourceFolioId: number,
+    lineId: number,
+    dto: TransferFolioLineDto,
+    userId?: number,
+  ) {
+    if (sourceFolioId === dto.targetFolioId) {
+      throw new ConflictException(
+        'Le folio cible doit être différent du folio source.',
+      );
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const [source, target, line] = await Promise.all([
+        tx.folio.findUnique({
+          where: { id: sourceFolioId },
+          include: {
+            stay: true,
+            invoices: true,
+            consolidatedLinks: { include: { invoice: true } },
+          },
+        }),
+        tx.folio.findUnique({
+          where: { id: dto.targetFolioId },
+          include: {
+            stay: true,
+            invoices: true,
+            consolidatedLinks: { include: { invoice: true } },
+          },
+        }),
+        tx.folioLine.findUnique({ where: { id: lineId } }),
+      ]);
+
+      if (!source) {
+        throw new NotFoundException(`Folio source ${sourceFolioId} introuvable.`);
+      }
+      if (!target) {
+        throw new NotFoundException(
+          `Folio cible ${dto.targetFolioId} introuvable.`,
+        );
+      }
+      if (!line || line.folioId !== sourceFolioId) {
+        throw new NotFoundException(
+          `Ligne #${lineId} introuvable sur le folio #${sourceFolioId}.`,
+        );
+      }
+      if (source.stayId !== target.stayId) {
+        throw new ConflictException(
+          'Les deux folios doivent appartenir au même séjour.',
+        );
+      }
+      if (source.stay.statut !== 'EN_COURS') {
+        throw new ConflictException(
+          'Impossible de transférer une ligne sur un séjour clôturé.',
+        );
+      }
+      if (line.annulee) {
+        throw new ConflictException(
+          'Impossible de transférer une ligne annulée.',
+        );
+      }
+      if (line.type === TypeLigneFolio.PAIEMENT) {
+        throw new ConflictException(
+          'Les lignes de règlement (PAIEMENT) ne peuvent pas être transférées.',
+        );
+      }
+
+      const sourceHasActive =
+        source.invoices.some((i) => i.statut === 'EMISE') ||
+        source.consolidatedLinks.some((l) => l.invoice.statut === 'EMISE');
+      const targetHasActive =
+        target.invoices.some((i) => i.statut === 'EMISE') ||
+        target.consolidatedLinks.some((l) => l.invoice.statut === 'EMISE');
+      if (sourceHasActive || targetHasActive) {
+        throw new ConflictException(
+          'Impossible de transférer une ligne entre folios dont une facture active est déjà émise.',
+        );
+      }
+
+      const updated = await tx.folioLine.update({
+        where: { id: lineId },
+        data: { folioId: dto.targetFolioId },
+      });
+
+      await this.auditService.writeLog(tx, {
+        userId,
+        action: AuditAction.TRANSFER_FOLIO_LINE,
+        targetEntity: AuditEntity.FolioLine,
+        targetId: lineId,
+        oldValue: { folioId: sourceFolioId },
+        newValue: { folioId: dto.targetFolioId },
+        motif:
+          dto.motif?.trim() ||
+          `Transfert de la ligne "${line.libelle}" du folio #${sourceFolioId} vers le folio #${dto.targetFolioId}.`,
+      });
+
+      return updated;
+    });
+  }
+
   // Lister les folios d'un séjour.
   async findFoliosByStayId(stayId: number) {
     return this.prisma.folio.findMany({
       where: { stayId },
       include: {
         lignes: true,
+        company: true,
         payments: true,
         invoices: {
           include: {
@@ -1027,7 +1182,7 @@ export class BillingService {
           },
         },
       },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ numero: 'asc' }, { createdAt: 'asc' }],
     });
   }
 

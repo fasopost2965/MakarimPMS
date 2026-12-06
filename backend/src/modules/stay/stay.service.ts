@@ -81,9 +81,26 @@ const STAY_INCLUDE = {
   reservation: { include: { company: true } },
   guest: true,
   room: { include: { roomType: true } },
-  folios: { include: { lignes: true, company: true } },
-  policeRecord: true,
-} as const;
+  folios: {
+    include: { lignes: true, company: true },
+    orderBy: [{ numero: 'asc' as const }, { createdAt: 'asc' as const }],
+  },
+  policeRecords: {
+    orderBy: [{ estPrincipal: 'desc' as const }, { createdAt: 'asc' as const }],
+  },
+} satisfies Prisma.StayInclude;
+
+// Lot B3 — préserve l'alias rétrocompatible `policeRecord` (fiche principale)
+// en plus du tableau 1-to-N `policeRecords` pour tous les consommateurs.
+function withPrincipalPoliceRecord<
+  T extends { policeRecords: Array<{ estPrincipal: boolean }> },
+>(stay: T) {
+  const policeRecord =
+    stay.policeRecords.find((p) => p.estPrincipal) ??
+    stay.policeRecords[0] ??
+    null;
+  return { ...stay, policeRecord };
+}
 
 // Message d'avertissement non bloquant (registre légal DGSN) — jamais une
 // exception : un walk-in doit pouvoir être enregistré rapidement, la fiche
@@ -278,10 +295,12 @@ export class StayService {
         // que sur ce chemin-ci, jamais dans checkinWalkIn.
         await this.imputerAcomptes(tx, reservation.id, folio.id, userId);
 
-        const created = await tx.stay.findUniqueOrThrow({
-          where: { id: stay.id },
-          include: STAY_INCLUDE,
-        });
+        const created = withPrincipalPoliceRecord(
+          await tx.stay.findUniqueOrThrow({
+            where: { id: stay.id },
+            include: STAY_INCLUDE,
+          }),
+        );
         return {
           ...created,
           avertissements: created.policeRecord ? [] : [POLICE_RECORD_WARNING],
@@ -434,10 +453,12 @@ export class StayService {
           dto.companyId ?? null,
         );
 
-        const created = await tx.stay.findUniqueOrThrow({
-          where: { id: stay.id },
-          include: STAY_INCLUDE,
-        });
+        const created = withPrincipalPoliceRecord(
+          await tx.stay.findUniqueOrThrow({
+            where: { id: stay.id },
+            include: STAY_INCLUDE,
+          }),
+        );
         return {
           ...created,
           avertissements: created.policeRecord ? [] : [POLICE_RECORD_WARNING],
@@ -579,17 +600,18 @@ export class StayService {
   }
 
   async findEnCours() {
-    return this.prisma.stay.findMany({
+    const stays = await this.prisma.stay.findMany({
       where: { statut: StatutSejour.EN_COURS },
       include: STAY_INCLUDE,
       orderBy: { dateCheckin: 'asc' },
     });
+    return stays.map(withPrincipalPoliceRecord);
   }
 
   async departsToday() {
     const { today, tomorrow } = getTodayRange();
 
-    return this.prisma.stay.findMany({
+    const stays = await this.prisma.stay.findMany({
       where: {
         statut: StatutSejour.EN_COURS,
         dateCheckoutPrevue: { gte: today, lt: tomorrow },
@@ -597,6 +619,7 @@ export class StayService {
       include: STAY_INCLUDE,
       orderBy: { room: { numero: 'asc' } },
     });
+    return stays.map(withPrincipalPoliceRecord);
   }
 
   // ARCH-011A — façade en lecture seule pour night-audit (PRECHECK,
@@ -628,7 +651,7 @@ export class StayService {
     if (!stay) {
       throw new NotFoundException(`Séjour ${id} introuvable.`);
     }
-    return stay;
+    return withPrincipalPoliceRecord(stay);
   }
 
   // Check-out = clôture du séjour + libération des nuits encore verrouillées
@@ -907,7 +930,7 @@ export class StayService {
       new CheckoutEffectueEvent(updated.roomId, updated.id, userId),
     );
 
-    return { ...updated, soldeDu: soldeDu.toFixed(2) };
+    return { ...withPrincipalPoliceRecord(updated), soldeDu: soldeDu.toFixed(2) };
   }
 
   // FIN-102 — réconciliation append-only de TAXE_SEJOUR à un départ
