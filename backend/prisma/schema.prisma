@@ -365,9 +365,16 @@ model Company {
   id                 Int              @id @default(autoincrement())
   raisonSociale      String
   ice                String?
+  adresse            String?
   conditionsPaiement String?
+  // Lot B2 (City Ledger) — délai contractuel en jours pour le calcul de
+  // l'échéance des factures B2B et de la Balance Âgée (0-30 / 31-60 / 61-90 / >90j).
+  delaiPaiementJours Int              @default(30)
   plafondCredit      Decimal?         @db.Decimal(10, 2)
   contacts           CompanyContact[]
+  reservations       Reservation[]
+  folios             Folio[]
+  invoices           Invoice[]
   createdAt          DateTime         @default(now())
 }
 
@@ -389,6 +396,9 @@ model Reservation {
   canal                CanalReservation          @default(DIRECT)
   guestId              Int
   guest                Guest                     @relation(fields: [guestId], references: [id])
+  // Lot B2 (B2B / City Ledger) — rattachement optionnel à un compte entreprise
+  companyId            Int?
+  company              Company?                  @relation(fields: [companyId], references: [id])
   roomId               Int
   room                 Room                      @relation(fields: [roomId], references: [id])
   dateArrivee          DateTime                  @db.Date
@@ -444,6 +454,7 @@ model Reservation {
   deletedAt            DateTime?
 
   @@index([deletedAt])
+  @@index([companyId])
 }
 
 enum StatutAcompte {
@@ -633,22 +644,33 @@ enum TypeLigneFolio {
 // un walk-in). Le module billing (5.13) ajoutera folios secondaires,
 // transferts de lignes et génération de factures — jamais en contournement
 // de ce modèle (règle 5).
+// Lot B2 (City Ledger) — statut financier du folio :
+// OUVERT (séjour actif), SOLDE (réglé), EN_COMPTE (mis en compte débiteur B2B).
+enum StatutFolio {
+  OUVERT
+  SOLDE
+  EN_COMPTE
+}
+
 model Folio {
-  id            Int                  @id @default(autoincrement())
-  stayId        Int
-  stay          Stay                 @relation(fields: [stayId], references: [id])
-  libelle       String
-  lignes        FolioLine[]
-  invoices      Invoice[]
-  payments      Payment[]
-  deposits      ReservationDeposit[]
-  // Taxes actives/applicables par défaut explicitement écartées de ce folio
-  // (client exonéré — entreprise, diplomate...), réglé via
-  // PATCH /folios/:id/taxes-exclues avant génération de facture. Table de
-  // jonction plutôt qu'un Int[] : MySQL/Prisma ne supporte pas les colonnes
-  // de type liste scalaire (réservé à PostgreSQL/CockroachDB).
-  taxExclusions FolioTaxExclusion[]
-  createdAt     DateTime             @default(now())
+  id                Int                  @id @default(autoincrement())
+  stayId            Int
+  stay              Stay                 @relation(fields: [stayId], references: [id])
+  libelle           String
+  // Lot B2 (B2B / City Ledger)
+  companyId         Int?
+  company           Company?             @relation(fields: [companyId], references: [id])
+  statutFolio       StatutFolio          @default(OUVERT)
+  dateMiseEnCompte  DateTime?
+  lignes            FolioLine[]
+  invoices          Invoice[]
+  consolidatedLinks InvoiceFolio[]
+  payments          Payment[]
+  deposits          ReservationDeposit[]
+  taxExclusions     FolioTaxExclusion[]
+  createdAt         DateTime             @default(now())
+
+  @@index([companyId, statutFolio])
 }
 
 // CH-025 : `montant >= 0` (jamais négatif, toujours — voir
@@ -774,11 +796,31 @@ model InvoiceSequence {
   updatedAt  DateTime @updatedAt
 }
 
+// Lot B2 — table de liaison permettant à une facture mensuelle B2B consolidée
+// de regrouper plusieurs folios (séjours) d'une même entreprise.
+model InvoiceFolio {
+  id        Int      @id @default(autoincrement())
+  invoiceId Int
+  invoice   Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  folioId   Int
+  folio     Folio    @relation(fields: [folioId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@unique([invoiceId, folioId])
+  @@index([folioId])
+}
+
 model Invoice {
   id             Int                    @id @default(autoincrement())
   numero         String                 @unique
   folioId        Int
   folio          Folio                  @relation(fields: [folioId], references: [id])
+  // Lot B2 (B2B / City Ledger) — rattachement société, échéance et consolidation
+  companyId      Int?
+  company        Company?               @relation(fields: [companyId], references: [id])
+  dateEcheance   DateTime?
+  estConsolidee  Boolean                @default(false)
+  folioLinks     InvoiceFolio[]
   montantTotal   Decimal                @db.Decimal(10, 2)
   // Lot B1 (CGI Art. 145) — ventilation fiscale figée à l'émission (ADR-004,
   // jamais recalculée après coup) : totalHt + totalTva10 + totalTva20 +
@@ -796,6 +838,8 @@ model Invoice {
   payments       Payment[]
   downloadTokens InvoiceDownloadToken[]
   createdAt      DateTime               @default(now())
+
+  @@index([companyId])
 }
 
 // CH-050 suite (docs/execution/PLAN_MODULE_FACTURATION.md) — lien de
@@ -835,6 +879,8 @@ enum MoyenPaiement {
   CARTE
   VIREMENT
   ACOMPTE
+  // Lot B2 (Flex PMS 9 Maroc) — règlements B2B et comptoir par chèque
+  CHEQUE
 }
 
 // CH-025 : `montant > 0` porté aussi par une contrainte CHECK MySQL
@@ -1482,6 +1528,8 @@ enum AuditEntity {
   BusinessDay
   NightAuditRun
   NightAuditException
+  // Lot B2 — City Ledger
+  Company
 }
 
 enum AuditAction {
@@ -1582,6 +1630,9 @@ enum AuditAction {
   BUSINESS_DAY_OPENED
   // Lot B1 — traçabilité des impressions de facture (Original vs DUPLICATA).
   PRINT_INVOICE
+  // Lot B2 — City Ledger (mise en compte entreprise, facture consolidée B2B)
+  PUT_FOLIO_ON_ACCOUNT
+  CREATE_CONSOLIDATED_INVOICE
 }
 
 // ------------------------------------------------------------------

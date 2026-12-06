@@ -15,6 +15,7 @@ import {
   Prisma,
   StatutAcompte,
   StatutChambre,
+  StatutFolio,
   StatutReservation,
   StatutSejour,
   TypeLigneFolio,
@@ -77,10 +78,10 @@ import { BusinessDateService } from '../night-audit/business-date.service';
 import { createHash } from 'crypto';
 
 const STAY_INCLUDE = {
-  reservation: true,
+  reservation: { include: { company: true } },
   guest: true,
   room: { include: { roomType: true } },
-  folios: { include: { lignes: true } },
+  folios: { include: { lignes: true, company: true } },
   policeRecord: true,
 } as const;
 
@@ -270,6 +271,7 @@ export class StayService {
           nights.length,
           reservation.formule,
           decomposition,
+          dto?.companyId ?? reservation.companyId ?? null,
         );
         // Priorité 2 (acomptes) : un walk-in n'a jamais de réservation
         // préalable donc jamais d'acompte à imputer — cet appel n'existe
@@ -429,6 +431,7 @@ export class StayService {
           nights.length,
           formule,
           decomposition,
+          dto.companyId ?? null,
         );
 
         const created = await tx.stay.findUniqueOrThrow({
@@ -473,6 +476,7 @@ export class StayService {
         montant: Prisma.Decimal;
       }[];
     },
+    companyId: number | null = null,
   ) {
     const {
       hebergement: montantHebergement,
@@ -486,7 +490,7 @@ export class StayService {
       taxRates.get('TVA_RESTAURATION') ?? tauxHebergement;
 
     const folio = await tx.folio.create({
-      data: { stayId, libelle: 'Folio principal' },
+      data: { stayId, libelle: 'Folio principal', companyId },
     });
     await tx.folioLine.create({
       data: {
@@ -687,16 +691,62 @@ export class StayService {
         ),
       );
     const force = dto?.force === true;
+    const miseEnCompte = dto?.miseEnCompte === true;
+    const folioPrincipal = stay.folios[0];
+    const targetCompanyId =
+      dto?.companyId ??
+      folioPrincipal?.companyId ??
+      stay.reservation?.companyId ??
+      null;
 
-    if (restaurantNonAcquittee && !force) {
-      throw new ConflictException(
-        `Une ou plusieurs notes restaurant n'ont pas été soldées pour ce séjour (solde dû : ${soldeDu.toFixed(2)} MAD) : le check-out est bloqué tant qu'elles ne sont pas annulées (correction) ou réglées. Un check-out forcé est possible (force: true, motif ≥ 10 caractères), réservé à la permission checkin:force-checkout.`,
-      );
-    }
-    if (soldePositif && !force) {
-      throw new ConflictException(
-        `Solde impayé (${soldeDu.toFixed(2)} MAD) : le check-out est bloqué tant que le solde n'est pas ramené à 0 (paiement ou avoir). Un check-out forcé est possible (force: true, motif ≥ 10 caractères), réservé à la permission checkin:force-checkout.`,
-      );
+    // Lot B2 (City Ledger) — si miseEnCompte=true avec solde impayé, on
+    // vérifie le compte entreprise et son plafond de crédit au lieu de bloquer
+    // le check-out au comptoir.
+    if (miseEnCompte && soldePositif) {
+      if (!targetCompanyId) {
+        throw new BadRequestException(
+          'Un compte entreprise est requis pour effectuer un check-out en compte débiteur (City Ledger).',
+        );
+      }
+      const company = await this.prisma.company.findUnique({
+        where: { id: targetCompanyId },
+        include: { folios: { include: { lignes: true } } },
+      });
+      if (!company) {
+        throw new NotFoundException(
+          `Entreprise #${targetCompanyId} introuvable.`,
+        );
+      }
+      if (company.plafondCredit !== null && !force) {
+        const encoursActuel = company.folios
+          .filter((f) => f.id !== folioPrincipal?.id)
+          .reduce((acc, f) => {
+            const s = computeSoldeDu([f]);
+            return s.gt(0) ? acc.add(s) : acc;
+          }, new Prisma.Decimal(0));
+        const encoursProjete = encoursActuel.add(soldeDu);
+        if (encoursProjete.gt(company.plafondCredit)) {
+          throw new ConflictException({
+            code: 'CREDIT_LIMIT_EXCEEDED',
+            message: `Plafond de crédit dépassé pour "${company.raisonSociale}" : encours actuel ${encoursActuel.toFixed(2)} MAD + séjour ${soldeDu.toFixed(2)} MAD = ${encoursProjete.toFixed(2)} MAD > plafond autorisé ${company.plafondCredit.toFixed(2)} MAD.`,
+            encoursActuel: encoursActuel.toFixed(2),
+            montantSejour: soldeDu.toFixed(2),
+            encoursProjete: encoursProjete.toFixed(2),
+            plafondCredit: company.plafondCredit.toFixed(2),
+          });
+        }
+      }
+    } else {
+      if (restaurantNonAcquittee && !force) {
+        throw new ConflictException(
+          `Une ou plusieurs notes restaurant n'ont pas été soldées pour ce séjour (solde dû : ${soldeDu.toFixed(2)} MAD) : le check-out est bloqué tant qu'elles ne sont pas annulées (correction) ou réglées. Un check-out forcé est possible (force: true, motif ≥ 10 caractères), réservé à la permission checkin:force-checkout.`,
+        );
+      }
+      if (soldePositif && !force) {
+        throw new ConflictException(
+          `Solde impayé (${soldeDu.toFixed(2)} MAD) : le check-out est bloqué tant que le solde n'est pas ramené à 0 (paiement ou avoir). Un check-out forcé est possible (force: true, motif ≥ 10 caractères), réservé à la permission checkin:force-checkout.`,
+        );
+      }
     }
 
     const dateCheckoutReelle = new Date();
@@ -811,6 +861,36 @@ export class StayService {
       await tx.roomNight.deleteMany({
         where: { stayId: lockedStay.id, date: { gte: todayStart } },
       });
+
+      // Lot B2 (City Ledger) — statut financier des folios au check-out :
+      // EN_COMPTE si mis en compte entreprise, sinon SOLDE si solde <= 0.
+      if (miseEnCompte && soldePositif && folioPrincipal && targetCompanyId) {
+        await tx.folio.update({
+          where: { id: folioPrincipal.id },
+          data: {
+            companyId: targetCompanyId,
+            statutFolio: StatutFolio.EN_COMPTE,
+            dateMiseEnCompte: dateCheckoutReelle,
+          },
+        });
+        await this.auditService.writeLog(tx, {
+          userId,
+          action: AuditAction.PUT_FOLIO_ON_ACCOUNT,
+          targetEntity: AuditEntity.Folio,
+          targetId: folioPrincipal.id,
+          newValue: {
+            companyId: targetCompanyId,
+            statutFolio: StatutFolio.EN_COMPTE,
+            soldeDu: soldeDu.toFixed(2),
+          },
+          motif: `Mise en compte entreprise (City Ledger) au check-out du séjour #${lockedStay.id}.`,
+        });
+      } else if (!soldePositif) {
+        await tx.folio.updateMany({
+          where: { stayId: lockedStay.id, statutFolio: StatutFolio.OUVERT },
+          data: { statutFolio: StatutFolio.SOLDE },
+        });
+      }
 
       return tx.stay.update({
         where: { id: lockedStay.id },

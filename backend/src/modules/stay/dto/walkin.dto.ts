@@ -39,6 +39,11 @@ export class WalkinDto {
   @IsInt()
   guestId?: number;
 
+  // Lot B2 (B2B / City Ledger)
+  @IsOptional()
+  @IsInt()
+  companyId?: number;
+
   @IsOptional()
   @ValidateNested()
   @Type(() => GuestInputDto)

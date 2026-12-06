@@ -89,6 +89,11 @@ export class CreateReservationDto {
   @IsInt()
   guestId?: number;
 
+  // Lot B2 (B2B / City Ledger) — rattachement optionnel à un compte entreprise
+  @IsOptional()
+  @IsInt()
+  companyId?: number;
+
   @IsOptional()
   @ValidateNested()
   @Type(() => GuestInputDto)

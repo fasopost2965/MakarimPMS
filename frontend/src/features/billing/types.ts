@@ -54,7 +54,7 @@ export interface CreditNote {
 
 export interface Payment {
   id: number;
-  moyen: 'ESPECES' | 'CARTE' | 'VIREMENT' | 'ACOMPTE';
+  moyen: 'ESPECES' | 'CARTE' | 'VIREMENT' | 'ACOMPTE' | 'CHEQUE';
   montant: string;
   createdAt: string;
 }
@@ -72,6 +72,10 @@ export interface Folio {
   id: number;
   stayId: number;
   libelle: string;
+  companyId?: number | null;
+  company?: { id: number; raisonSociale: string; ice: string | null } | null;
+  statutFolio?: 'OUVERT' | 'SOLDE' | 'EN_COMPTE';
+  dateMiseEnCompte?: string | null;
   lignes: FolioLine[];
   invoices: Invoice[];
   createdAt: string;

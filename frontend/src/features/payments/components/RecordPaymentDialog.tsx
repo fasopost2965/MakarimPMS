@@ -22,12 +22,19 @@ import { getFolio } from '@/features/billing/api';
 import type { FolioSummary } from '@/features/billing/types';
 import { ApiError } from '@/lib/api-client';
 
-const MOYENS: MoyenPaiement[] = ['ESPECES', 'CARTE', 'VIREMENT', 'ACOMPTE'];
+const MOYENS: MoyenPaiement[] = [
+  'ESPECES',
+  'CARTE',
+  'VIREMENT',
+  'CHEQUE',
+  'ACOMPTE',
+];
 
 const MOYEN_LABEL: Record<MoyenPaiement, string> = {
   ESPECES: 'Espèces',
   CARTE: 'Carte',
   VIREMENT: 'Virement',
+  CHEQUE: 'Chèque',
   ACOMPTE: 'Acompte',
 };
 

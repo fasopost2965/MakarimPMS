@@ -270,6 +270,32 @@ export function CheckinPage({
     }
   }
 
+  async function handleCheckoutOnAccount(companyId: number) {
+    if (!viewingStay) return;
+    setCheckingOut(true);
+    setCheckoutError(null);
+    try {
+      const result = await checkoutStay(viewingStay.id, {
+        miseEnCompte: true,
+        companyId,
+      });
+      setSoldeDu(result.soldeDu);
+      setViewingStay(result);
+      toastManager.add({
+        title: 'Check-out mis en compte entreprise',
+        description: `${result.guest.prenom} ${result.guest.nom} — Chambre ${result.room.numero} (City Ledger)`,
+        type: 'success',
+      });
+      await refetch();
+    } catch (err) {
+      setCheckoutError(
+        err instanceof Error ? err.message : 'Erreur de mise en compte B2B',
+      );
+    } finally {
+      setCheckingOut(false);
+    }
+  }
+
   // DESIGN-009 — check-out forcé (CH-005), réservé à checkin:force-checkout,
   // uniquement proposé après l'échec d'un check-out normal (voir
   // StayDetailsDialog : `showForceCheckout`). Même API (`POST
@@ -532,6 +558,7 @@ export function CheckinPage({
         stay={viewingStay}
         onClose={closeStayPanel}
         onCheckout={handleCheckout}
+        onCheckoutOnAccount={handleCheckoutOnAccount}
         checkingOut={checkingOut}
         error={checkoutError}
         soldeDu={soldeDu}

@@ -32,6 +32,9 @@ export interface Folio {
   id: number;
   stayId: number;
   libelle: string;
+  companyId?: number | null;
+  company?: { id: number; raisonSociale: string; ice: string | null } | null;
+  statutFolio?: 'OUVERT' | 'SOLDE' | 'EN_COMPTE';
   lignes: FolioLine[];
   createdAt: string;
 }
@@ -98,7 +101,7 @@ export interface ReservationDeposit {
   id: number;
   reservationId: number;
   montant: string;
-  moyen: 'ESPECES' | 'CARTE' | 'VIREMENT' | 'ACOMPTE';
+  moyen: 'ESPECES' | 'CARTE' | 'VIREMENT' | 'ACOMPTE' | 'CHEQUE';
   statut: StatutAcompte;
   createdAt: string;
 }
@@ -179,6 +182,7 @@ export type WalkinCheckinInput = {
   nombreOccupants: number;
   nbAdultes?: number;
   nbEnfants?: number;
+  companyId?: number;
 } & (
   | { guestId: number; guest?: undefined }
   | {

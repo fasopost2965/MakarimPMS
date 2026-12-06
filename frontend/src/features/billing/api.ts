@@ -83,6 +83,13 @@ export function recordInvoicePrint(invoiceId: number) {
   });
 }
 
+export function assignFolioCompany(folioId: number, companyId: number | null) {
+  return apiRequest<Folio>(`/folios/${folioId}/company`, {
+    method: 'PATCH',
+    body: JSON.stringify({ companyId }),
+  });
+}
+
 // CH-050 suite — le résultat réel (envoyé/échec par canal) se consulte dans
 // le journal de notifications (onglet Notifications) : cet appel ne fait
 // que déclencher la demande (traitement asynchrone côté serveur).

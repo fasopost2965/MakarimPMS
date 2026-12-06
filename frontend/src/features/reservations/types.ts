@@ -107,6 +107,7 @@ export type CreateReservationInput = {
   nombreOccupants?: number;
   nbAdultes?: number;
   nbEnfants?: number;
+  companyId?: number;
 } & (
   | { guestId: number; guest?: undefined }
   | {

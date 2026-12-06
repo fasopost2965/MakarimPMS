@@ -89,7 +89,12 @@ export function getCheckinGuest(guestId: number) {
 // endpoint, seul le corps de la requête change.
 export function checkoutStay(
   stayId: number,
-  options?: { force?: boolean; motif?: string },
+  options?: {
+    force?: boolean;
+    motif?: string;
+    miseEnCompte?: boolean;
+    companyId?: number;
+  },
 ) {
   return apiRequest<StayWithSolde>(`/checkout/${stayId}`, {
     method: 'POST',

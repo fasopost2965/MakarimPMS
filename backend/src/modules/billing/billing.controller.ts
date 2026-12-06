@@ -20,6 +20,7 @@ import type { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { BillingService } from './billing.service';
 import { TypeFacture } from '@prisma/client';
 import { AddFolioLineDto } from './dto/add-folio-line.dto';
+import { AssignFolioCompanyDto } from './dto/assign-folio-company.dto';
 import { ExcludeFolioTaxesDto } from './dto/exclude-folio-taxes.dto';
 import { CreateCreditNoteDto } from './dto/create-credit-note.dto';
 import { CancelFolioLineDto } from './dto/cancel-folio-line.dto';
@@ -67,6 +68,22 @@ export class BillingController {
     @Body() dto?: GenerateInvoiceDto,
   ) {
     return this.billingService.generateInvoice(folioId, dto);
+  }
+
+  @RequirePermission('billing', 'write')
+  @ApiOperation({
+    summary:
+      "Rattache ou modifie l'entreprise (City Ledger) d'un folio non encore facturé",
+  })
+  @Patch('folios/:id/company')
+  assignCompanyToFolio(
+    @Param('id', ParseIntPipe) folioId: number,
+    @Body() dto: AssignFolioCompanyDto,
+  ) {
+    return this.billingService.assignCompanyToFolio(
+      folioId,
+      dto.companyId ?? null,
+    );
   }
 
   @RequirePermission('billing', 'write')

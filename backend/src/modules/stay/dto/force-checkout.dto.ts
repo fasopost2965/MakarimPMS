@@ -1,18 +1,12 @@
 import {
   IsBoolean,
+  IsInt,
   IsOptional,
   IsString,
   MinLength,
   ValidateIf,
 } from 'class-validator';
 
-// CH-005 — check-out normal (aucun champ requis, comportement inchangé) vs
-// check-out forcé malgré un solde impayé : force=true exige un motif écrit
-// (≥ 10 caractères, même discipline que RembourserDepositDto/
-// CreateCreditNoteDto) et est en plus soumis à la permission dédiée
-// checkin:force-checkout (vérifiée dans StayService.checkout, pas
-// exprimable par le décorateur statique — même pattern que
-// GuestsService.updateCategorie/guests:blacklist).
 export class ForceCheckoutDto {
   @IsOptional()
   @IsBoolean()
@@ -24,4 +18,14 @@ export class ForceCheckoutDto {
     message: 'Le motif doit contenir au moins 10 caractères.',
   })
   motif?: string;
+
+  // Lot B2 (City Ledger) — autorise le check-out avec solde impayé en passant
+  // le folio en statut EN_COMPTE sur une société (sous contrôle plafondCredit).
+  @IsOptional()
+  @IsBoolean()
+  miseEnCompte?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  companyId?: number;
 }

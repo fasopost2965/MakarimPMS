@@ -61,6 +61,10 @@ export class UpdateReservationDto {
   @Min(0)
   nbEnfants?: number;
 
+  @IsOptional()
+  @IsInt()
+  companyId?: number | null;
+
   // Ajustement manuel du prix par la réception (cahier des charges §5.4).
   // Toute valeur fournie ici passe ajustementManuel à true côté service.
   @IsOptional()

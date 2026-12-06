@@ -42,6 +42,7 @@ import { ReservationConfirmeeEvent } from './events/reservation-confirmee.event'
 
 const RESERVATION_INCLUDE = {
   guest: true,
+  company: true,
   room: { include: { roomType: true } },
   cancellationPolicy: true,
 } as const;
@@ -235,6 +236,7 @@ export class ReservationsService {
           data: {
             canal: dto.canal,
             guestId: guest.id,
+            companyId: dto.companyId,
             roomId: dto.roomId,
             dateArrivee: new Date(dto.dateArrivee),
             dateDepart: new Date(dto.dateDepart),
@@ -564,6 +566,7 @@ export class ReservationsService {
           data: {
             canal: dto.canal,
             roomId: dto.roomId,
+            companyId: dto.companyId,
             dateArrivee: dto.dateArrivee
               ? new Date(dto.dateArrivee)
               : undefined,

@@ -1,0 +1,200 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { CompanyLedgerResponse, ReceivablesResponse } from '../types';
+
+vi.mock('../api', () => ({
+  getReceivables: vi.fn(),
+  getCompanyLedger: vi.fn(),
+  createCompany: vi.fn(),
+  createConsolidatedInvoice: vi.fn(),
+  recordCompanyPayment: vi.fn(),
+  updateCompany: vi.fn(),
+  addCompanyContact: vi.fn(),
+  removeCompanyContact: vi.fn(),
+}));
+
+import { CompaniesPage } from './CompaniesPage';
+import {
+  createConsolidatedInvoice,
+  getCompanyLedger,
+  getReceivables,
+} from '../api';
+
+const ISO = '2026-12-06T10:00:00.000Z';
+
+const sampleReceivables: ReceivablesResponse = {
+  kpis: {
+    totalComptes: 2,
+    totalEncours: '18500.00',
+    totalEnRetard: '12000.00',
+    comptesEnRetard: 1,
+    comptesPlafondDepasse: 1,
+    enCoursNonFacture: '6500.00',
+    encaisseCeMois: '4200.00',
+  },
+  rows: [
+    {
+      company: {
+        id: 1,
+        raisonSociale: 'Province de Tétouan',
+        ice: '002270052000083',
+        adresse: 'Avenue Mohammed V, Tétouan',
+        conditionsPaiement: 'Virement 30 jours',
+        delaiPaiementJours: 30,
+        plafondCredit: '10000.00',
+        contacts: [],
+        createdAt: ISO,
+      },
+      nonEchu: '0.00',
+      retard1a30: '4000.00',
+      retard31a60: '8000.00',
+      retard61a90: '0.00',
+      retardPlus90: '0.00',
+      totalEnRetard: '12000.00',
+      soldeTotal: '12000.00',
+      enCoursNonFacture: '0.00',
+      nbFoliosNonFactures: 0,
+      plafondDepasse: true,
+      dernierPaiement: {
+        montant: '4200.00',
+        date: ISO,
+        moyen: 'VIREMENT',
+      },
+    },
+    {
+      company: {
+        id: 2,
+        raisonSociale: 'Amendis Tétouan',
+        ice: '001122334455667',
+        conditionsPaiement: 'Chèque 30 jours',
+        delaiPaiementJours: 30,
+        plafondCredit: '50000.00',
+        contacts: [],
+        createdAt: ISO,
+      },
+      nonEchu: '6500.00',
+      retard1a30: '0.00',
+      retard31a60: '0.00',
+      retard61a90: '0.00',
+      retardPlus90: '0.00',
+      totalEnRetard: '0.00',
+      soldeTotal: '6500.00',
+      enCoursNonFacture: '6500.00',
+      nbFoliosNonFactures: 2,
+      plafondDepasse: false,
+      dernierPaiement: null,
+    },
+  ],
+};
+
+const sampleLedger: CompanyLedgerResponse = {
+  company: sampleReceivables.rows[1].company,
+  synthese: {
+    encours: '6500.00',
+    nonEchu: '6500.00',
+    retard1a30: '0.00',
+    retard31a60: '0.00',
+    retard61a90: '0.00',
+    retardPlus90: '0.00',
+    totalEnRetard: '0.00',
+    plafondCredit: '50000.00',
+    creditDisponible: '43500.00',
+    plafondDepasse: false,
+  },
+  folios: [
+    {
+      id: 101,
+      libelle: 'Folio principal',
+      statutFolio: 'EN_COMPTE',
+      dateMiseEnCompte: ISO,
+      dateEcheance: ISO,
+      totalCharges: '3500.00',
+      totalPaye: '0.00',
+      soldeDu: '3500.00',
+      factureActive: null,
+      stay: {
+        id: 10,
+        statut: 'CHECKOUT',
+        dateCheckin: ISO,
+        dateCheckoutPrevue: ISO,
+        dateCheckoutReelle: ISO,
+        guest: { id: 1, nom: 'Idrissi', prenom: 'Omar' },
+        room: { id: 1, numero: '201' },
+      },
+    },
+  ],
+  factures: [],
+  paiements: [],
+};
+
+describe('CompaniesPage — Lot B2 (City Ledger, Balance Âgée, Grand Livre)', () => {
+  beforeEach(() => {
+    vi.mocked(getReceivables).mockResolvedValue(sampleReceivables);
+    vi.mocked(getCompanyLedger).mockResolvedValue(sampleLedger);
+    vi.mocked(createConsolidatedInvoice).mockResolvedValue({
+      id: 99,
+      numero: '002/26',
+      montantTotal: '3500.00',
+      statut: 'EMISE',
+      createdAt: ISO,
+      creditNotes: [],
+      payments: [],
+    });
+  });
+
+  it('affiche les KPI City Ledger et filtre par En retard / Plafond dépassé', async () => {
+    render(<CompaniesPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Province de Tétouan')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Amendis Tétouan')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText(/En retard · 1/));
+    expect(screen.getByText('Province de Tétouan')).toBeInTheDocument();
+    expect(screen.queryByText('Amendis Tétouan')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText(/Tous les comptes · 2/));
+    expect(screen.getByText('Amendis Tétouan')).toBeInTheDocument();
+  });
+
+  it('valide strictement les 15 chiffres ICE lors de la création de compte', async () => {
+    render(<CompaniesPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Province de Tétouan')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Nouveau compte/i }));
+    fireEvent.change(screen.getByLabelText(/ICE \(15 chiffres/i), {
+      target: { value: '12345' },
+    });
+    expect(
+      screen.getByText(/doit contenir exactement 15 chiffres/i),
+    ).toBeInTheDocument();
+  });
+
+  it('ouvre le Grand Livre et génère une facture consolidée B2B', async () => {
+    render(<CompaniesPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Amendis Tétouan')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText('Amendis Tétouan'));
+    await waitFor(() => {
+      expect(screen.getByText(/Retour à la Balance Âgée/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByLabelText(/Sélectionner folio #101/i));
+    fireEvent.click(
+      screen.getByRole('button', { name: /Générer facture consolidée \(1\)/i }),
+    );
+
+    await waitFor(() => {
+      expect(createConsolidatedInvoice).toHaveBeenCalledWith(2, {
+        folioIds: [101],
+      });
+    });
+  });
+});

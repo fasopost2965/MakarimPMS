@@ -5,6 +5,7 @@ interface Props {
   stay: Stay | null;
   onClose: () => void;
   onCheckout: () => void;
+  onCheckoutOnAccount?: (companyId: number) => void;
   checkingOut: boolean;
   error: string | null;
   soldeDu: string | null;
