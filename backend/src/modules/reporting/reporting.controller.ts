@@ -179,4 +179,62 @@ export class ReportingController {
       query.roomTypeId,
     );
   }
+
+  // Lot B4 — Main Courante journalière hôtelière
+  @RequirePermission('reporting', 'read')
+  @ApiOperation({
+    summary:
+      'Main Courante journalière : chambres en séjour/départ, ventilation CA, paiements et soldes',
+  })
+  @Get('main-courante')
+  mainCourante(@Query('date') date?: string) {
+    return this.financialReportingService.getMainCourante(date);
+  }
+
+  // Lot B4 — Contrôle de Caisse (Z-Caisse par moyen et par caissier)
+  @RequirePermission('reporting', 'read')
+  @ApiOperation({
+    summary:
+      'Contrôle de caisse par moyen de paiement (Espèces, Carte, Virement, Chèque) et par caissier',
+  })
+  @Get('cashier-control')
+  cashierControl(@Query() query: FinancialSummaryQueryDto) {
+    return this.financialReportingService.getCashierControl(
+      query.dateDebut,
+      query.dateFin,
+    );
+  }
+
+  // Lot B4 — Feuille de Préparation Restaurant (couverts PD / DP / PC)
+  @RequirePermission('reporting', 'read')
+  @ApiOperation({
+    summary:
+      'Feuille de préparation cuisine/restaurant : couverts Petit-déjeuner, Déjeuner et Dîner par chambre',
+  })
+  @Get('restaurant-prep')
+  restaurantPrep(@Query('date') date?: string) {
+    return this.financialReportingService.getRestaurantPrep(date);
+  }
+
+  // Lot B4 — Export Comptable DGI complet (factures CGI Art. 145)
+  @RequirePermission('reporting', 'export')
+  @ApiOperation({
+    summary:
+      'Exporte le journal comptable DGI complet (HT, TVA 10%, TVA 20%, TPT/TS, TTC, ICE, mode paiement) au format CSV',
+  })
+  @Get('export-dgi')
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  async exportDgi(
+    @Query() query: FinancialSummaryQueryDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="export-comptable-dgi-${query.dateDebut}_${query.dateFin}.csv"`,
+    );
+    return this.financialReportingService.exportDgiJournal(
+      query.dateDebut,
+      query.dateFin,
+    );
+  }
 }

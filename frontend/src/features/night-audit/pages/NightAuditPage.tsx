@@ -218,6 +218,45 @@ export function NightAuditPage({ permissions }: NightAuditPageProps) {
 
               {run && (
                 <>
+                  {/* Lot B4 — Barre de progression inspirée de Kamra Close Day */}
+                  {(() => {
+                    const totalChecks = Math.max(
+                      1,
+                      run.exceptions.length + 4,
+                    );
+                    const openIssues =
+                      blockers.length +
+                      warnings.filter((w) => w.status === 'OPEN').length;
+                    const clearChecks = Math.max(0, totalChecks - openIssues);
+                    const pct = Math.round((clearChecks / totalChecks) * 100);
+                    return (
+                      <div className="rounded-xl border bg-card p-4 shadow-xs">
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+                          <span className="font-semibold">
+                            {clearChecks} sur {totalChecks} contrôles conformes
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            {blockers.length > 0
+                              ? `Résolvez ${blockers.length} point(s) bloquant(s) avant de clôturer la journée.`
+                              : warnings.some((w) => w.status === 'OPEN')
+                                ? `Acquittez ou corrigez ${warnings.filter((w) => w.status === 'OPEN').length} avertissement(s).`
+                                : 'Tous les contrôles sont au vert — vous pouvez procéder à la clôture.'}
+                          </span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                          <div
+                            className={`h-full transition-all duration-300 ${
+                              blockers.length > 0
+                                ? 'bg-amber-500'
+                                : 'bg-emerald-600'
+                            }`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   <section className="flex flex-col gap-2">
                     <div className="flex items-center justify-between">
                       <h2 className="flex items-center gap-1.5 text-sm font-semibold">

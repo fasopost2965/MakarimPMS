@@ -9,6 +9,8 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import type { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { PaymentsService } from './payments.service';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 import { ListPaymentsQueryDto } from './dto/list-payments-query.dto';
@@ -24,8 +26,11 @@ export class PaymentsController {
     summary: 'Enregistre un règlement (idempotent) et crédite le folio',
   })
   @Post('payments')
-  create(@Body() dto: CreatePaymentDto) {
-    return this.paymentsService.createPayment(dto);
+  create(
+    @Body() dto: CreatePaymentDto,
+    @CurrentUser() user?: AuthenticatedUser,
+  ) {
+    return this.paymentsService.createPayment(dto, user?.sub);
   }
 
   // DESIGN-010 (Billing Center) — registre global des paiements, paginé.

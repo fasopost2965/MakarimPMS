@@ -908,6 +908,9 @@ model Payment {
   folio          Folio         @relation(fields: [folioId], references: [id])
   invoiceId      Int?
   invoice        Invoice?      @relation(fields: [invoiceId], references: [id])
+  // Lot B4 (Contrôle Caisse par caissier) — utilisateur ayant encaissé le règlement
+  userId         Int?
+  user           User?         @relation("PaymentCashier", fields: [userId], references: [id], onDelete: SetNull)
   moyen          MoyenPaiement
   montant        Decimal       @db.Decimal(10, 2)
   idempotencyKey String        @unique
@@ -1027,6 +1030,8 @@ model User {
   businessDaysClosed        BusinessDay[]         @relation("BusinessDayClosedBy")
   nightAuditRunsStarted     NightAuditRun[]
   nightAuditExceptionsAcked NightAuditException[]
+  // Lot B4 — règlements encaissés par ce caissier
+  paymentsRecorded          Payment[]             @relation("PaymentCashier")
   // Soft delete (ADR-005 §3.1) — voir commentaire équivalent sur Reservation.
   deletedAt                 DateTime?
 

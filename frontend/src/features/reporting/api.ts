@@ -1,7 +1,10 @@
 import { apiRequest, apiRequestBlob } from '@/lib/api-client';
 import type {
+  CashierControlReport,
   FinancialSummary,
+  MainCouranteReport,
   PoliceRegisterEntry,
+  RestaurantPrepReport,
   TaxesReport,
   YieldForecast,
 } from './types';
@@ -61,5 +64,29 @@ export function getYieldForecast(
   if (roomTypeId !== undefined) qs.set('roomTypeId', String(roomTypeId));
   return apiRequest<YieldForecast>(
     `/reporting/yield-forecast?${qs.toString()}`,
+  );
+}
+
+// Lot B4 — Main Courante, Contrôle Caisse, Préparation Restaurant & Export DGI
+export function getMainCourante(date?: string) {
+  const qs = date ? `?date=${encodeURIComponent(date)}` : '';
+  return apiRequest<MainCouranteReport>(`/reporting/main-courante${qs}`);
+}
+
+export function getCashierControl(dateDebut: string, dateFin: string) {
+  return apiRequest<CashierControlReport>(
+    `/reporting/cashier-control?dateDebut=${dateDebut}&dateFin=${dateFin}`,
+  );
+}
+
+export function getRestaurantPrep(date?: string) {
+  const qs = date ? `?date=${encodeURIComponent(date)}` : '';
+  return apiRequest<RestaurantPrepReport>(`/reporting/restaurant-prep${qs}`);
+}
+
+export function exportDgiJournal(dateDebut: string, dateFin: string) {
+  return apiRequestBlob(
+    `/reporting/export-dgi?dateDebut=${dateDebut}&dateFin=${dateFin}`,
+    `export-comptable-dgi-${dateDebut}_${dateFin}.csv`,
   );
 }

@@ -4,6 +4,12 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { ParametersService } from '../parameters/parameters.service';
 import { calculerVentilationFiscale } from './utils/ventilation-fiscale.util';
 import { toCsv } from './utils/csv.util';
+import {
+  buildCashierControl,
+  buildDgiExportCsv,
+  buildMainCourante,
+  buildRestaurantPrep,
+} from './utils/operational-reports.util';
 
 // Module strictement read-only (docs/modules/reporting.md INV-REP-001) :
 // uniquement des `findMany` Prisma, jamais d'écriture. BR-COM-002.
@@ -153,5 +159,213 @@ export class FinancialReportingService {
       tresor: detail.filter((d) => d.collectePourTresor),
       detail,
     };
+  }
+
+  // Lot B4 — Main Courante journalière hôtelière (read-only)
+  async getMainCourante(dateStr?: string) {
+    const targetDate = dateStr
+      ? new Date(`${dateStr.slice(0, 10)}T00:00:00.000Z`)
+      : (() => {
+          const d = new Date();
+          d.setUTCHours(0, 0, 0, 0);
+          return d;
+        })();
+    const nextDay = new Date(targetDate.getTime() + 24 * 60 * 60 * 1000);
+
+    const stays = await this.prisma.stay.findMany({
+      where: {
+        deletedAt: null,
+        OR: [
+          { statut: 'EN_COURS' },
+          {
+            dateCheckin: { lt: nextDay },
+            dateCheckoutReelle: { gte: targetDate },
+          },
+        ],
+      },
+      include: {
+        room: { include: { roomType: true } },
+        guest: true,
+        reservation: { include: { company: true } },
+        folios: {
+          include: {
+            company: true,
+            lignes: true,
+          },
+        },
+      },
+      orderBy: { room: { numero: 'asc' } },
+    });
+
+    const result = buildMainCourante(
+      stays.map((s) => ({
+        stayId: s.id,
+        roomNumero: s.room.numero,
+        roomTypeNom: s.room.roomType.nom,
+        guestNom: s.guest.nom,
+        guestPrenom: s.guest.prenom,
+        companyRaisonSociale:
+          s.folios[0]?.company?.raisonSociale ??
+          s.reservation?.company?.raisonSociale ??
+          null,
+        formule: s.formule,
+        nbAdultes: s.nbAdultes ?? s.nombreOccupants ?? 1,
+        nbEnfants: s.nbEnfants ?? 0,
+        statut: s.statut,
+        dateCheckin: s.dateCheckin,
+        dateCheckoutPrevue: s.dateCheckoutPrevue,
+        lignes: s.folios.flatMap((f) =>
+          f.lignes.map((l) => ({
+            type: l.type,
+            montant: Number(l.montant),
+            annulee: l.annulee,
+          })),
+        ),
+      })),
+    );
+
+    return {
+      date: targetDate.toISOString().slice(0, 10),
+      ...result,
+    };
+  }
+
+  // Lot B4 — Contrôle de Caisse par moyen de paiement et caissier (read-only)
+  async getCashierControl(dateDebut: string, dateFin: string) {
+    const { debut, finExclusive } = this.plageDates(dateDebut, dateFin);
+
+    const payments = await this.prisma.payment.findMany({
+      where: {
+        deletedAt: null,
+        createdAt: { gte: debut, lt: finExclusive },
+      },
+      include: {
+        user: { select: { id: true, nom: true, email: true } },
+        invoice: { select: { numero: true } },
+        folio: {
+          include: {
+            stay: {
+              include: {
+                room: { select: { numero: true } },
+                guest: { select: { nom: true, prenom: true } },
+              },
+            },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const control = buildCashierControl(
+      payments.map((p) => ({
+        id: p.id,
+        createdAt: p.createdAt,
+        moyen: p.moyen,
+        montant: Number(p.montant),
+        cashierName: p.user?.nom ?? 'Système / Non attribué',
+        cashierEmail: p.user?.email ?? null,
+        roomNumero: p.folio.stay.room.numero,
+        guestName: `${p.folio.stay.guest.prenom} ${p.folio.stay.guest.nom}`.trim(),
+        invoiceNumero: p.invoice?.numero ?? null,
+      })),
+    );
+
+    return {
+      periode: { dateDebut, dateFin },
+      ...control,
+    };
+  }
+
+  // Lot B4 — Feuille de Préparation Restaurant (couverts PD / DP / PC)
+  async getRestaurantPrep(dateStr?: string) {
+    const targetDate = dateStr
+      ? new Date(`${dateStr.slice(0, 10)}T00:00:00.000Z`)
+      : (() => {
+          const d = new Date();
+          d.setUTCHours(0, 0, 0, 0);
+          return d;
+        })();
+
+    const stays = await this.prisma.stay.findMany({
+      where: {
+        deletedAt: null,
+        statut: 'EN_COURS',
+      },
+      include: {
+        room: { select: { numero: true } },
+        guest: { select: { nom: true, prenom: true } },
+      },
+      orderBy: { room: { numero: 'asc' } },
+    });
+
+    const prep = buildRestaurantPrep(
+      stays.map((s) => ({
+        stayId: s.id,
+        roomNumero: s.room.numero,
+        guestName: `${s.guest.prenom} ${s.guest.nom}`.trim(),
+        formule: s.formule,
+        nbAdultes: s.nbAdultes ?? s.nombreOccupants ?? 1,
+        nbEnfants: s.nbEnfants ?? 0,
+      })),
+    );
+
+    return {
+      date: targetDate.toISOString().slice(0, 10),
+      ...prep,
+    };
+  }
+
+  // Lot B4 — Export Comptable DGI complet (factures CGI Art. 145 figées)
+  async exportDgiJournal(dateDebut: string, dateFin: string): Promise<string> {
+    const { debut, finExclusive } = this.plageDates(dateDebut, dateFin);
+
+    const invoices = await this.prisma.invoice.findMany({
+      where: { createdAt: { gte: debut, lt: finExclusive } },
+      include: {
+        company: true,
+        payments: { where: { deletedAt: null } },
+        folio: {
+          include: {
+            company: true,
+            stay: { include: { guest: true, room: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    return buildDgiExportCsv(
+      invoices.map((inv) => {
+        const company = inv.company ?? inv.folio.company;
+        const guest = inv.folio.stay.guest;
+        const clientOuSociete = company
+          ? company.raisonSociale
+          : `${guest.prenom} ${guest.nom}`.trim();
+        const modePaiement =
+          inv.payments.length > 0
+            ? [...new Set(inv.payments.map((p) => p.moyen))].join('+')
+            : inv.folio.statutFolio === 'EN_COMPTE'
+              ? 'EN_COMPTE'
+              : 'NON_REGLE';
+
+        return {
+          dateEmission: inv.createdAt,
+          numero: inv.numero,
+          statut: inv.statut,
+          typeFacture: inv.typeFacture,
+          estConsolidee: inv.estConsolidee,
+          clientOuSociete,
+          clientIce: inv.clientIce ?? company?.ice ?? null,
+          chambre: inv.estConsolidee ? 'CONSOLIDEE' : inv.folio.stay.room.numero,
+          totalHt: Number(inv.totalHt),
+          totalTva10: Number(inv.totalTva10),
+          totalTva20: Number(inv.totalTva20),
+          totalTaxes: Number(inv.totalTaxes),
+          montantTotal: Number(inv.montantTotal),
+          modePaiement,
+          dateEcheance: inv.dateEcheance,
+        };
+      }),
+    );
   }
 }

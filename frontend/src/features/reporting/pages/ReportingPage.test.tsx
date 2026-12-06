@@ -9,6 +9,10 @@ vi.mock('../api', () => ({
   getPoliceRegister: vi.fn(),
   exportPoliceRegister: vi.fn(),
   getYieldForecast: vi.fn(),
+  getMainCourante: vi.fn().mockResolvedValue(null),
+  getCashierControl: vi.fn().mockResolvedValue(null),
+  getRestaurantPrep: vi.fn().mockResolvedValue(null),
+  exportDgiJournal: vi.fn(),
 }));
 
 import { ReportingPage } from './ReportingPage';

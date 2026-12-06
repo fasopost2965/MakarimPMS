@@ -19,6 +19,7 @@ import {
   getTaxesReport,
   getYieldForecast,
 } from '../api';
+import { OperationalReportsSection } from '../components/OperationalReportsSection';
 import type {
   FinancialSummary,
   PoliceRegisterEntry,
@@ -88,6 +89,7 @@ export function ReportingPage() {
   const [exportingPoliceJour, setExportingPoliceJour] = useState(false);
   const [policeJourError, setPoliceJourError] = useState<string | null>(null);
   const [roomTypeFilter, setRoomTypeFilter] = useState('ALL');
+  const [refreshTick, setRefreshTick] = useState(0);
 
   const canQuery = Boolean(dateDebut && dateFin);
 
@@ -95,6 +97,7 @@ export function ReportingPage() {
     if (!canQuery) return;
     setLoading(true);
     setError(null);
+    setRefreshTick((t) => t + 1);
     const results = await Promise.allSettled([
       getFinancialSummary(dateDebut, dateFin),
       getTaxesReport(dateDebut, dateFin),
@@ -205,6 +208,12 @@ export function ReportingPage() {
       </div>
 
       {error && <p className="text-destructive text-sm">{error}</p>}
+
+      <OperationalReportsSection
+        dateDebut={dateDebut}
+        dateFin={dateFin}
+        refreshTick={refreshTick}
+      />
 
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
