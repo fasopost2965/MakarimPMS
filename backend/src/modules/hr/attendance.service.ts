@@ -169,7 +169,21 @@ export class AttendanceService {
   // afficher la modale bloquante (Clôturer / Mettre en pause / Annuler) si
   // `bloqueDeconnexion` est vrai (BR-RH-004).
   async statutCourant(userId: number) {
-    const employee = await this.employeesService.findByUserIdOrThrow(userId);
+    // Lot A — un compte sans dossier Employee (ex. Administrateur ou comptes
+    // de service) n'est pas une erreur 404 : on renvoie un état neutre 200 OK
+    // afin d'éviter le spam 404 au chargement sur tous les rôles.
+    const employee = await this.prisma.employee.findFirst({
+      where: { userId, actif: true },
+    });
+    if (!employee) {
+      return {
+        hasEmployee: false,
+        bloqueDeconnexion: false,
+        statut: 'NON_DEMARRE' as const,
+        timeShiftId: null,
+        startedAt: null,
+      };
+    }
     const timeShift = await this.prisma.timeShift.findFirst({
       where: {
         employeeId: employee.id,
@@ -177,6 +191,7 @@ export class AttendanceService {
       },
     });
     return {
+      hasEmployee: true,
       bloqueDeconnexion: timeShift != null,
       statut: timeShift?.statut ?? 'NON_DEMARRE',
       timeShiftId: timeShift?.id ?? null,

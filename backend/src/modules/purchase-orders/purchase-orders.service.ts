@@ -92,8 +92,8 @@ export class PurchaseOrdersService {
       include: {
         supplier: true,
         lignes: true,
-        createdBy: true,
-        validatedBy: true,
+        createdBy: { select: { id: true, nom: true, email: true } },
+        validatedBy: { select: { id: true, nom: true, email: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -105,8 +105,8 @@ export class PurchaseOrdersService {
       include: {
         supplier: true,
         lignes: true,
-        createdBy: true,
-        validatedBy: true,
+        createdBy: { select: { id: true, nom: true, email: true } },
+        validatedBy: { select: { id: true, nom: true, email: true } },
       },
     });
     if (!bon || bon.deletedAt) {

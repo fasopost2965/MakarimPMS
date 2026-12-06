@@ -3,7 +3,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { login } from '@/features/auth/api';
-import { setCsrfToken } from '@/lib/token-storage';
+import { logoutRequest } from '@/lib/api-client';
+import { clearLoggedInHint, setCsrfToken } from '@/lib/token-storage';
 import { listTickets, resolveTicket } from '../api';
 import type { MaintenanceTicket, PrioriteTicket } from '../types';
 
@@ -98,6 +99,20 @@ export function MaintenanceMobileApp() {
             Maintenance mobile
           </p>
         </div>
+        <button
+          type="button"
+          onClick={() => {
+            void logoutRequest();
+            clearLoggedInHint();
+            setCsrfToken(null);
+            setAuthed(false);
+            setTickets([]);
+            setSelected(null);
+          }}
+          className="text-primary-foreground/85 text-xs font-semibold underline underline-offset-2"
+        >
+          Déconnexion
+        </button>
       </div>
 
       <div className="flex shrink-0 gap-2 overflow-x-auto px-4.5 py-3">
@@ -112,10 +127,10 @@ export function MaintenanceMobileApp() {
             key={chip.key}
             type="button"
             onClick={() => setFilter(chip.key)}
-            className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap ${
+            className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap ${
               filter === chip.key
-                ? 'bg-primary-foreground text-primary'
-                : 'bg-primary-foreground/15 text-primary-foreground'
+                ? 'border-primary bg-primary text-primary-foreground'
+                : 'border-border bg-card text-foreground'
             }`}
           >
             {chip.label}

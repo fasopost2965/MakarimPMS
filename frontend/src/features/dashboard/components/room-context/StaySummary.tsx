@@ -58,15 +58,18 @@ export function StaySummary({ room, permissions, onNavigate }: Props) {
     }
   }, [room.id]);
 
+  const canRead = can('checkin:read');
+
   useEffect(() => {
+    if (!canRead) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
     return () => {
       requestSequence.current += 1;
     };
-  }, [load]);
+  }, [canRead, load]);
 
-  if (!can('checkin:read')) return <AccessDenied />;
+  if (!canRead) return <AccessDenied />;
 
   if (loading) {
     return (

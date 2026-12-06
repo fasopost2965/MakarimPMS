@@ -84,9 +84,11 @@ export function BillingTabContent({
   const [avoirInvoiceId, setAvoirInvoiceId] = useState<number | null>(null);
   const [avoirMotif, setAvoirMotif] = useState('');
   const [avoirSubmitting, setAvoirSubmitting] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   async function handleCreateAvoir(invoiceId: number) {
     setAvoirSubmitting(true);
+    setActionError(null);
     try {
       await createCreditNote(invoiceId, avoirMotif.trim());
       setAvoirInvoiceId(null);
@@ -94,11 +96,11 @@ export function BillingTabContent({
       toastManager.add({
         title: 'Facture annulée par avoir',
         description:
-          'Tu peux maintenant relancer le check-out ou régénérer une facture corrigée.',
+          'Vous pouvez maintenant relancer le check-out ou régénérer une facture corrigée.',
       });
       await refetch();
     } catch (err) {
-      setError(
+      setActionError(
         err instanceof Error ? err.message : 'Erreur de création de l’avoir',
       );
     } finally {
@@ -124,11 +126,12 @@ export function BillingTabContent({
 
   async function handleGenerateInvoice(folioId: number) {
     setGeneratingInvoiceId(folioId);
+    setActionError(null);
     try {
       await generateInvoice(folioId);
       await refetch();
     } catch (err) {
-      setError(
+      setActionError(
         err instanceof Error ? err.message : 'Erreur de génération de facture',
       );
     } finally {
@@ -138,10 +141,11 @@ export function BillingTabContent({
 
   async function handleDownloadPdf(invoiceId: number) {
     setDownloadingInvoiceId(invoiceId);
+    setActionError(null);
     try {
       await downloadInvoicePdf(invoiceId);
     } catch (err) {
-      setError(
+      setActionError(
         err instanceof Error ? err.message : 'Erreur de téléchargement PDF',
       );
     } finally {
@@ -149,13 +153,9 @@ export function BillingTabContent({
     }
   }
 
-  // CH-050 suite — le résultat réel par canal (envoyé/échec, template
-  // configuré ou non) se consulte dans le journal de notifications
-  // (onglet Notifications, déjà existant, F7) : ce toast ne confirme que
-  // la prise en compte de la demande, jamais un envoi effectif déjà
-  // garanti — cohérent avec le traitement asynchrone (file BullMQ).
   async function handleSendInvoice(invoiceId: number) {
     setSendingInvoiceId(invoiceId);
+    setActionError(null);
     try {
       await requestInvoiceDelivery(invoiceId);
       toastManager.add({
@@ -164,7 +164,7 @@ export function BillingTabContent({
           'La facture sera envoyée par email/WhatsApp selon les canaux configurés — voir le journal de notifications pour le résultat.',
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erreur d'envoi");
+      setActionError(err instanceof Error ? err.message : "Erreur d'envoi");
     } finally {
       setSendingInvoiceId(null);
     }
@@ -174,6 +174,7 @@ export function BillingTabContent({
     const motif = cancelMotifs[lineId] ?? '';
     if (motif.length < 10) return;
     setCancelSubmittingId(lineId);
+    setActionError(null);
     try {
       await cancelFolioLine(lineId, motif);
       toastManager.add({
@@ -184,7 +185,9 @@ export function BillingTabContent({
       setCancelingLineId(null);
       await refetch();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erreur d'annulation");
+      setActionError(
+        err instanceof Error ? err.message : "Erreur d'annulation",
+      );
     } finally {
       setCancelSubmittingId(null);
     }
@@ -195,7 +198,20 @@ export function BillingTabContent({
   }
 
   if (error) {
-    return <p className="text-destructive text-sm">{error}</p>;
+    return (
+      <div className="flex flex-col gap-2">
+        <p className="text-destructive text-sm">{error}</p>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="self-start"
+          onClick={() => void refetch()}
+        >
+          Réessayer
+        </Button>
+      </div>
+    );
   }
 
   if (folios.length === 0) {
@@ -208,6 +224,23 @@ export function BillingTabContent({
 
   return (
     <div className="flex flex-col gap-4">
+      {actionError && (
+        <div
+          role="alert"
+          className="border-destructive/30 bg-destructive/10 text-destructive flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm"
+        >
+          <span>{actionError}</span>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="h-6 px-2 text-xs"
+            onClick={() => setActionError(null)}
+          >
+            Fermer
+          </Button>
+        </div>
+      )}
       {folios.map((folio) => (
         <div key={folio.id} className="rounded-lg border p-4">
           <div className="mb-3 flex items-center justify-between">
@@ -294,6 +327,7 @@ export function BillingTabContent({
                               : 'font-mono'
                           }
                         >
+                          {ligne.type === 'AJUSTEMENT_BAISSE' ? '-' : ''}
                           {Number(ligne.montant).toFixed(2)} MAD
                         </span>
                         {/* CH-040/CH-053 (BR-AUD-002) — annulation réservée
@@ -361,16 +395,19 @@ export function BillingTabContent({
             <p className="text-xs font-semibold text-muted-foreground uppercase">
               Factures
             </p>
-            {folio.invoices.length === 0 ? (
+            {!folio.invoices.some((inv) => inv.statut === 'EMISE') && (
               <Button
                 size="sm"
                 onClick={() => handleGenerateInvoice(folio.id)}
                 disabled={generatingInvoiceId === folio.id}
                 className="mt-2"
               >
-                Générer une facture
+                {folio.invoices.length > 0
+                  ? 'Régénérer une facture'
+                  : 'Générer une facture'}
               </Button>
-            ) : (
+            )}
+            {folio.invoices.length > 0 && (
               <div className="mt-2 space-y-2">
                 {folio.invoices.map((invoice) => (
                   <div

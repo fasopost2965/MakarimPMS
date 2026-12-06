@@ -46,6 +46,7 @@ export class AuthService {
   private async authenticateCredentials(dto: LoginDto, ip: string | undefined) {
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email },
+      omit: { motDePasseHash: false },
       include: { role: true },
     });
 
@@ -287,6 +288,12 @@ ${resetLink ? `<p>Ou cliquez sur ce lien pour préremplir le code : <a href="${r
       this.prisma.passwordResetToken.update({
         where: { id: resetToken.id },
         data: { utiliseAt: new Date() },
+      }),
+      // Lot A — révoque immédiatement toutes les sessions actives (7j) lors
+      // d'une réinitialisation de mot de passe.
+      this.prisma.refreshToken.updateMany({
+        where: { userId: resetToken.userId, revokedAt: null },
+        data: { revokedAt: new Date() },
       }),
     ]);
 

@@ -32,6 +32,12 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
   });
+  // Lot A — trust proxy derrière Nginx hôte : permet au ThrottlerGuard et à
+  // LoginLog.ip de lire la vraie IP client (X-Forwarded-For) plutôt que
+  // 127.0.0.1 partagé par tout l'hôtel.
+  app.set('trust proxy', 1);
+  // Lot A — arrêt propre sur SIGTERM/SIGINT (ferme Prisma, BullMQ et OCR).
+  app.enableShutdownHooks();
   app.useLogger(app.get(Logger));
   // CH-055 — la limite par défaut du body parser Express (~100 kb) rejette
   // en 413 tout data URI photo maintenance (jusqu'à ~7 Mo, voir

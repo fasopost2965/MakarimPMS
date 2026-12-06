@@ -15,8 +15,11 @@ import type { Folio, Invoice } from '../types';
 const TYPE_LIGNE_LABEL: Record<string, string> = {
   HEBERGEMENT: 'Hébergement',
   EXTRA: 'Extra',
+  RESTAURANT: 'Restauration',
   TAXE_SEJOUR: 'Taxe de séjour',
   PAIEMENT: 'Paiement',
+  AJUSTEMENT_HAUSSE: 'Ajustement (hausse)',
+  AJUSTEMENT_BAISSE: 'Ajustement (baisse)',
 };
 
 interface Props {
@@ -237,6 +240,7 @@ export function InvoicePrintModal({
                       </span>
                     </td>
                     <td className="py-2 text-right font-mono">
+                      {ligne.type === 'AJUSTEMENT_BAISSE' ? '-' : ''}
                       {Number(ligne.montant).toFixed(2)}
                     </td>
                   </tr>

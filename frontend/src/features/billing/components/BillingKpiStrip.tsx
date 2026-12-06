@@ -31,21 +31,21 @@ export function BillingKpiStrip({ kpis, loading, onAFacturerClick }: Props) {
       <KpiCard
         label="Factures aujourd'hui"
         value={String(kpis.facturesAujourdhui)}
-        hint="COUNT(Invoice créée aujourd'hui)"
+        hint="Factures émises ce jour"
         icon={FileText}
         tone="primary"
       />
       <KpiCard
         label="CA facturé"
         value={<MoneyDisplay value={kpis.caFacture} />}
-        hint="SUM(montantTotal), factures annulées par avoir exclues"
+        hint="Total facturé TTC (hors factures annulées par avoir)"
         icon={Receipt}
         tone="success"
       />
       <KpiCard
         label="À facturer"
         value={String(kpis.aFacturer)}
-        hint="Séjours CHECKOUT sans facture active"
+        hint="Séjours clôturés sans facture active"
         icon={Wallet}
         tone={kpis.aFacturer > 0 ? 'warning' : 'neutral'}
         onClick={onAFacturerClick}
@@ -53,7 +53,7 @@ export function BillingKpiStrip({ kpis, loading, onAFacturerClick }: Props) {
       <KpiCard
         label="À encaisser"
         value={<MoneyDisplay value={kpis.aEncaisser} />}
-        hint="Folios EN_COURS + CHECKOUT récents (30 j), solde positif"
+        hint="Soldes restants à régler (30 derniers jours)"
         icon={Wallet}
         tone={Number(kpis.aEncaisser) > 0 ? 'warning' : 'neutral'}
       />

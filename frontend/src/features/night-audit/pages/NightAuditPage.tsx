@@ -184,7 +184,11 @@ export function NightAuditPage({ permissions }: NightAuditPageProps) {
                     businessDay.status === 'OPEN' ? 'success' : 'secondary'
                   }
                 >
-                  {businessDay.status}
+                  {businessDay.status === 'OPEN'
+                    ? 'Ouverte'
+                    : businessDay.status === 'CLOSING'
+                      ? 'Clôture en cours'
+                      : 'Clôturée'}
                 </Badge>
                 {run && (
                   <Badge variant="info">
@@ -196,7 +200,7 @@ export function NightAuditPage({ permissions }: NightAuditPageProps) {
               {!run && (
                 <EmptyState
                   title="Aucun Night Audit en cours"
-                  description="Démarre le contrôle de fin de journée pour cette Business Date."
+                  description="Démarrez le contrôle de fin de journée pour cette journée hôtelière."
                   action={
                     canRun
                       ? {

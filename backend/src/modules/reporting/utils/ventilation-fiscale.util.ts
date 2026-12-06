@@ -43,7 +43,8 @@ export function calculerVentilationFiscale(
     const montant = new Prisma.Decimal(ligne.montant);
 
     switch (ligne.type) {
-      case TypeLigneFolio.HEBERGEMENT: {
+      case TypeLigneFolio.HEBERGEMENT:
+      case TypeLigneFolio.AJUSTEMENT_HAUSSE: {
         const { montantHT, montantTVA } = ventilerMontantTTC(
           montant,
           tauxHebergement,
@@ -52,10 +53,31 @@ export function calculerVentilationFiscale(
         tvaHebergementCollectee = tvaHebergementCollectee.add(montantTVA);
         break;
       }
-      // RESTAURANT regroupé avec EXTRA (même taux TVA_ANNEXE) — voir
-      // commentaire de fonction ci-dessus.
-      case TypeLigneFolio.EXTRA:
+      case TypeLigneFolio.AJUSTEMENT_BAISSE: {
+        // Lot A — une baisse tarifaire (changement de chambre) vient en
+        // déduction du CA HT et de la TVA hébergement collectée.
+        const { montantHT, montantTVA } = ventilerMontantTTC(
+          montant,
+          tauxHebergement,
+        );
+        caNetHtHebergement = caNetHtHebergement.sub(montantHT);
+        tvaHebergementCollectee = tvaHebergementCollectee.sub(montantTVA);
+        break;
+      }
       case TypeLigneFolio.RESTAURANT: {
+        // Lot A (CGI Maroc Art. 99-2°, audit Flex PMS 9 §3.1) — la
+        // restauration touristique/hôtelière relève du taux réduit 10 %
+        // (TVA_RESTAURATION si configuré, sinon TVA_HEBERGEMENT = 10 %).
+        const tauxResto = taxRates.get('TVA_RESTAURATION') ?? tauxHebergement;
+        const { montantHT, montantTVA } = ventilerMontantTTC(
+          montant,
+          tauxResto,
+        );
+        caNetHtExtras = caNetHtExtras.add(montantHT);
+        tvaExtrasCollectee = tvaExtrasCollectee.add(montantTVA);
+        break;
+      }
+      case TypeLigneFolio.EXTRA: {
         const { montantHT, montantTVA } = ventilerMontantTTC(
           montant,
           tauxExtras,

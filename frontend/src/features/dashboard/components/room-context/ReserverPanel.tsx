@@ -4,7 +4,10 @@ import {
   CreateReservationDialog,
   type CreateReservationConfirmInput,
 } from '../../../reservations/components/CreateReservationDialog';
-import { createReservation } from '../../../reservations/api';
+import {
+  createReservation,
+  updateReservation,
+} from '../../../reservations/api';
 import { addDays, toISODate } from '../../../reservations/date-utils';
 import type { Room } from '../../../reservations/types';
 
@@ -29,12 +32,16 @@ export function ReserverPanel({ room, rooms, permissions, onReserved }: Props) {
 
   async function handleConfirm(input: CreateReservationConfirmInput) {
     const { prixTotalFinal, motifAjustement, ...createInput } = input;
-    void prixTotalFinal;
-    void motifAjustement;
     setSubmitting(true);
     setSubmitError(null);
     try {
-      await createReservation(createInput);
+      const created = await createReservation(createInput);
+      if (prixTotalFinal !== undefined && motifAjustement !== undefined) {
+        await updateReservation(created.id, {
+          prixTotalFinal,
+          motifAjustement,
+        });
+      }
       setDialogOpen(false);
       onReserved?.();
     } catch (err) {

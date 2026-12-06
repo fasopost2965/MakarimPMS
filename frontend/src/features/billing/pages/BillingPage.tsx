@@ -23,10 +23,7 @@ interface Props {
 // (design/design-005-desktop-prototypes) sans jamais l'importer.
 export function BillingPage({ permissions }: Props) {
   const canWrite = permissions?.includes('billing:write') ?? false;
-  // DESIGN-010 (correction RBAC finale suite) — billing:send est une
-  // permission dédiée, indépendante de billing:write (voir seed.ts,
-  // POST /invoices/:id/envoyer) : la Réception peut envoyer une facture
-  // déjà émise sans pouvoir en générer ou créer un avoir.
+  const canCreditNote = permissions?.includes('billing:credit-note') ?? false;
   const canSend = permissions?.includes('billing:send') ?? false;
 
   const [view, setView] = useState<BillingView>('factures');
@@ -132,7 +129,7 @@ export function BillingPage({ permissions }: Props) {
       <InvoiceContextPanel
         invoiceId={selectedInvoiceId}
         onClose={() => setSelectedInvoiceId(null)}
-        canWrite={canWrite}
+        canWrite={canCreditNote}
         canSend={canSend}
         onChanged={() => setRefreshKey((k) => k + 1)}
       />

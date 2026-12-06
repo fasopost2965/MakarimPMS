@@ -148,7 +148,9 @@ export class BillingController {
 
   // CH-001 (docs/governance/REGISTRE_CHANTIERS.md) — avoir total : annule la
   // facture (ANNULEE_PAR_AVOIR), jamais ses lignes/montants d'origine.
-  @RequirePermission('billing', 'write')
+  // Lot A (matrice Flex PMS 9) — isolé derrière billing:credit-note
+  // (Comptable + Administrateur, jamais Réception seule).
+  @RequirePermission('billing', 'credit-note')
   @ApiOperation({
     summary:
       'Avoir total sur une facture émise (motif obligatoire) — annule la facture, permet ensuite de régénérer une facture corrigée sur le même folio',

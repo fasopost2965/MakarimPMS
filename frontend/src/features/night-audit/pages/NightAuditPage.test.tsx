@@ -51,7 +51,7 @@ describe('NightAuditPage (ARCH-011A)', () => {
     await waitFor(() => {
       expect(screen.getByText('2026-08-15')).toBeInTheDocument();
     });
-    expect(screen.getByText('OPEN')).toBeInTheDocument();
+    expect(screen.getByText('Ouverte')).toBeInTheDocument();
   });
 
   it('sépare les bloquants et les avertissements, affiche la phase du run', async () => {

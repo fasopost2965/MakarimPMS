@@ -40,24 +40,35 @@ describe('calculerVentilationFiscale (montants TTC — ADR-008)', () => {
     expect(result.tvaExtrasCollectee.toNumber()).toBe(40);
   });
 
-  it('extraction TTC de RESTAURANT (20%, même taux que EXTRA)', () => {
-    const lignes = [ligne(TypeLigneFolio.RESTAURANT, 14)];
+  it('extraction TTC de RESTAURANT (10% CGI Maroc Art. 99-2°)', () => {
+    const lignes = [ligne(TypeLigneFolio.RESTAURANT, 110)];
     const result = calculerVentilationFiscale(lignes, TAUX);
-    // 14 / 1.20 = 11.666... → arrondi 11.67 HT, TVA = 2.33.
-    expect(result.caNetHtExtras.toNumber()).toBe(11.67);
-    expect(result.tvaExtrasCollectee.toNumber()).toBe(2.33);
+    // 110 TTC / 1.10 = 100 HT exact, TVA = 10.
+    expect(result.caNetHtExtras.toNumber()).toBe(100);
+    expect(result.tvaExtrasCollectee.toNumber()).toBe(10);
   });
 
-  // RESTAURANT est regroupé avec EXTRA dans les agrégats annexes existants.
-  it('RESTAURANT est regroupé avec EXTRA dans les agrégats annexes', () => {
+  it('RESTAURANT (10%) et EXTRA (20%) sont agrégés avec leurs taux respectifs', () => {
     const lignes = [
       ligne(TypeLigneFolio.EXTRA, 240),
-      ligne(TypeLigneFolio.RESTAURANT, 14),
+      ligne(TypeLigneFolio.RESTAURANT, 110),
     ];
     const result = calculerVentilationFiscale(lignes, TAUX);
-    // 200 (EXTRA) + 11.67 (RESTAURANT) = 211.67, dans le même champ agrégé.
-    expect(result.caNetHtExtras.toNumber()).toBe(211.67);
-    expect(result.tvaExtrasCollectee.toNumber()).toBe(42.33);
+    // 200 (EXTRA) + 100 (RESTAURANT) = 300 HT ; 40 + 10 = 50 TVA.
+    expect(result.caNetHtExtras.toNumber()).toBe(300);
+    expect(result.tvaExtrasCollectee.toNumber()).toBe(50);
+  });
+
+  it('intègre AJUSTEMENT_HAUSSE (+) et AJUSTEMENT_BAISSE (-) dans le CA hébergement (10%)', () => {
+    const lignes = [
+      ligne(TypeLigneFolio.HEBERGEMENT, 1100),
+      ligne(TypeLigneFolio.AJUSTEMENT_HAUSSE, 220),
+      ligne(TypeLigneFolio.AJUSTEMENT_BAISSE, 110),
+    ];
+    const result = calculerVentilationFiscale(lignes, TAUX);
+    // (1100 + 220 - 110) = 1210 TTC -> 1100 HT, 110 TVA.
+    expect(result.caNetHtHebergement.toNumber()).toBe(1100);
+    expect(result.tvaHebergementCollectee.toNumber()).toBe(110);
   });
 
   it('TAXE_SEJOUR reste conservée telle quelle (aucune TVA ajoutée ni extraite)', () => {

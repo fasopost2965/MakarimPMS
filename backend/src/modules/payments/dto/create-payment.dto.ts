@@ -2,10 +2,12 @@ import {
   IsDecimal,
   IsEnum,
   IsInt,
+  IsNotEmpty,
   IsOptional,
   IsString,
 } from 'class-validator';
 import { MoyenPaiement } from '@prisma/client';
+import { IsPositiveDecimal } from '../../../common/validators/is-positive-decimal.validator';
 
 export class CreatePaymentDto {
   // Cible d'imputation créditrice — toujours requis (docs/modules/payments.md
@@ -22,8 +24,10 @@ export class CreatePaymentDto {
   moyen: MoyenPaiement;
 
   @IsDecimal({ decimal_digits: '1,2' })
+  @IsPositiveDecimal()
   montant: string;
 
   @IsString()
+  @IsNotEmpty()
   idempotencyKey: string;
 }

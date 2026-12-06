@@ -150,8 +150,7 @@ export function ParametersPage() {
             <div className="bg-card overflow-hidden rounded-lg border">
               <div className="border-b px-4.5 py-3.5">
                 <span className="text-muted-foreground text-xs font-bold tracking-wide uppercase">
-                  Chambres &amp; types (hors périmètre de la maquette —
-                  inchangé)
+                  Chambres &amp; types
                 </span>
               </div>
               <div className="p-4.5">
@@ -263,7 +262,7 @@ function HotelIdentitySection() {
     <div className="bg-card overflow-hidden rounded-lg border">
       <div className="border-b px-4.5 py-3.5">
         <span className="text-muted-foreground text-xs font-bold tracking-wide uppercase">
-          Identité de l'hôtel — fiche légale &amp; fiscale (singleton)
+          Identité de l'hôtel — fiche légale &amp; fiscale
         </span>
       </div>
 
@@ -1441,9 +1440,8 @@ function RbacMatrixSection() {
         </div>
       )}
       <p className="text-muted-foreground border-t px-4.5 py-3 text-[11px]">
-        Lecture seule — reflet direct des permissions en base. Toute
-        modification se fait exclusivement via le fichier de seed
-        (`backend/prisma/seed.ts`), jamais depuis cet écran.
+        Lecture seule — reflet direct des droits configurés par la direction
+        système.
       </p>
     </div>
   );

@@ -644,25 +644,33 @@ export class StayService {
 
     const soldeDu = computeSoldeDu(stay.folios);
     const soldePositif = soldeDu.gt(0);
-    const restaurantNonAcquittee = stay.folios.some((folio) =>
-      folio.lignes.some(
-        (ligne) => ligne.type === TypeLigneFolio.RESTAURANT && !ligne.annulee,
-      ),
-    );
+    // Lot A — une note RESTAURANT active ne bloque le check-out normal que si
+    // le folio reste impayé (soldePositif) : lorsque soldeDu <= 0, toutes les
+    // charges actives (y compris restaurant) sont réglées et le check-out
+    // normal doit aboutir.
+    const restaurantNonAcquittee =
+      soldePositif &&
+      stay.folios.some((folio) =>
+        folio.lignes.some(
+          (ligne) =>
+            ligne.type === TypeLigneFolio.RESTAURANT && !ligne.annulee,
+        ),
+      );
     const force = dto?.force === true;
 
+    if (restaurantNonAcquittee && !force) {
+      throw new ConflictException(
+        `Une ou plusieurs notes restaurant n'ont pas été soldées pour ce séjour (solde dû : ${soldeDu.toFixed(2)} MAD) : le check-out est bloqué tant qu'elles ne sont pas annulées (correction) ou réglées. Un check-out forcé est possible (force: true, motif ≥ 10 caractères), réservé à la permission checkin:force-checkout.`,
+      );
+    }
     if (soldePositif && !force) {
       throw new ConflictException(
         `Solde impayé (${soldeDu.toFixed(2)} MAD) : le check-out est bloqué tant que le solde n'est pas ramené à 0 (paiement ou avoir). Un check-out forcé est possible (force: true, motif ≥ 10 caractères), réservé à la permission checkin:force-checkout.`,
       );
     }
-    if (restaurantNonAcquittee && !force) {
-      throw new ConflictException(
-        `Une ou plusieurs notes restaurant n'ont pas été soldées pour ce séjour : le check-out est bloqué tant qu'elles ne sont pas annulées (correction) ou explicitement réglées. Un check-out forcé est possible (force: true, motif ≥ 10 caractères), réservé à la permission checkin:force-checkout.`,
-      );
-    }
 
     const dateCheckoutReelle = new Date();
+    const todayStart = await this.getCurrentBusinessDate();
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const lockedStays = await tx.$queryRaw<
@@ -767,7 +775,12 @@ export class StayService {
         );
       }
 
-      await tx.roomNight.deleteMany({ where: { stayId: lockedStay.id } });
+      // Lot A — ne libère que les nuits restantes (>= date métier courante)
+      // afin de préserver les RoomNight passées pour l'historique d'occupation
+      // et le yield management (ADR-001).
+      await tx.roomNight.deleteMany({
+        where: { stayId: lockedStay.id, date: { gte: todayStart } },
+      });
 
       return tx.stay.update({
         where: { id: lockedStay.id },
@@ -1189,7 +1202,7 @@ export class StayService {
     const conflict = await this.prisma.roomNight.findFirst({
       where: {
         roomId: newRoomId,
-        date: { gte: todayStart, lte: dateCheckoutPrevue },
+        date: { gte: todayStart, lt: dateCheckoutPrevue },
       },
     });
     if (conflict) {
@@ -1411,7 +1424,7 @@ export class StayService {
         FROM RoomNight
         WHERE roomId = ${newRoomId}
           AND date >= ${todayStart}
-          AND date <= ${lockedStay.dateCheckoutPrevue}
+          AND date < ${lockedStay.dateCheckoutPrevue}
         FOR UPDATE
       `;
 

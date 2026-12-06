@@ -218,10 +218,10 @@ export function HousekeepingMobileApp() {
               setView('mine');
               setFilter('TOUTES');
             }}
-            className={`flex-1 rounded-lg px-3 py-2 text-xs font-bold ${
+            className={`flex-1 rounded-lg border px-3 py-2 text-xs font-bold ${
               view === 'mine'
-                ? 'bg-primary-foreground text-primary'
-                : 'bg-primary-foreground/15 text-primary-foreground'
+                ? 'border-primary bg-primary text-primary-foreground'
+                : 'border-border bg-card text-foreground'
             }`}
           >
             Mes tâches · {myTasks.length}
@@ -232,10 +232,10 @@ export function HousekeepingMobileApp() {
               setView('inspect');
               setFilter('TOUTES');
             }}
-            className={`flex-1 rounded-lg px-3 py-2 text-xs font-bold ${
+            className={`flex-1 rounded-lg border px-3 py-2 text-xs font-bold ${
               view === 'inspect'
-                ? 'bg-primary-foreground text-primary'
-                : 'bg-primary-foreground/15 text-primary-foreground'
+                ? 'border-primary bg-primary text-primary-foreground'
+                : 'border-border bg-card text-foreground'
             }`}
           >
             À inspecter · {inspectionTasks.length}
@@ -259,10 +259,10 @@ export function HousekeepingMobileApp() {
             key={chip.key}
             type="button"
             onClick={() => setFilter(chip.key)}
-            className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap ${
+            className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap ${
               filter === chip.key
-                ? 'bg-primary-foreground text-primary'
-                : 'bg-primary-foreground/15 text-primary-foreground'
+                ? 'border-primary bg-primary text-primary-foreground'
+                : 'border-border bg-card text-foreground'
             }`}
           >
             {chip.label}

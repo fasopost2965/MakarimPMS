@@ -56,6 +56,8 @@ import { CsrfGuard } from './common/guards/csrf.guard';
         redact: {
           paths: [
             'req.headers.authorization',
+            'req.headers.cookie',
+            'res.headers["set-cookie"]',
             'req.body.motDePasse',
             'req.body.nouveauMotDePasse',
             'req.body.refreshToken',

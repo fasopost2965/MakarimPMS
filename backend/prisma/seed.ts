@@ -15,6 +15,11 @@ const DEV_PASSWORD = 'Password123!';
 // réservation/tarification à chaque exécution — c'est un seed de dev, pas
 // une migration : ne jamais le lancer contre une base de production.
 async function main() {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'Refus d’exécuter le seed destructif de développement en NODE_ENV=production.',
+    );
+  }
   // CH-026(f) — table ajoutée après ce bloc de nettoyage initial (dette
   // technique #6, même pattern récurrent que ChannelRoomTypeMapping/
   // SelfCheckinToken plus bas) : FK non-cascade vers User, doit être vidée
@@ -595,6 +600,13 @@ async function main() {
   permissions['night-audit:close'] = await prisma.permission.create({
     data: { module: 'night-audit', action: 'close' },
   });
+  // Lot A (matrice RBAC Flex PMS 9) — séparation des tâches : émettre un avoir
+  // sur une facture clôturée est réservé au Comptable et à l'Administrateur,
+  // jamais à la Réception seule (qui dispose désormais de billing:write et
+  // payments:write pour encaisser et facturer au comptoir).
+  permissions['billing:credit-note'] = await prisma.permission.create({
+    data: { module: 'billing', action: 'credit-note' },
+  });
 
   const rolesData: Array<{
     nom: string;
@@ -609,6 +621,9 @@ async function main() {
       permissionKeys: [
         'reservations:read',
         'reservations:write',
+        // Lot A (Flex PMS 9 §4.3) — annulation & no-show avec motif obligatoire
+        // accessibles au comptoir.
+        'reservations:delete',
         'checkin:read',
         'checkin:write',
         'stay:change-room',
@@ -617,49 +632,20 @@ async function main() {
         'housekeeping:write',
         'dashboard:read',
         'guests:read',
-        // guests:write couvre la création/mise à jour de fiches client et
-        // entreprise et les catégories non sensibles (VIP/ENTREPRISE/
-        // AGENCE/STANDARD) — jamais guests:blacklist (Administrateur seul).
         'guests:write',
-        // payments:read seul (docs/modules/payments.md §7) — la Réception
-        // consulte les règlements déjà encaissés mais n'en enregistre
-        // jamais elle-même (contrôle interne de caisse, réservé au
-        // Comptable/Admin).
+        // Lot A (Flex PMS 9 Axe 1) — déblocage du parcours comptoir : la
+        // Réception peut ajouter un extra, encaisser un règlement, générer la
+        // facture et procéder au check-out (billing:credit-note reste interdit
+        // à la Réception seule par séparation des tâches).
         'payments:read',
-        // billing:read (DESIGN-010 §correction RBAC finale) — la Réception
-        // consulte le Billing Center (registre, recherche, panneau facture,
-        // PDF, impression, dossiers « à facturer ») mais ne génère jamais
-        // de facture ni d'avoir (billing:write réservé au Comptable/
-        // Administrateur, même séparation que payments:read/write
-        // ci-dessus).
+        'payments:write',
         'billing:read',
-        // billing:send (DESIGN-010 §correction RBAC finale suite, décision
-        // produit explicite) — permission dédiée distincte de billing:write
-        // pour POST /invoices/:id/envoyer (demande d'envoi email/WhatsApp) :
-        // n'écrit jamais dans FolioLine/Invoice, seulement un déclenchement
-        // asynchrone journalisé dans NotificationLog. La Réception peut
-        // donc envoyer une facture déjà émise à son client sans recevoir
-        // billing:write (générer une facture / créer un avoir restent hors
-        // de portée, voir billing-center.e2e-spec.ts pour la preuve RBAC).
+        'billing:write',
         'billing:send',
-        // parameters:read seul (docs/modules/parameters.md §7) — la
-        // Réception consulte la grille tarifaire saisonnière pour conseiller
-        // un tarif, mais ne modifie jamais un taux/l'identité de l'hôtel
-        // (parameters:write réservé à l'Administrateur).
+        'reporting:read',
         'parameters:read',
-        // notifications:read seul (F7) — la Réception consulte le journal
-        // d'envoi (email de confirmation bien parti ?) mais ne modifie
-        // jamais le contenu des templates (notifications:write réservé à
-        // l'Administrateur, même logique que parameters:write).
         'notifications:read',
-        // rooms:read (CH-038, docs/modules/rooms.md §7) — consulte les
-        // types de chambre (tarifs de base) pour conseiller un client,
-        // jamais rooms:write (configuration réservée à l'Administrateur).
         'rooms:read',
-        // ARCH-011A — night-audit:read seul (consultation de la Business
-        // Date, du statut du run en cours, de l'historique) : la Réception
-        // n'exécute jamais elle-même la clôture de nuit (night-audit:run/
-        // close réservés à l'Administrateur ci-dessous).
         'night-audit:read',
       ],
     },
@@ -702,6 +688,7 @@ async function main() {
       permissionKeys: [
         'billing:read',
         'billing:write',
+        'billing:credit-note',
         // billing:send (DESIGN-010 §correction RBAC finale suite) — couvert
         // implicitement par billing:write pour le Comptable (aucune
         // restriction supplémentaire n'a de sens pour ce rôle), mais

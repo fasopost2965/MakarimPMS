@@ -53,7 +53,7 @@ export function AttendanceWidget() {
     }
   }
 
-  if (!statut) return null;
+  if (!statut || statut.hasEmployee === false) return null;
 
   return (
     <div className="flex items-center gap-2 text-sm">

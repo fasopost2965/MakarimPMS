@@ -201,9 +201,9 @@ export function AppSidebar({
                       hasActiveItem && 'text-primary',
                     )}
                   >
-                    <span className="flex items-center gap-1.5 truncate">
-                      <span>{category.label}</span>
-                      <span className="bg-surface-2 text-muted-foreground rounded px-1 font-mono text-[10px] font-normal">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className="truncate">{category.label}</span>
+                      <span className="bg-surface-2 text-muted-foreground shrink-0 rounded px-1 font-mono text-[10px] font-normal">
                         {categoryItems.length}
                       </span>
                     </span>

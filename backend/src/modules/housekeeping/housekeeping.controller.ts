@@ -19,7 +19,10 @@ import { UpdateRoomStatusDto } from './dto/update-room-status.dto';
 export class HousekeepingController {
   constructor(private readonly housekeepingService: HousekeepingService) {}
 
-  @RequirePermission('housekeeping', 'read')
+  // Lot A — rooms:read (détenu par Admin, Réception, Gouvernante, Comptable,
+  // Maintenance, RH) afin que Maintenance et Comptable puissent charger la
+  // liste des chambres sans 403 housekeeping:read.
+  @RequirePermission('rooms', 'read')
   @ApiOperation({ summary: 'Liste les chambres avec leur statut courant' })
   @Get('rooms')
   findAll() {

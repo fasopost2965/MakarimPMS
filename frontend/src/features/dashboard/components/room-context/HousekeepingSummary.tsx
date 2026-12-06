@@ -71,15 +71,18 @@ export function HousekeepingSummary({ room, permissions, onNavigate }: Props) {
     }
   }, [room.id]);
 
+  const canRead = can('housekeeping:read');
+
   useEffect(() => {
+    if (!canRead) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
     return () => {
       requestSequence.current += 1;
     };
-  }, [load]);
+  }, [canRead, load]);
 
-  if (!can('housekeeping:read')) return <AccessDenied />;
+  if (!canRead) return <AccessDenied />;
 
   if (loading) {
     return (

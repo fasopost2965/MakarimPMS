@@ -7,10 +7,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { mettreEnPause, terminerService } from '../api';
+import { mettreEnPause, reprendreService, terminerService } from '../api';
+import type { StatutTimeShift } from '../types';
 
 interface Props {
   open: boolean;
+  shiftStatut?: StatutTimeShift | null;
   onCancel: () => void;
   onResolved: () => void;
 }
@@ -18,9 +20,18 @@ interface Props {
 // BR-RH-004 (ADR-007 §3.5/§8) : une déconnexion pendant un service actif est
 // bloquée — l'employé doit explicitement clôturer ou mettre en pause son
 // service avant que le frontend ne détruise la session locale.
-export function LogoutGuardDialog({ open, onCancel, onResolved }: Props) {
+// Lot A — déblocage du statut EN_PAUSE (INV-TSH-003 interdit terminerService()
+// directement depuis EN_PAUSE : on reprend puis on termine en une action, ou
+// on confirme la déconnexion en laissant le service en pause).
+export function LogoutGuardDialog({
+  open,
+  shiftStatut,
+  onCancel,
+  onResolved,
+}: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const isPaused = shiftStatut === 'EN_PAUSE';
 
   async function run(action: () => Promise<unknown>) {
     setLoading(true);
@@ -39,11 +50,14 @@ export function LogoutGuardDialog({ open, onCancel, onResolved }: Props) {
     <Dialog open={open} onOpenChange={(next) => !next && onCancel()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Service en cours</DialogTitle>
+          <DialogTitle>
+            {isPaused ? 'Service en pause' : 'Service en cours'}
+          </DialogTitle>
         </DialogHeader>
         <p className="text-muted-foreground text-sm">
-          Un service de pointage est actif sur ce compte. Clôturez-le ou
-          mettez-le en pause avant de vous déconnecter (BR-RH-004).
+          {isPaused
+            ? 'Votre service de pointage est actuellement en pause. Souhaitez-vous le clôturer ou vous déconnecter en le laissant en pause ?'
+            : 'Un service de pointage est actif sur ce compte. Clôturez-le ou mettez-le en pause avant de vous déconnecter.'}
         </p>
         {error && <p className="text-destructive text-sm">{error}</p>}
         <DialogFooter>
@@ -55,21 +69,48 @@ export function LogoutGuardDialog({ open, onCancel, onResolved }: Props) {
           >
             Annuler
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={loading}
-            onClick={() => run(mettreEnPause)}
-          >
-            Mettre en pause
-          </Button>
-          <Button
-            type="button"
-            disabled={loading}
-            onClick={() => run(terminerService)}
-          >
-            Terminer mon service
-          </Button>
+          {isPaused ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={loading}
+                onClick={onResolved}
+              >
+                Laisser en pause et quitter
+              </Button>
+              <Button
+                type="button"
+                disabled={loading}
+                onClick={() =>
+                  run(async () => {
+                    await reprendreService();
+                    await terminerService();
+                  })
+                }
+              >
+                Reprendre et terminer
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={loading}
+                onClick={() => run(mettreEnPause)}
+              >
+                Mettre en pause
+              </Button>
+              <Button
+                type="button"
+                disabled={loading}
+                onClick={() => run(terminerService)}
+              >
+                Terminer mon service
+              </Button>
+            </>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

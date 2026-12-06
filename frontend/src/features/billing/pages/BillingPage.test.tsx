@@ -140,7 +140,11 @@ function setupMocks() {
 describe('BillingPage — onglets, KPI, recherche, RBAC', () => {
   it('affiche la bande de KPI et l’onglet Factures par défaut', async () => {
     setupMocks();
-    render(<BillingPage permissions={['billing:read', 'billing:write']} />);
+    render(
+      <BillingPage
+        permissions={['billing:read', 'billing:write', 'billing:credit-note']}
+      />,
+    );
 
     expect(await screen.findByText('2')).toBeInTheDocument(); // facturesAujourdhui
     expect(await screen.findByText('FAC-202608-000001')).toBeInTheDocument();
@@ -153,7 +157,11 @@ describe('BillingPage — onglets, KPI, recherche, RBAC', () => {
   it('bascule vers l’onglet À facturer et affiche les séjours facturables', async () => {
     setupMocks();
     const user = userEvent.setup();
-    render(<BillingPage permissions={['billing:read', 'billing:write']} />);
+    render(
+      <BillingPage
+        permissions={['billing:read', 'billing:write', 'billing:credit-note']}
+      />,
+    );
 
     await screen.findByText('FAC-202608-000001');
     await user.click(screen.getByRole('tab', { name: 'À facturer' }));
@@ -201,7 +209,11 @@ describe('BillingPage — onglets, KPI, recherche, RBAC', () => {
       payments: [],
     });
     const user = userEvent.setup();
-    render(<BillingPage permissions={['billing:read', 'billing:write']} />);
+    render(
+      <BillingPage
+        permissions={['billing:read', 'billing:write', 'billing:credit-note']}
+      />,
+    );
 
     await screen.findByText('FAC-202608-000001');
     await user.click(screen.getByRole('tab', { name: 'À facturer' }));
@@ -313,7 +325,11 @@ describe('BillingPage — onglets, KPI, recherche, RBAC', () => {
         statut: 'ANNULEE_PAR_AVOIR',
       });
     const user = userEvent.setup();
-    render(<BillingPage permissions={['billing:read', 'billing:write']} />);
+    render(
+      <BillingPage
+        permissions={['billing:read', 'billing:write', 'billing:credit-note']}
+      />,
+    );
 
     await user.click(await screen.findByText('FAC-202608-000001'));
     await screen.findByText(/Cette facture est figée/);

@@ -14,6 +14,7 @@ import type { Request, Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Public } from '../../common/decorators/public.decorator';
+import { AuthenticatedOnly } from '../../common/decorators/authenticated-only.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
@@ -115,6 +116,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiOperation({
     summary: 'Déclenche un email de réinitialisation de mot de passe',
   })
@@ -124,6 +126,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiOperation({
     summary: 'Réinitialise le mot de passe à partir du token reçu par email',
   })
@@ -170,6 +173,7 @@ export class AuthController {
   // tort en 403 CSRF. Simple lecture de `req.cookies` (déjà non httpOnly,
   // aucune élévation de confidentialité), jamais une réémission/rotation.
   @ApiBearerAuth()
+  @AuthenticatedOnly()
   @ApiOperation({
     summary:
       "Identité et permissions effectives de l'utilisateur courant (alimente le gating RBAC frontend)",

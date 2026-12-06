@@ -3,6 +3,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Toaster } from '@/components/ui/toast';
 import { LogoutGuardDialog } from '@/features/hr/components/LogoutGuardDialog';
 import { statutCourant } from '@/features/hr/api';
+import type { StatutTimeShift } from '@/features/hr/types';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
 import { ForgotPasswordPage } from '@/features/auth/pages/ForgotPasswordPage';
 import { me as fetchMe } from '@/features/auth/api';
@@ -167,6 +168,8 @@ function App() {
   );
   const [authScreen, setAuthScreen] = useState<AuthScreen>('login');
   const [logoutGuardOpen, setLogoutGuardOpen] = useState(false);
+  const [logoutShiftStatut, setLogoutShiftStatut] =
+    useState<StatutTimeShift | null>(null);
   // CH-011 — permissions effectives de l'utilisateur courant, `null` tant
   // qu'elles n'ont pas encore été chargées (voir AppSidebar).
   const [permissions, setPermissions] = useState<string[] | null>(null);
@@ -278,6 +281,7 @@ function App() {
     try {
       const statut = await statutCourant();
       if (statut.bloqueDeconnexion) {
+        setLogoutShiftStatut(statut.statut);
         setLogoutGuardOpen(true);
         return;
       }
@@ -345,36 +349,50 @@ function App() {
                 <p className="text-muted-foreground p-6 text-sm">Chargement…</p>
               }
             >
-              {tab === 'dashboard' && (
-                <DashboardPage onNavigate={setTab} permissions={permissions} />
-              )}
-              {tab === 'reservations' && (
-                <ReservationsCalendarPage permissions={permissions ?? []} />
-              )}
-              {tab === 'checkin' && (
-                <CheckinPage permissions={permissions} onNavigate={setTab} />
-              )}
-              {tab === 'housekeeping' && (
-                <HousekeepingPage
-                  permissions={permissions}
-                  onNavigate={setTab}
-                />
-              )}
-              {tab === 'maintenance' && <MaintenancePage />}
-              {tab === 'restaurant' && <RestaurantPage />}
-              {tab === 'guests' && <GuestsPage />}
-              {tab === 'companies' && <CompaniesPage />}
-              {tab === 'parameters' && <ParametersPage />}
-              {tab === 'hr' && <HrPage />}
-              {tab === 'stock' && <StockPage />}
-              {tab === 'purchase-orders' && <PurchaseOrdersPage />}
-              {tab === 'reporting' && <ReportingPage />}
-              {tab === 'notifications' && <NotificationsPage />}
-              {tab === 'audit' && <AuditPage />}
-              {tab === 'document-ocr' && <DocumentOcrPage />}
-              {tab === 'billing' && <BillingPage permissions={permissions} />}
-              {tab === 'night-audit' && (
-                <NightAuditPage permissions={permissions} />
+              {permissions === null ? (
+                <p className="text-muted-foreground p-6 text-sm">Chargement…</p>
+              ) : (
+                <>
+                  {tab === 'dashboard' && (
+                    <DashboardPage
+                      onNavigate={setTab}
+                      permissions={permissions}
+                    />
+                  )}
+                  {tab === 'reservations' && (
+                    <ReservationsCalendarPage permissions={permissions} />
+                  )}
+                  {tab === 'checkin' && (
+                    <CheckinPage
+                      permissions={permissions}
+                      onNavigate={setTab}
+                    />
+                  )}
+                  {tab === 'housekeeping' && (
+                    <HousekeepingPage
+                      permissions={permissions}
+                      onNavigate={setTab}
+                    />
+                  )}
+                  {tab === 'maintenance' && <MaintenancePage />}
+                  {tab === 'restaurant' && <RestaurantPage />}
+                  {tab === 'guests' && <GuestsPage />}
+                  {tab === 'companies' && <CompaniesPage />}
+                  {tab === 'parameters' && <ParametersPage />}
+                  {tab === 'hr' && <HrPage />}
+                  {tab === 'stock' && <StockPage />}
+                  {tab === 'purchase-orders' && <PurchaseOrdersPage />}
+                  {tab === 'reporting' && <ReportingPage />}
+                  {tab === 'notifications' && <NotificationsPage />}
+                  {tab === 'audit' && <AuditPage />}
+                  {tab === 'document-ocr' && <DocumentOcrPage />}
+                  {tab === 'billing' && (
+                    <BillingPage permissions={permissions} />
+                  )}
+                  {tab === 'night-audit' && (
+                    <NightAuditPage permissions={permissions} />
+                  )}
+                </>
               )}
             </Suspense>
           </ErrorBoundary>
@@ -383,6 +401,7 @@ function App() {
       <Toaster />
       <LogoutGuardDialog
         open={logoutGuardOpen}
+        shiftStatut={logoutShiftStatut}
         onCancel={() => setLogoutGuardOpen(false)}
         onResolved={doLogout}
       />
