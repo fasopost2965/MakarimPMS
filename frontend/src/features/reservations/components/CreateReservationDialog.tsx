@@ -134,6 +134,7 @@ function ReservationForm({
   const [formule, setFormule] =
     useState<FormuleHebergement>('BED_AND_BREAKFAST');
   const [nombreOccupants, setNombreOccupants] = useState('');
+  const [nbEnfants, setNbEnfants] = useState('0');
   const [prixEstime, setPrixEstime] = useState<string | null>(null);
   const [estimating, setEstimating] = useState(false);
   const [manualOverride, setManualOverride] = useState(false);
@@ -245,7 +246,25 @@ function ReservationForm({
       canal,
       formule,
       ...(nombreOccupantsNum !== null
-        ? { nombreOccupants: nombreOccupantsNum }
+        ? {
+            nombreOccupants: nombreOccupantsNum,
+            ...(Number(nbEnfants) > 0
+              ? {
+                  nbEnfants: Math.min(
+                    Math.max(0, Math.floor(Number(nbEnfants))),
+                    Math.max(0, nombreOccupantsNum - 1),
+                  ),
+                  nbAdultes: Math.max(
+                    1,
+                    nombreOccupantsNum -
+                      Math.min(
+                        Math.max(0, Math.floor(Number(nbEnfants))),
+                        Math.max(0, nombreOccupantsNum - 1),
+                      ),
+                  ),
+                }
+              : {}),
+          }
         : {}),
       ...(manualOverride
         ? {
@@ -412,25 +431,44 @@ function ReservationForm({
               onChange={(value) => setFormule(value as FormuleHebergement)}
             />
             {/* PRICING-001E — label conditionnel : obligatoire pour HB/FB */}
-            <Field
-              label={
-                occupantsObligatoires
-                  ? "Nombre d'occupants"
-                  : "Nombre d'occupants (optionnel)"
-              }
-              id="nombreOccupants"
-            >
-              <Input
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field
+                label={
+                  occupantsObligatoires
+                    ? "Nombre d'occupants"
+                    : "Nombre d'occupants (optionnel)"
+                }
                 id="nombreOccupants"
-                type="number"
-                min={1}
-                max={selectedRoomType?.capacite}
-                value={nombreOccupants}
-                onChange={(e) => setNombreOccupants(e.target.value)}
-                required={occupantsObligatoires}
-                aria-required={occupantsObligatoires}
-              />
-            </Field>
+              >
+                <Input
+                  id="nombreOccupants"
+                  type="number"
+                  min={1}
+                  max={selectedRoomType?.capacite}
+                  value={nombreOccupants}
+                  onChange={(e) => setNombreOccupants(e.target.value)}
+                  required={occupantsObligatoires}
+                  aria-required={occupantsObligatoires}
+                />
+              </Field>
+              <Field
+                label="Dont enfants (< 12 ans, exonérés TPT+TS)"
+                id="nbEnfants"
+              >
+                <Input
+                  id="nbEnfants"
+                  type="number"
+                  min={0}
+                  max={
+                    nombreOccupantsNum !== null
+                      ? Math.max(0, nombreOccupantsNum - 1)
+                      : undefined
+                  }
+                  value={nbEnfants}
+                  onChange={(e) => setNbEnfants(e.target.value)}
+                />
+              </Field>
+            </div>
             {occupantsManquants && (
               <p className="text-destructive text-sm" role="alert">
                 Le nombre d&apos;occupants est obligatoire pour la formule{' '}

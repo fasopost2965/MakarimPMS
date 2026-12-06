@@ -18,15 +18,31 @@ export interface FolioLine {
   createdAt: string;
 }
 
+export type TypeFacture = 'DETAILLEE' | 'SYNTHETIQUE' | 'PROFORMA';
+
 export interface Invoice {
   id: number;
   numero: string;
   montantTotal: string;
+  totalHt?: string;
+  totalTva10?: string;
+  totalTva20?: string;
+  totalTaxes?: string;
+  printCount?: number;
+  typeFacture?: TypeFacture;
+  clientIce?: string | null;
   statut: 'EMISE' | 'ANNULEE_PAR_AVOIR';
   pdfUrl?: string;
   createdAt: string;
   creditNotes: CreditNote[];
   payments: Payment[];
+}
+
+export interface InvoicePrintResult {
+  id: number;
+  numero: string;
+  printCount: number;
+  isDuplicate: boolean;
 }
 
 export interface CreditNote {
@@ -87,6 +103,13 @@ export interface InvoiceListItem {
   id: number;
   numero: string;
   montantTotal: string;
+  totalHt?: string;
+  totalTva10?: string;
+  totalTva20?: string;
+  totalTaxes?: string;
+  printCount?: number;
+  typeFacture?: TypeFacture;
+  clientIce?: string | null;
   statut: 'EMISE' | 'ANNULEE_PAR_AVOIR';
   createdAt: string;
   folio: {
@@ -104,6 +127,9 @@ export interface InvoiceDetail extends Invoice {
       dateCheckin: string;
       dateCheckoutPrevue: string;
       dateCheckoutReelle: string | null;
+      nombreOccupants?: number | null;
+      nbAdultes?: number | null;
+      nbEnfants?: number;
       guest: { id: number; nom: string; prenom: string; email: string | null };
       room: {
         id: number;

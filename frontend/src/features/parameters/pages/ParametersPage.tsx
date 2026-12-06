@@ -75,14 +75,18 @@ const LOGO_MAX_SIZE_BYTES = LOGO_MAX_SIZE_MB * 1024 * 1024;
 
 const TAX_TYPE_LABEL: Record<string, string> = {
   TVA_HEBERGEMENT: 'TVA hébergement',
+  TVA_RESTAURATION: 'TVA restauration (PD / DP / PC)',
   TVA_ANNEXE: 'TVA services annexes',
-  TAXE_SEJOUR: 'Taxe de séjour',
+  TAXE_SEJOUR: 'Taxe de séjour (TS)',
+  TPT: 'Taxe de promotion touristique (TPT)',
 };
 
 const TAX_TYPE_UNIT: Record<string, string> = {
   TVA_HEBERGEMENT: '%',
+  TVA_RESTAURATION: '%',
   TVA_ANNEXE: '%',
-  TAXE_SEJOUR: ' MAD/nuit',
+  TAXE_SEJOUR: ' MAD/adulte/nuit',
+  TPT: ' MAD/adulte/nuit',
 };
 
 interface SubNavItem {
@@ -240,6 +244,13 @@ function HotelIdentitySection() {
         ice: config.ice,
         identifiantFiscal: config.identifiantFiscal,
         rc: config.rc,
+        cnss: config.cnss || undefined,
+        patente: config.patente || undefined,
+        telephone: config.telephone || undefined,
+        fax: config.fax || undefined,
+        email: config.email || undefined,
+        siteWeb: config.siteWeb || undefined,
+        formatNumeroFacture: config.formatNumeroFacture,
         adresse: config.adresse,
         logoUrl,
         categorieEtoiles: config.categorieEtoiles,
@@ -325,6 +336,67 @@ function HotelIdentitySection() {
             />
           </div>
           <div className="flex flex-col gap-1.5">
+            <Label htmlFor="patente">Patente (Taxe professionnelle)</Label>
+            <Input
+              id="patente"
+              value={config.patente ?? ''}
+              onChange={(e) =>
+                setConfig({ ...config, patente: e.target.value })
+              }
+              placeholder="Ex. 51102480"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="cnss">N° CNSS</Label>
+            <Input
+              id="cnss"
+              value={config.cnss ?? ''}
+              onChange={(e) => setConfig({ ...config, cnss: e.target.value })}
+              placeholder="Ex. 1322850"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="telephone">Téléphone</Label>
+            <Input
+              id="telephone"
+              value={config.telephone ?? ''}
+              onChange={(e) =>
+                setConfig({ ...config, telephone: e.target.value })
+              }
+              placeholder="Ex. +212 539 96 15 15"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="fax">Fax</Label>
+            <Input
+              id="fax"
+              value={config.fax ?? ''}
+              onChange={(e) => setConfig({ ...config, fax: e.target.value })}
+              placeholder="Optionnel"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="hotelEmail">Email officiel</Label>
+            <Input
+              id="hotelEmail"
+              type="email"
+              value={config.email ?? ''}
+              onChange={(e) => setConfig({ ...config, email: e.target.value })}
+              placeholder="contact@hotelmakarim.ma"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="siteWeb">Site web</Label>
+            <Input
+              id="siteWeb"
+              value={config.siteWeb ?? ''}
+              onChange={(e) =>
+                setConfig({ ...config, siteWeb: e.target.value })
+              }
+              placeholder="https://hotelmakarim.ma"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="devise">Devise</Label>
             <Input
               id="devise"
@@ -354,6 +426,37 @@ function HotelIdentitySection() {
               }
               required
             />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="formatNumeroFacture">
+              Numérotation des factures (DGI)
+            </Label>
+            <Select
+              value={config.formatNumeroFacture ?? 'FAC-YYYYMM-NNNNNN'}
+              onValueChange={(value) => {
+                if (value === 'FAC-YYYYMM-NNNNNN' || value === 'NNN/AA') {
+                  setConfig({ ...config, formatNumeroFacture: value });
+                }
+              }}
+            >
+              <SelectTrigger id="formatNumeroFacture">
+                <SelectValue>
+                  {(value: string | null) =>
+                    value === 'NNN/AA'
+                      ? 'NNN/AA (Annuel Makarim — ex. 001/26)'
+                      : 'FAC-AAAAMM-NNNNNN (Mensuel — ex. FAC-202612-000001)'
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="FAC-YYYYMM-NNNNNN">
+                  FAC-AAAAMM-NNNNNN (Mensuel — ex. FAC-202612-000001)
+                </SelectItem>
+                <SelectItem value="NNN/AA">
+                  NNN/AA (Annuel Makarim — ex. 001/26)
+                </SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
 

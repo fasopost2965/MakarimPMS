@@ -7,8 +7,10 @@ import type {
   Invoice,
   InvoiceDetail,
   InvoiceListItem,
+  InvoicePrintResult,
   PaginatedResponse,
   StayFacturable,
+  TypeFacture,
 } from './types';
 
 export function listFoliosByStay(stayId: number) {
@@ -27,10 +29,13 @@ export function getInvoice(invoiceId: number) {
   return apiRequest<InvoiceDetail>(`/invoices/${invoiceId}`);
 }
 
-export function generateInvoice(folioId: number) {
+export function generateInvoice(
+  folioId: number,
+  options?: { typeFacture?: TypeFacture; clientIce?: string },
+) {
   return apiRequest<Invoice>(`/invoices/generer?folioId=${folioId}`, {
     method: 'POST',
-    body: JSON.stringify({}),
+    body: JSON.stringify(options ?? {}),
   });
 }
 
@@ -61,11 +66,21 @@ export function cancelFolioLine(lineId: number, motif: string) {
   });
 }
 
-export function downloadInvoicePdf(invoiceId: number) {
+export function downloadInvoicePdf(invoiceId: number, format?: TypeFacture) {
+  const qs = format ? `?format=${encodeURIComponent(format)}` : '';
   return apiRequestBlob(
-    `/invoices/${invoiceId}/pdf`,
+    `/invoices/${invoiceId}/pdf${qs}`,
     `facture-${invoiceId}.pdf`,
   );
+}
+
+// Lot B1 (CGI Art. 145) — incrémente printCount côté serveur pour tracer
+// l'impression originale (1ère) vs DUPLICATA (2ème et suivantes).
+export function recordInvoicePrint(invoiceId: number) {
+  return apiRequest<InvoicePrintResult>(`/invoices/${invoiceId}/print`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
 }
 
 // CH-050 suite — le résultat réel (envoyé/échec par canal) se consulte dans

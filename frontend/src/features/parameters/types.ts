@@ -1,9 +1,18 @@
+export type FormatNumeroFacture = 'FAC-YYYYMM-NNNNNN' | 'NNN/AA';
+
 export interface HotelConfig {
   id: number;
   raisonSociale: string;
   ice: string;
   identifiantFiscal: string;
   rc: string;
+  cnss?: string | null;
+  patente?: string | null;
+  telephone?: string | null;
+  fax?: string | null;
+  email?: string | null;
+  siteWeb?: string | null;
+  formatNumeroFacture?: FormatNumeroFacture;
   adresse: string;
   logoUrl: string | null;
   categorieEtoiles: number;
@@ -24,6 +33,13 @@ export interface UpdateHotelConfigInput {
   ice?: string;
   identifiantFiscal?: string;
   rc?: string;
+  cnss?: string;
+  patente?: string;
+  telephone?: string;
+  fax?: string;
+  email?: string;
+  siteWeb?: string;
+  formatNumeroFacture?: FormatNumeroFacture;
   adresse?: string;
   logoUrl?: string;
   categorieEtoiles?: number;
@@ -33,7 +49,13 @@ export interface UpdateHotelConfigInput {
   motif: string;
 }
 
-export type TaxRateType = 'TVA_HEBERGEMENT' | 'TVA_ANNEXE' | 'TAXE_SEJOUR';
+export type TaxRateType =
+  | 'TVA_HEBERGEMENT'
+  | 'TVA_RESTAURATION'
+  | 'TVA_ANNEXE'
+  | 'TAXE_SEJOUR'
+  | 'TPT'
+  | string;
 
 export interface TaxRateConfig {
   id: number;

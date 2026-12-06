@@ -1,5 +1,139 @@
 import { FolioLine, TaxRateConfig, TypeLigneFolio } from '@prisma/client';
 import { Prisma, TaxMode } from '@prisma/client';
+import { ventilerMontantTTC } from '../../../common/fiscal/ttc-ventilation';
+
+export const INVOICE_NUMBER_FORMAT_DEFAULT = 'FAC-YYYYMM-NNNNNN';
+export const INVOICE_NUMBER_FORMAT_ANNUAL = 'NNN/AA';
+
+export interface InvoiceFiscalBreakdown {
+  totalHt: Prisma.Decimal;
+  totalTva10: Prisma.Decimal;
+  totalTva20: Prisma.Decimal;
+  totalTaxes: Prisma.Decimal;
+  montantTotal: Prisma.Decimal;
+}
+
+// Lot B1 (CGI Art. 145 Maroc) — ventilation fiscale figée d'une facture à
+// l'émission, dérivée des lignes facturables TTC via la fonction canonique
+// `ventilerMontantTTC` et des taux configurés dans TaxRateConfig :
+//  - HEBERGEMENT / AJUSTEMENT_HAUSSE (+) / AJUSTEMENT_BAISSE (-) → TVA_HEBERGEMENT (10 %)
+//  - RESTAURANT → TVA_RESTAURATION (sinon TVA_HEBERGEMENT = 10 %)
+//  - EXTRA → TVA_ANNEXE (20 %)
+//  - TAXE_SEJOUR (TS + TPT) → 0 % TVA (isolé dans totalTaxes)
+// Invariant garanti par construction :
+//   totalHt + totalTva10 + totalTva20 + totalTaxes === montantTotal
+export function computeInvoiceFiscalBreakdown(
+  folioLines: Pick<FolioLine, 'type' | 'montant' | 'annulee'>[],
+  taxRates: Map<string, Prisma.Decimal>,
+): InvoiceFiscalBreakdown {
+  const tauxHebergement =
+    taxRates.get('TVA_HEBERGEMENT') ?? new Prisma.Decimal(10);
+  const tauxRestauration =
+    taxRates.get('TVA_RESTAURATION') ?? tauxHebergement;
+  const tauxExtras = taxRates.get('TVA_ANNEXE') ?? new Prisma.Decimal(20);
+
+  let totalHt = new Prisma.Decimal(0);
+  let totalTva10 = new Prisma.Decimal(0);
+  let totalTva20 = new Prisma.Decimal(0);
+  let totalTaxes = new Prisma.Decimal(0);
+  let montantTotal = new Prisma.Decimal(0);
+
+  for (const line of folioLines) {
+    if (line.annulee || line.type === TypeLigneFolio.PAIEMENT) {
+      continue;
+    }
+
+    const montant = new Prisma.Decimal(line.montant);
+
+    switch (line.type) {
+      case TypeLigneFolio.HEBERGEMENT:
+      case TypeLigneFolio.AJUSTEMENT_HAUSSE: {
+        const { montantHT, montantTVA } = ventilerMontantTTC(
+          montant,
+          tauxHebergement,
+        );
+        totalHt = totalHt.add(montantHT);
+        totalTva10 = totalTva10.add(montantTVA);
+        montantTotal = montantTotal.add(montant);
+        break;
+      }
+      case TypeLigneFolio.AJUSTEMENT_BAISSE: {
+        const { montantHT, montantTVA } = ventilerMontantTTC(
+          montant,
+          tauxHebergement,
+        );
+        totalHt = totalHt.sub(montantHT);
+        totalTva10 = totalTva10.sub(montantTVA);
+        montantTotal = montantTotal.sub(montant);
+        break;
+      }
+      case TypeLigneFolio.RESTAURANT: {
+        const { montantHT, montantTVA } = ventilerMontantTTC(
+          montant,
+          tauxRestauration,
+        );
+        totalHt = totalHt.add(montantHT);
+        if (tauxRestauration.equals(tauxExtras)) {
+          totalTva20 = totalTva20.add(montantTVA);
+        } else {
+          totalTva10 = totalTva10.add(montantTVA);
+        }
+        montantTotal = montantTotal.add(montant);
+        break;
+      }
+      case TypeLigneFolio.EXTRA: {
+        const { montantHT, montantTVA } = ventilerMontantTTC(
+          montant,
+          tauxExtras,
+        );
+        totalHt = totalHt.add(montantHT);
+        totalTva20 = totalTva20.add(montantTVA);
+        montantTotal = montantTotal.add(montant);
+        break;
+      }
+      case TypeLigneFolio.TAXE_SEJOUR: {
+        totalTaxes = totalTaxes.add(montant);
+        montantTotal = montantTotal.add(montant);
+        break;
+      }
+    }
+  }
+
+  return {
+    totalHt,
+    totalTva10,
+    totalTva20,
+    totalTaxes,
+    montantTotal,
+  };
+}
+
+// Résout le taux de TVA applicable à un type de ligne de folio selon TaxRateConfig.
+export function resolveTauxTvaForLineType(
+  type: TypeLigneFolio,
+  taxRates: Map<string, Prisma.Decimal>,
+): Prisma.Decimal {
+  const tauxHebergement =
+    taxRates.get('TVA_HEBERGEMENT') ?? new Prisma.Decimal(10);
+  const tauxRestauration =
+    taxRates.get('TVA_RESTAURATION') ?? tauxHebergement;
+  const tauxExtras = taxRates.get('TVA_ANNEXE') ?? new Prisma.Decimal(20);
+
+  switch (type) {
+    case TypeLigneFolio.HEBERGEMENT:
+    case TypeLigneFolio.AJUSTEMENT_HAUSSE:
+    case TypeLigneFolio.AJUSTEMENT_BAISSE:
+      return tauxHebergement;
+    case TypeLigneFolio.RESTAURANT:
+      return tauxRestauration;
+    case TypeLigneFolio.EXTRA:
+      return tauxExtras;
+    case TypeLigneFolio.TAXE_SEJOUR:
+    case TypeLigneFolio.PAIEMENT:
+    default:
+      return new Prisma.Decimal(0);
+  }
+}
 
 // Calcul du montant total d'une facture à partir des lignes de folio.
 // ADR-008 (§4.2/§4.4) : les montants HEBERGEMENT/EXTRA/RESTAURANT sont déjà
@@ -80,10 +214,38 @@ export function computeTaxLineAmount(
   return sousTotalHebergementHt.mul(tax.taux).div(100);
 }
 
-// Générer un numéro de facture (séquence basée sur l'ID de la facture).
-export function generateInvoiceNumber(invoiceId: number): string {
-  const now = new Date();
+// Lot B1 — résolution du scope de séquence atomique InvoiceSequence selon le
+// format configuré dans HotelConfig.formatNumeroFacture.
+export function getInvoiceSequenceScope(
+  format: string = INVOICE_NUMBER_FORMAT_DEFAULT,
+  now: Date = new Date(),
+): string {
   const year = now.getFullYear();
+  if (format === INVOICE_NUMBER_FORMAT_ANNUAL) {
+    const yy = String(year).slice(-2);
+    return `YY-${yy}`;
+  }
   const month = String(now.getMonth() + 1).padStart(2, '0');
-  return `FAC-${year}${month}-${String(invoiceId).padStart(6, '0')}`;
+  return `FAC-${year}${month}`;
+}
+
+// Lot B1 — formatage déterministe d'un numéro de facture à partir du rang
+// séquentiel atomique alloué par InvoiceSequence.
+export function formatInvoiceNumber(
+  sequenceNumber: number,
+  format: string = INVOICE_NUMBER_FORMAT_DEFAULT,
+  now: Date = new Date(),
+): string {
+  const year = now.getFullYear();
+  if (format === INVOICE_NUMBER_FORMAT_ANNUAL) {
+    const yy = String(year).slice(-2);
+    return `${String(sequenceNumber).padStart(3, '0')}/${yy}`;
+  }
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  return `FAC-${year}${month}-${String(sequenceNumber).padStart(6, '0')}`;
+}
+
+// Rétrocompatibilité — délègue au format par défaut FAC-YYYYMM-NNNNNN.
+export function generateInvoiceNumber(invoiceId: number): string {
+  return formatInvoiceNumber(invoiceId, INVOICE_NUMBER_FORMAT_DEFAULT);
 }

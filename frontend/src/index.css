@@ -311,3 +311,22 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Lot B1 (CGI Art. 145) — impression propre A4 pour les factures */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  #facture-imprimable {
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+  }
+}

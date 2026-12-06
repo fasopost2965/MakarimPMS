@@ -58,6 +58,7 @@ async function main() {
   // doit être vidée avant invoice.deleteMany().
   await prisma.invoiceDownloadToken.deleteMany();
   await prisma.invoice.deleteMany();
+  await prisma.invoiceSequence.deleteMany();
   await prisma.folioTaxExclusion.deleteMany();
   await prisma.folioLine.deleteMany();
   await prisma.folio.deleteMany();
@@ -279,6 +280,14 @@ async function main() {
       applicableParDefaut: true,
     },
     {
+      type: 'TVA_RESTAURATION',
+      mode: TaxMode.POURCENTAGE,
+      taux: 10,
+      actif: true,
+      collectePourTresor: true,
+      applicableParDefaut: true,
+    },
+    {
       type: 'TVA_ANNEXE',
       mode: TaxMode.POURCENTAGE,
       taux: 20,
@@ -290,6 +299,14 @@ async function main() {
       type: 'TAXE_SEJOUR',
       mode: TaxMode.MONTANT_FIXE,
       taux: 3,
+      actif: true,
+      collectePourTresor: true,
+      applicableParDefaut: true,
+    },
+    {
+      type: 'TPT',
+      mode: TaxMode.MONTANT_FIXE,
+      taux: 1.3,
       actif: true,
       collectePourTresor: true,
       applicableParDefaut: true,
@@ -450,11 +467,16 @@ async function main() {
   await prisma.hotelConfig.create({
     data: {
       raisonSociale: 'Hôtel Makarim SARL',
-      ice: '000000000000000',
-      identifiantFiscal: '00000000',
-      rc: '00000',
-      adresse: 'Tétouan, Maroc',
-      categorieEtoiles: 3,
+      ice: '002270052000083',
+      identifiantFiscal: '33737846',
+      rc: '25149',
+      cnss: '1322850',
+      patente: '51102480',
+      telephone: '+212 539 96 15 15',
+      email: 'contact@hotelmakarim.ma',
+      formatNumeroFacture: 'FAC-YYYYMM-NNNNNN',
+      adresse: 'Avenue Hassan II, Tétouan, Maroc',
+      categorieEtoiles: 2,
     },
   });
 

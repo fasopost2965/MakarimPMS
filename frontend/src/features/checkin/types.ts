@@ -56,6 +56,8 @@ export interface Stay {
   // RoomType.capacite (backend/src/common/utils/occupancy.ts). Nullable
   // uniquement pour un séjour créé avant ce déploiement (legacy).
   nombreOccupants: number | null;
+  nbAdultes?: number | null;
+  nbEnfants?: number;
   folios: Folio[];
   // CH-003 — obligation légale DGSN, toujours inclus par le backend
   // (STAY_INCLUDE), jamais un appel séparé nécessaire pour savoir si la
@@ -175,6 +177,8 @@ export type WalkinCheckinInput = {
   // consulter : ce champ est strictement obligatoire (WalkinDto backend),
   // jamais déduit de RoomType.capacite (common/utils/occupancy.ts).
   nombreOccupants: number;
+  nbAdultes?: number;
+  nbEnfants?: number;
 } & (
   | { guestId: number; guest?: undefined }
   | {

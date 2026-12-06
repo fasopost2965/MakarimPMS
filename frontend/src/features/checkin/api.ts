@@ -17,10 +17,19 @@ import type {
 export function checkinFromReservation(
   reservationId: number,
   nombreOccupants: number,
+  options?: { nbAdultes?: number; nbEnfants?: number },
 ) {
   return apiRequest<Stay>(`/checkin/${reservationId}`, {
     method: 'POST',
-    body: JSON.stringify({ nombreOccupants }),
+    body: JSON.stringify({
+      nombreOccupants,
+      ...(options?.nbAdultes !== undefined
+        ? { nbAdultes: options.nbAdultes }
+        : {}),
+      ...(options?.nbEnfants !== undefined
+        ? { nbEnfants: options.nbEnfants }
+        : {}),
+    }),
   });
 }
 

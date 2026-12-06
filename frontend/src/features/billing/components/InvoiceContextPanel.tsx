@@ -158,7 +158,7 @@ export function InvoiceContextPanel({
   return (
     <>
       <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+        <DialogContent className="max-h-[90vh] sm:max-w-2xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               {invoice ? `Facture ${invoice.numero}` : 'Facture'}
@@ -220,6 +220,16 @@ export function InvoiceContextPanel({
                 >
                   {invoice.statut === 'EMISE' ? 'Émise' : 'Annulée par avoir'}
                 </Badge>
+                {(invoice.printCount ?? 0) > 1 && (
+                  <Badge variant="warning">
+                    DUPLICATA ({invoice.printCount}×)
+                  </Badge>
+                )}
+                {invoice.clientIce && (
+                  <Badge variant="secondary" className="font-mono">
+                    ICE {invoice.clientIce}
+                  </Badge>
+                )}
               </div>
 
               <div>
@@ -250,7 +260,36 @@ export function InvoiceContextPanel({
               </div>
 
               <div className="flex justify-end">
-                <div className="flex w-56 flex-col gap-1 text-sm">
+                <div className="flex w-72 flex-col gap-1 text-sm">
+                  {(Number(invoice.totalHt ?? 0) > 0 ||
+                    Number(invoice.totalTva10 ?? 0) > 0 ||
+                    Number(invoice.totalTva20 ?? 0) > 0 ||
+                    Number(invoice.totalTaxes ?? 0) > 0) && (
+                    <div className="text-muted-foreground flex flex-col gap-1 border-t pt-2 text-xs">
+                      <div className="flex justify-between">
+                        <span>Total HT</span>
+                        <MoneyDisplay value={invoice.totalHt ?? '0.00'} />
+                      </div>
+                      {Number(invoice.totalTva10 ?? 0) > 0 && (
+                        <div className="flex justify-between">
+                          <span>TVA 10 % (Héb. &amp; Resto)</span>
+                          <MoneyDisplay value={invoice.totalTva10 ?? '0.00'} />
+                        </div>
+                      )}
+                      {Number(invoice.totalTva20 ?? 0) > 0 && (
+                        <div className="flex justify-between">
+                          <span>TVA 20 % (Extras)</span>
+                          <MoneyDisplay value={invoice.totalTva20 ?? '0.00'} />
+                        </div>
+                      )}
+                      {Number(invoice.totalTaxes ?? 0) > 0 && (
+                        <div className="flex justify-between">
+                          <span>Taxes TPT + TS (0 %)</span>
+                          <MoneyDisplay value={invoice.totalTaxes ?? '0.00'} />
+                        </div>
+                      )}
+                    </div>
+                  )}
                   <div className="flex justify-between border-t pt-2 text-base font-bold">
                     <span>Total TTC</span>
                     <MoneyDisplay value={invoice.montantTotal} />
@@ -326,6 +365,12 @@ export function InvoiceContextPanel({
           folio={invoice.folio}
           guest={invoice.folio.stay.guest}
           room={invoice.folio.stay.room}
+          stay={invoice.folio.stay}
+          onPrinted={(newCount) =>
+            setInvoice((prev) =>
+              prev ? { ...prev, printCount: newCount } : prev,
+            )
+          }
         />
       )}
 

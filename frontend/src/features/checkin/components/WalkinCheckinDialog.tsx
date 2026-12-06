@@ -87,6 +87,7 @@ function WalkinForm({
   // absolue, common/utils/occupancy.ts) : reste vide tant que la réception
   // n'a pas saisi l'occupation réelle.
   const [nombreOccupants, setNombreOccupants] = useState('');
+  const [nbEnfants, setNbEnfants] = useState('0');
   const [guestSelection, setGuestSelection] = useState<GuestSelection | null>(
     null,
   );
@@ -278,12 +279,25 @@ function WalkinForm({
           submitLockRef.current
         )
           return;
+        const enfantsClamped =
+          Number(nbEnfants) > 0
+            ? Math.min(
+                Math.floor(Number(nbEnfants)),
+                Math.max(0, nombreOccupantsNum - 1),
+              )
+            : 0;
         submitLockRef.current = true;
         onConfirm({
           roomId: selectedRoom.id,
           dateCheckoutPrevue,
           formule,
           nombreOccupants: nombreOccupantsNum,
+          ...(enfantsClamped > 0
+            ? {
+                nbEnfants: enfantsClamped,
+                nbAdultes: Math.max(1, nombreOccupantsNum - enfantsClamped),
+              }
+            : {}),
           ...guestSelection,
         });
       }}
@@ -351,25 +365,44 @@ function WalkinForm({
           />
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="nombreOccupants">Nombre d'occupants</Label>
-          <Input
-            id="nombreOccupants"
-            type="number"
-            min={1}
-            max={selectedRoom?.roomType.capacite}
-            value={nombreOccupants}
-            onChange={(event) => setNombreOccupants(event.target.value)}
-            required
-          />
-          {nombreOccupants !== '' && !occupantsValid && (
-            <p className="text-destructive text-xs">
-              {selectedRoom
-                ? `Doit être un entier entre 1 et ${selectedRoom.roomType.capacite} (capacité de la chambre).`
-                : 'Doit être un entier supérieur ou égal à 1.'}
-            </p>
-          )}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="nombreOccupants">Nombre d'occupants</Label>
+            <Input
+              id="nombreOccupants"
+              type="number"
+              min={1}
+              max={selectedRoom?.roomType.capacite}
+              value={nombreOccupants}
+              onChange={(event) => setNombreOccupants(event.target.value)}
+              required
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="walkinNbEnfants">
+              Dont enfants (&lt; 12 ans, exonérés TPT+TS)
+            </Label>
+            <Input
+              id="walkinNbEnfants"
+              type="number"
+              min={0}
+              max={
+                nombreOccupantsNum !== null
+                  ? Math.max(0, nombreOccupantsNum - 1)
+                  : undefined
+              }
+              value={nbEnfants}
+              onChange={(event) => setNbEnfants(event.target.value)}
+            />
+          </div>
         </div>
+        {nombreOccupants !== '' && !occupantsValid && (
+          <p className="text-destructive text-xs">
+            {selectedRoom
+              ? `Doit être un entier entre 1 et ${selectedRoom.roomType.capacite} (capacité de la chambre).`
+              : 'Doit être un entier supérieur ou égal à 1.'}
+          </p>
+        )}
 
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="formule">Formule</Label>

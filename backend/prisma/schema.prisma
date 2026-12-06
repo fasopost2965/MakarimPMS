@@ -424,6 +424,12 @@ model Reservation {
   // (voir CheckinFromReservationDto) — un nouveau Stay ne reste jamais avec
   // nombreOccupants NULL.
   nombreOccupants      Int?
+  // Lot B1 (Fiscalité DGI Maroc) — décomposition explicite adultes / enfants
+  // (les enfants < 12 ans sont exonérés de TPT + TS). Rétrocompatible avec
+  // nombreOccupants : si seul nombreOccupants est fourni, nbAdultes reprend
+  // nombreOccupants et nbEnfants reste 0.
+  nbAdultes            Int?
+  nbEnfants            Int                       @default(0)
   nights               RoomNight[]
   stay                 Stay?
   deposits             ReservationDeposit[]
@@ -549,6 +555,10 @@ model Stay {
   // TAXE_SEJOUR à la facturation), jamais réutilisé pour un nouveau
   // check-in.
   nombreOccupants    Int?
+  // Lot B1 (Fiscalité DGI Maroc) — décomposition adultes / enfants pour le
+  // calcul exact de TPT + TS (exonération enfants < 12 ans).
+  nbAdultes          Int?
+  nbEnfants          Int                @default(0)
   nights             RoomNight[]
   folios             Folio[]
   policeRecord       PoliceRecord?
@@ -745,12 +755,41 @@ enum StatutFacture {
   ANNULEE_PAR_AVOIR
 }
 
+// Lot B1 (CGI Art. 145 / Flex PMS 9) — format d'édition de facture :
+// Détaillée (ligne par ligne), Synthétique (regroupée par nature fiscale) ou
+// Pro-forma (devis non comptable).
+enum TypeFacture {
+  DETAILLEE
+  SYNTHETIQUE
+  PROFORMA
+}
+
+// Lot B1 — compteur séquentiel atomique pour la numérotation des factures
+// (supprime la race condition historique sur generateInvoiceNumber(0)).
+// Verrouillé par SELECT ... FOR UPDATE dans la transaction generateInvoice.
+model InvoiceSequence {
+  id         Int      @id @default(autoincrement())
+  scope      String   @unique
+  lastNumber Int      @default(0)
+  updatedAt  DateTime @updatedAt
+}
+
 model Invoice {
   id             Int                    @id @default(autoincrement())
   numero         String                 @unique
   folioId        Int
   folio          Folio                  @relation(fields: [folioId], references: [id])
   montantTotal   Decimal                @db.Decimal(10, 2)
+  // Lot B1 (CGI Art. 145) — ventilation fiscale figée à l'émission (ADR-004,
+  // jamais recalculée après coup) : totalHt + totalTva10 + totalTva20 +
+  // totalTaxes === montantTotal au centime près.
+  totalHt        Decimal                @default(0) @db.Decimal(10, 2)
+  totalTva10     Decimal                @default(0) @db.Decimal(10, 2)
+  totalTva20     Decimal                @default(0) @db.Decimal(10, 2)
+  totalTaxes     Decimal                @default(0) @db.Decimal(10, 2)
+  printCount     Int                    @default(0)
+  typeFacture    TypeFacture            @default(DETAILLEE)
+  clientIce      String?
   statut         StatutFacture          @default(EMISE)
   pdfUrl         String?
   creditNotes    CreditNote[]
@@ -835,6 +874,17 @@ model HotelConfig {
   ice                                     String
   identifiantFiscal                       String
   rc                                      String
+  // Lot B1 (CGI Art. 145) — mentions légales complémentaires et coordonnées
+  // figurant sur les factures marocaines.
+  cnss                                    String?
+  patente                                 String?
+  telephone                               String?
+  fax                                     String?
+  email                                   String?
+  siteWeb                                 String?
+  // Format de numérotation des factures : "FAC-YYYYMM-NNNNNN" (défaut) ou
+  // "NNN/AA" (format séquentiel annuel utilisé à l'hôtel Makarim).
+  formatNumeroFacture                     String   @default("FAC-YYYYMM-NNNNNN")
   adresse                                 String
   // Logo de l'hôtel — data URI base64 (même convention que
   // MaintenanceTicket.photoUrl, CH-055 : jamais de persistance disque,
@@ -1530,6 +1580,8 @@ enum AuditAction {
   NIGHT_AUDIT_RECONCILIATED
   BUSINESS_DAY_CLOSED
   BUSINESS_DAY_OPENED
+  // Lot B1 — traçabilité des impressions de facture (Original vs DUPLICATA).
+  PRINT_INVOICE
 }
 
 // ------------------------------------------------------------------

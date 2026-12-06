@@ -10,6 +10,7 @@ import {
   AuditEntity,
   FolioLine,
   Prisma,
+  TypeFacture,
   TypeLigneFolio,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -27,14 +28,18 @@ import { AddFolioLineDto } from './dto/add-folio-line.dto';
 import { ExcludeFolioTaxesDto } from './dto/exclude-folio-taxes.dto';
 import { CreateCreditNoteDto } from './dto/create-credit-note.dto';
 import { CancelFolioLineDto } from './dto/cancel-folio-line.dto';
+import { GenerateInvoiceDto } from './dto/generate-invoice.dto';
 import { ListInvoicesQueryDto } from './dto/list-invoices-query.dto';
 import { ListStaysFacturablesQueryDto } from './dto/list-stays-facturables-query.dto';
 import {
   calculateInvoiceTotal,
+  computeInvoiceFiscalBreakdown,
   computeTaxLineAmount,
-  generateInvoiceNumber,
+  formatInvoiceNumber,
+  getInvoiceSequenceScope,
+  resolveTauxTvaForLineType,
 } from './utils/invoice-calc';
-import { buildInvoicePdf } from './utils/invoice.pdf';
+import { buildInvoicePdf, InvoicePdfFormat } from './utils/invoice.pdf';
 import { FactureEnvoiDemandeEvent } from './events/facture-envoi-demande.event';
 
 // CH-050 suite — durée de vie d'un lien de téléchargement de facture
@@ -112,19 +117,16 @@ export class BillingService {
     }
 
     const montantDecimal = new Prisma.Decimal(dto.montant);
+    const taxRates = await this.parametersService.getTaxRateMap(tx);
+    const tauxTva = resolveTauxTvaForLineType(dto.type, taxRates);
 
-    // Remarque : tauxTva n'est PAS calculé ici pour les extras génériques.
-    // En Phase 2 avec le workflow de tickets/tâches (5.8), les taux seront
-    // appliqués selon le type de charge. Pour l'instant (Phase 1), on laisse
-    // tauxTva à sa valeur par défaut (0) — la TVA s'applique lors de la
-    // génération de facture depuis le type de ligne.
     return client.folioLine.create({
       data: {
         folioId,
         type: dto.type,
         libelle: dto.libelle,
         montant: montantDecimal,
-        tauxTva: new Prisma.Decimal(0),
+        tauxTva,
       },
     });
   }
@@ -214,7 +216,31 @@ export class BillingService {
   // marge par calculateInvoiceTotal (les montants HEBERGEMENT/EXTRA/
   // RESTAURANT sont déjà TTC dès leur écriture) — elles restent exclues de
   // cette injection de FolioLine, il ne s'agit jamais d'une charge propre.
-  async generateInvoice(folioId: number) {
+  // Lot B1 — allocation atomique du prochain numéro séquentiel dans
+  // InvoiceSequence (verrouillage SELECT ... FOR UPDATE sur la ligne de scope,
+  // zéro collision concurrente, supprime generateInvoiceNumber(0)).
+  private async allocateInvoiceNumber(
+    tx: Prisma.TransactionClient,
+    format: string,
+    now: Date = new Date(),
+  ): Promise<string> {
+    const scope = getInvoiceSequenceScope(format, now);
+    await tx.$executeRaw`
+      INSERT IGNORE INTO InvoiceSequence (scope, lastNumber, updatedAt)
+      VALUES (${scope}, 0, NOW(3))
+    `;
+    const rows = await tx.$queryRaw<Array<{ lastNumber: number }>>`
+      SELECT lastNumber FROM InvoiceSequence WHERE scope = ${scope} FOR UPDATE
+    `;
+    const nextSeq = Number(rows[0]?.lastNumber ?? 0) + 1;
+    await tx.invoiceSequence.update({
+      where: { scope },
+      data: { lastNumber: nextSeq },
+    });
+    return formatInvoiceNumber(nextSeq, format, now);
+  }
+
+  async generateInvoice(folioId: number, dto?: GenerateInvoiceDto) {
     return this.prisma.$transaction(async (tx) => {
       const folio = await tx.folio.findUnique({
         where: { id: folioId },
@@ -222,14 +248,6 @@ export class BillingService {
           lignes: true,
           invoices: true,
           taxExclusions: true,
-          // Lecture de Stay/Room/RoomType via la relation du Folio, jamais
-          // via StayModule/RoomsModule (docs/modules/billing.md §"stay" —
-          // dépendance déjà établie et documentée par assertFolioWritable
-          // ci-dessus, étendue ici aux champs nécessaires au calcul de la
-          // taxe de séjour). billing→stay n'est PAS une arête sanctionnée
-          // par docs/DEPENDENCY_GRAPH.md pour un import de module — ceci
-          // reste une lecture de relation Prisma locale à Folio, pas un
-          // import de StayModule.
           stay: { include: { room: { include: { roomType: true } } } },
         },
       });
@@ -237,11 +255,6 @@ export class BillingService {
         throw new NotFoundException(`Folio ${folioId} introuvable.`);
       }
 
-      // Une facture ACTIVE (EMISE) bloque toute nouvelle génération — mais
-      // une facture déjà ANNULEE_PAR_AVOIR (CH-001) ne doit plus bloquer :
-      // c'est précisément ce qui permet de régénérer une facture corrigée
-      // sur le même folio après un avoir. `length > 0` seul aurait empêché
-      // toute correction, contredisant l'objet même de l'avoir.
       const factureActive = folio.invoices.find((i) => i.statut === 'EMISE');
       if (factureActive) {
         throw new ConflictException(
@@ -249,44 +262,25 @@ export class BillingService {
         );
       }
 
-      // Taxes applicables chargées via le module parameters (jamais en dur,
-      // jamais de lecture Prisma directe de TaxRateConfig hors de ce
-      // module).
-      const applicableTaxes =
-        await this.parametersService.getApplicableTaxes(tx);
+      const [applicableTaxes, taxRateMap, hotelConfig] = await Promise.all([
+        this.parametersService.getApplicableTaxes(tx),
+        this.parametersService.getTaxRateMap(tx),
+        this.parametersService.getHotelConfig(),
+      ]);
       const excludedIds = new Set(
         folio.taxExclusions.map((e) => e.taxRateConfigId),
       );
-      // TVA_HEBERGEMENT/TVA_ANNEXE exclues ici (jamais matérialisées en
-      // FolioLine propre) — depuis ADR-008/FIN-101B, HEBERGEMENT/EXTRA/
-      // RESTAURANT sont déjà TTC et calculateInvoiceTotal n'ajoute plus
-      // aucune marge de TVA dessus (voir invoice-calc.ts). TAXE_SEJOUR reste
-      // une ligne statutaire distincte — FIN-102 (composition du tarif
-      // public TTC) : pour un séjour non-legacy (Stay.nombreOccupants IS NOT
-      // NULL), TAXE_SEJOUR est désormais matérialisée dès le check-in/à la
-      // prolongation (StayService, common/fiscal/tarif-decomposition.ts) et
-      // ce bloc ne s'exécute plus jamais pour lui — generateInvoice reste
-      // strictement lecture seule sur les charges de son folio. Seul un
-      // séjour legacy (Stay.nombreOccupants IS NULL, créé avant ce
-      // déploiement) continue de passer par ce fallback historique — aucune
-      // recomposition rétroactive de son folio, comportement inchangé.
       const legacySansOccupation = folio.stay.nombreOccupants === null;
       const taxesToApply = legacySansOccupation
         ? applicableTaxes.filter(
             (t) =>
               t.type !== 'TVA_HEBERGEMENT' &&
+              t.type !== 'TVA_RESTAURATION' &&
               t.type !== 'TVA_ANNEXE' &&
               !excludedIds.has(t.id),
           )
         : [];
 
-      // Ne jamais réinjecter les lignes TAXE_SEJOUR si une génération
-      // précédente (avant un avoir) les a déjà matérialisées sur ce folio —
-      // sinon une régénération après avoir double la taxe de séjour. Les
-      // lignes de taxe restent sur le folio après un avoir (l'avoir annule
-      // la facture, pas les charges réelles sous-jacentes). Pour un séjour
-      // non-legacy, TAXE_SEJOUR est toujours déjà présente (matérialisée au
-      // check-in) — cette garde reste doublement vraie, jamais contournée.
       const taxeDejaMaterialisee = folio.lignes.some(
         (l) => l.type === TypeLigneFolio.TAXE_SEJOUR,
       );
@@ -297,10 +291,8 @@ export class BillingService {
           folio.stay.dateCheckin,
           folio.stay.dateCheckoutReelle ?? folio.stay.dateCheckoutPrevue,
         ).length;
-        // Proxy nombre d'adultes : RoomType.capacite (aucun champ dédié dans
-        // le schéma — même convention que Priorité 3 Formules
-        // d'hébergement, cf. reservations/utils/pricing.ts).
-        const nbPersonnes = folio.stay.room.roomType.capacite;
+        const nbPersonnes =
+          folio.stay.nbAdultes ?? folio.stay.room.roomType.capacite;
         const sousTotalHebergementHt = folio.lignes
           .filter((l) => l.type === TypeLigneFolio.HEBERGEMENT && !l.annulee)
           .reduce((acc, l) => acc.add(l.montant), new Prisma.Decimal(0));
@@ -315,7 +307,7 @@ export class BillingService {
           nouvellesLignes.push({
             folioId,
             type: TypeLigneFolio.TAXE_SEJOUR,
-            libelle: tax.type,
+            libelle: tax.type === 'TAXE_SEJOUR' ? 'TS' : tax.type,
             montant,
             tauxTva: new Prisma.Decimal(0),
             taxRateConfigId: tax.id,
@@ -324,41 +316,76 @@ export class BillingService {
         await tx.folioLine.createMany({ data: nouvellesLignes });
       }
 
-      // Re-lit les lignes complètes (avec id/createdAt) si de nouvelles
-      // lignes de taxe viennent d'être créées, pour donner à
-      // calculateInvoiceTotal des FolioLine réelles plutôt que les objets
-      // d'insertion — évite aussi de dupliquer la logique de filtrage.
       const toutesLesLignes = nouvellesLignes.length
         ? await tx.folioLine.findMany({ where: { folioId } })
         : folio.lignes;
 
-      // Défense en profondeur n°1 (ADR-008/FIN-101B) : les lignes PAIEMENT
-      // ne doivent jamais entrer dans le calcul du total de facture — un
-      // règlement/acompte déjà encaissé (imputerAcomptes crédite une ligne
-      // PAIEMENT dès le check-in, avant toute génération de facture) n'est
-      // pas une charge. Filtré ici en amont ; la défense en profondeur n°2
-      // est l'exclusion propre à calculateInvoiceTotal elle-même (voir
-      // invoice-calc.ts) — les deux coexistent volontairement.
       const lignesFacturables = toutesLesLignes.filter(
         (l) => l.type !== TypeLigneFolio.PAIEMENT,
       );
-      const montantTotal = calculateInvoiceTotal(lignesFacturables);
+      const breakdown = computeInvoiceFiscalBreakdown(
+        lignesFacturables,
+        taxRateMap,
+      );
 
-      // Créer la facture avec un numéro unique et immutable.
-      const invoice = await tx.invoice.create({
+      const numero = await this.allocateInvoiceNumber(
+        tx,
+        hotelConfig.formatNumeroFacture,
+      );
+
+      return tx.invoice.create({
         data: {
           folioId,
-          montantTotal,
+          numero,
+          montantTotal: breakdown.montantTotal,
+          totalHt: breakdown.totalHt,
+          totalTva10: breakdown.totalTva10,
+          totalTva20: breakdown.totalTva20,
+          totalTaxes: breakdown.totalTaxes,
+          typeFacture: dto?.typeFacture ?? TypeFacture.DETAILLEE,
+          clientIce: dto?.clientIce?.trim() || null,
           statut: 'EMISE',
-          numero: generateInvoiceNumber(0), // sera remplacé après la création avec l'ID réel
         },
       });
+    });
+  }
 
-      // Mettre à jour le numéro avec l'ID de la facture pour la séquence.
-      return tx.invoice.update({
-        where: { id: invoice.id },
-        data: { numero: generateInvoiceNumber(invoice.id) },
+  // Lot B1 (CGI Art. 145) — incrémente atomiquement le compteur d'impressions
+  // d'une facture : 1ère impression = ORIGINAL (isDuplicate: false), 2ème et
+  // suivantes = DUPLICATA (isDuplicate: true). Trace auditée PRINT_INVOICE.
+  async recordPrint(invoiceId: number, userId?: number) {
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.invoice.findUnique({
+        where: { id: invoiceId },
       });
+      if (!existing) {
+        throw new NotFoundException(`Facture ${invoiceId} introuvable.`);
+      }
+
+      const updated = await tx.invoice.update({
+        where: { id: invoiceId },
+        data: { printCount: { increment: 1 } },
+      });
+
+      const isDuplicate = updated.printCount > 1;
+      await this.auditService.writeLog(tx, {
+        userId,
+        action: AuditAction.PRINT_INVOICE,
+        targetEntity: AuditEntity.Invoice,
+        targetId: invoiceId,
+        oldValue: { printCount: existing.printCount },
+        newValue: { printCount: updated.printCount, isDuplicate },
+        motif: isDuplicate
+          ? `Impression duplicata #${updated.printCount} de la facture ${updated.numero}`
+          : `Impression originale de la facture ${updated.numero}`,
+      });
+
+      return {
+        id: updated.id,
+        numero: updated.numero,
+        printCount: updated.printCount,
+        isDuplicate,
+      };
     });
   }
 
@@ -527,7 +554,10 @@ export class BillingService {
   // lu via la façade ParametersService (jamais Prisma direct sur cette
   // table, docs/modules/parameters.md §10) — même convention que
   // generateInvoice ci-dessus pour les taux de taxe.
-  async generateInvoicePdf(invoiceId: number): Promise<Buffer> {
+  async generateInvoicePdf(
+    invoiceId: number,
+    format?: InvoicePdfFormat,
+  ): Promise<Buffer> {
     const invoice = await this.prisma.invoice.findUnique({
       where: { id: invoiceId },
       include: {
@@ -554,6 +584,12 @@ export class BillingService {
         ice: hotelConfig.ice,
         identifiantFiscal: hotelConfig.identifiantFiscal,
         rc: hotelConfig.rc,
+        cnss: hotelConfig.cnss,
+        patente: hotelConfig.patente,
+        telephone: hotelConfig.telephone,
+        fax: hotelConfig.fax,
+        email: hotelConfig.email,
+        siteWeb: hotelConfig.siteWeb,
         categorieEtoiles: hotelConfig.categorieEtoiles,
         logoUrl: hotelConfig.logoUrl,
       },
@@ -566,19 +602,35 @@ export class BillingService {
         id: invoice.folio.stay.id,
         roomNumero: invoice.folio.stay.room.numero,
         roomTypeNom: invoice.folio.stay.room.roomType.nom,
+        dateCheckin: invoice.folio.stay.dateCheckin,
+        dateCheckout:
+          invoice.folio.stay.dateCheckoutReelle ??
+          invoice.folio.stay.dateCheckoutPrevue,
+        nbAdultes:
+          invoice.folio.stay.nbAdultes ?? invoice.folio.stay.nombreOccupants,
+        nbEnfants: invoice.folio.stay.nbEnfants,
       },
       invoice: {
         numero: invoice.numero,
         createdAt: invoice.createdAt,
         montantTotal: invoice.montantTotal.toString(),
+        totalHt: invoice.totalHt.toString(),
+        totalTva10: invoice.totalTva10.toString(),
+        totalTva20: invoice.totalTva20.toString(),
+        totalTaxes: invoice.totalTaxes.toString(),
+        printCount: invoice.printCount,
+        typeFacture: invoice.typeFacture,
+        clientIce: invoice.clientIce,
         statut: invoice.statut,
       },
       lignes: invoice.folio.lignes.map((l) => ({
         libelle: l.libelle,
         montant: l.montant.toString(),
+        tauxTva: l.tauxTva.toString(),
         annulee: l.annulee,
         type: l.type,
       })),
+      format,
     });
   }
 
@@ -750,6 +802,13 @@ export class BillingService {
           id: true,
           numero: true,
           montantTotal: true,
+          totalHt: true,
+          totalTva10: true,
+          totalTva20: true,
+          totalTaxes: true,
+          printCount: true,
+          typeFacture: true,
+          clientIce: true,
           statut: true,
           createdAt: true,
           folio: {

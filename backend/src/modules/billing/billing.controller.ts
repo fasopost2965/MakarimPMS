@@ -18,10 +18,12 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { BillingService } from './billing.service';
+import { TypeFacture } from '@prisma/client';
 import { AddFolioLineDto } from './dto/add-folio-line.dto';
 import { ExcludeFolioTaxesDto } from './dto/exclude-folio-taxes.dto';
 import { CreateCreditNoteDto } from './dto/create-credit-note.dto';
 import { CancelFolioLineDto } from './dto/cancel-folio-line.dto';
+import { GenerateInvoiceDto } from './dto/generate-invoice.dto';
 import { ListInvoicesQueryDto } from './dto/list-invoices-query.dto';
 import { ListStaysFacturablesQueryDto } from './dto/list-stays-facturables-query.dto';
 
@@ -60,8 +62,11 @@ export class BillingController {
   @RequirePermission('billing', 'write')
   @ApiOperation({ summary: "Génère une facture immuable à partir d'un folio" })
   @Post('invoices/generer')
-  generateInvoice(@Query('folioId', ParseIntPipe) folioId: number) {
-    return this.billingService.generateInvoice(folioId);
+  generateInvoice(
+    @Query('folioId', ParseIntPipe) folioId: number,
+    @Body() dto?: GenerateInvoiceDto,
+  ) {
+    return this.billingService.generateInvoice(folioId, dto);
   }
 
   @RequirePermission('billing', 'write')
@@ -131,19 +136,42 @@ export class BillingController {
   // true}), qui sérialiserait le Buffer en JSON au lieu de l'envoyer en
   // binaire).
   @RequirePermission('billing', 'read')
-  @ApiOperation({ summary: "Génère le PDF d'une facture" })
+  @ApiOperation({ summary: "Génère le PDF d'une facture (Détaillée, Synthétique ou Pro-forma)" })
   @Get('invoices/:id/pdf')
   async generatePdf(
     @Param('id', ParseIntPipe) id: number,
     @Res() res: Response,
+    @Query('format') format?: string,
   ) {
-    const pdf = await this.billingService.generateInvoicePdf(id);
+    const validFormat =
+      format === TypeFacture.DETAILLEE ||
+      format === TypeFacture.SYNTHETIQUE ||
+      format === TypeFacture.PROFORMA
+        ? format
+        : undefined;
+    const pdf = await this.billingService.generateInvoicePdf(id, validFormat);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(
       'Content-Disposition',
       `attachment; filename="facture-${id}.pdf"`,
     );
     res.send(pdf);
+  }
+
+  // Lot B1 (CGI Art. 145) — enregistre une impression de facture et retourne
+  // { printCount, isDuplicate } afin d'apposer automatiquement « DUPLICATA »
+  // dès la 2ème impression.
+  @RequirePermission('billing', 'read')
+  @ApiOperation({
+    summary:
+      "Enregistre une impression de facture (1ère = Original, suivantes = DUPLICATA)",
+  })
+  @Post('invoices/:id/print')
+  recordPrint(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.billingService.recordPrint(id, user.sub);
   }
 
   // CH-001 (docs/governance/REGISTRE_CHANTIERS.md) — avoir total : annule la

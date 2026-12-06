@@ -1,4 +1,6 @@
 import {
+  IsEmail,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -32,6 +34,37 @@ export class UpdateHotelConfigDto {
   @IsOptional()
   @IsString()
   rc?: string;
+
+  @IsOptional()
+  @IsString()
+  cnss?: string;
+
+  @IsOptional()
+  @IsString()
+  patente?: string;
+
+  @IsOptional()
+  @IsString()
+  telephone?: string;
+
+  @IsOptional()
+  @IsString()
+  fax?: string;
+
+  @IsOptional()
+  @IsEmail({}, { message: "L'adresse email de l'hôtel est invalide." })
+  email?: string;
+
+  @IsOptional()
+  @IsString()
+  siteWeb?: string;
+
+  @IsOptional()
+  @IsIn(['FAC-YYYYMM-NNNNNN', 'NNN/AA'], {
+    message:
+      'formatNumeroFacture doit être FAC-YYYYMM-NNNNNN ou NNN/AA.',
+  })
+  formatNumeroFacture?: string;
 
   @IsOptional()
   @IsString()

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { HotelConfig } from '@/features/parameters/types';
 import type { Folio, Invoice } from '../types';
 
@@ -7,8 +7,14 @@ vi.mock('@/features/parameters/api', () => ({
   getHotelConfig: vi.fn(),
 }));
 
+vi.mock('../api', () => ({
+  recordInvoicePrint: vi.fn(),
+  downloadInvoicePdf: vi.fn(),
+}));
+
 import { InvoicePrintModal } from './InvoicePrintModal';
 import { getHotelConfig } from '@/features/parameters/api';
+import { recordInvoicePrint } from '../api';
 
 const ISO = '2026-01-15T00:00:00.000Z';
 
@@ -404,5 +410,104 @@ describe('InvoicePrintModal — UX-001E (déjà réglé / reste à payer)', () =
     expect(
       screen.queryByText('Crédit client / Trop-perçu'),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe('InvoicePrintModal — Lot B1 (CGI Art. 145, 3 formats, DUPLICATA)', () => {
+  beforeEach(() => {
+    vi.mocked(getHotelConfig).mockResolvedValue({
+      id: 1,
+      raisonSociale: 'Hôtel Makarim SARL',
+      ice: '002270052000083',
+      identifiantFiscal: '33737846',
+      rc: '25149',
+      cnss: '1322850',
+      patente: '51102480',
+      telephone: '+212 539 96 15 15',
+      adresse: 'Avenue Hassan II, Tétouan',
+      logoUrl: null,
+      categorieEtoiles: 2,
+      devise: 'MAD',
+      formatDate: 'DD/MM/YYYY',
+      updatedAt: ISO,
+    } satisfies HotelConfig);
+  });
+
+  it('affiche la ventilation fiscale figée (HT, TVA 10 %, TVA 20 %, TPT+TS), le montant en lettres, CNSS/Patente et ICE client', async () => {
+    const invoiceDgi: Invoice = {
+      ...invoice,
+      numero: '001/26',
+      montantTotal: '520.00',
+      totalHt: '459.73',
+      totalTva10: '35.97',
+      totalTva20: '20.00',
+      totalTaxes: '4.30',
+      printCount: 0,
+      clientIce: '001122334455667',
+    };
+
+    render(
+      <InvoicePrintModal
+        open
+        onClose={() => {}}
+        invoice={invoiceDgi}
+        folio={folio}
+        guest={guest}
+        room={room}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/CNSS: 1322850/)).toBeInTheDocument();
+    });
+    expect(screen.getByText(/Patente: 51102480/)).toBeInTheDocument();
+    expect(screen.getByText(/ICE Client : 001122334455667/)).toBeInTheDocument();
+    expect(screen.getByText('Total HT')).toBeInTheDocument();
+    expect(screen.getByText('459.73 MAD')).toBeInTheDocument();
+    expect(screen.getByText('35.97 MAD')).toBeInTheDocument();
+    expect(screen.getAllByText('20.00 MAD').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('4.30 MAD')).toBeInTheDocument();
+    expect(screen.getByText(/Cinq cent vingt dirhams/)).toBeInTheDocument();
+  });
+
+  it('permet de basculer entre Détaillée, Synthétique et Pro-forma et gère DUPLICATA via POST /invoices/:id/print', async () => {
+    vi.mocked(recordInvoicePrint).mockResolvedValue({
+      id: 1,
+      numero: 'FAC-202601-000001',
+      printCount: 2,
+      isDuplicate: true,
+    });
+
+    render(
+      <InvoicePrintModal
+        open
+        onClose={() => {}}
+        invoice={{ ...invoice, printCount: 1 }}
+        folio={folio}
+        guest={guest}
+        room={room}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Déjà imprimée 1 fois/)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Synthétique' }));
+    expect(screen.getByText('Hébergement')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pro-forma' }));
+    expect(screen.getByText('FACTURE PRO-FORMA')).toBeInTheDocument();
+    expect(screen.getByText('Document non comptable')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Détaillée' }));
+    fireEvent.click(screen.getByRole('button', { name: /Imprimer \/ PDF/i }));
+
+    await waitFor(() => {
+      expect(recordInvoicePrint).toHaveBeenCalledWith(1);
+    });
+    await waitFor(() => {
+      expect(screen.getByText(/DUPLICATA \(n°2\)/)).toBeInTheDocument();
+    });
   });
 });

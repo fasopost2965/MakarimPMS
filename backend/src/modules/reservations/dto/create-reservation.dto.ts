@@ -60,9 +60,11 @@ export class CreateReservationDto {
   @ValidateIf(
     (o: CreateReservationDto) =>
       o.nombreOccupants !== undefined ||
-      ([FormuleHebergement.HALF_BOARD, FormuleHebergement.FULL_BOARD] as FormuleHebergement[]).includes(
-        o.formule as FormuleHebergement,
-      ),
+      (o.nbAdultes === undefined &&
+        ([
+          FormuleHebergement.HALF_BOARD,
+          FormuleHebergement.FULL_BOARD,
+        ] as FormuleHebergement[]).includes(o.formule as FormuleHebergement)),
   )
   @IsNotEmpty({
     message:
@@ -71,6 +73,17 @@ export class CreateReservationDto {
   @IsInt()
   @Min(1)
   nombreOccupants?: number;
+
+  // Lot B1 (DGI Maroc) — décomposition adultes / enfants (enfants exonérés TPT+TS).
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  nbAdultes?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  nbEnfants?: number;
 
   @IsOptional()
   @IsInt()

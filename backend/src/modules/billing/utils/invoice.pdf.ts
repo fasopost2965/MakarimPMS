@@ -1,19 +1,17 @@
 import PDFDocument from 'pdfkit';
+import { montantEnLettres } from '../../../common/fiscal/montant-en-lettres';
 
-// Entrée volontairement à plat — même discipline que
-// police/utils/police-record.pdf.ts et reservations/utils/pricing.ts : un
-// utilitaire pur, sans dépendance au client Prisma, testable isolément.
+// Entrée volontairement à plat — utilitaire pur, sans dépendance au client
+// Prisma, testable isolément (Lot B1 — CGI Art. 145 Maroc).
 export interface InvoicePdfLigne {
   libelle: string;
   montant: string;
+  tauxTva?: string;
   annulee: boolean;
-  // UX-001E — type de la ligne (ex. 'PAIEMENT'), utilisé uniquement pour
-  // exclure les règlements du tableau "Détail" (ce ne sont pas des
-  // prestations) et calculer "Déjà réglé"/"Reste à payer" ci-dessous. Reste
-  // un `string` (pas le type Prisma `TypeLigneFolio`) pour préserver la
-  // discipline d'utilitaire pur sans dépendance Prisma déjà documentée ici.
   type: string;
 }
+
+export type InvoicePdfFormat = 'DETAILLEE' | 'SYNTHETIQUE' | 'PROFORMA';
 
 export interface InvoicePdfData {
   hotel: {
@@ -22,10 +20,13 @@ export interface InvoicePdfData {
     ice: string;
     identifiantFiscal: string;
     rc: string;
+    cnss?: string | null;
+    patente?: string | null;
+    telephone?: string | null;
+    fax?: string | null;
+    email?: string | null;
+    siteWeb?: string | null;
     categorieEtoiles: number;
-    // Design Marine & Or — data URI base64 (HotelConfig.logoUrl), même
-    // convention que MaintenanceTicket.photoUrl (CH-055). Décodé en Buffer
-    // ici même, jamais persisté sur disque.
     logoUrl?: string | null;
   };
   guest: {
@@ -37,14 +38,27 @@ export interface InvoicePdfData {
     id: number;
     roomNumero: string;
     roomTypeNom: string;
+    dateCheckin?: Date | null;
+    dateCheckout?: Date | null;
+    nbAdultes?: number | null;
+    nbEnfants?: number | null;
   };
   invoice: {
     numero: string;
     createdAt: Date;
     montantTotal: string;
+    totalHt?: string;
+    totalTva10?: string;
+    totalTva20?: string;
+    totalTaxes?: string;
+    printCount?: number;
+    typeFacture?: InvoicePdfFormat;
+    clientIce?: string | null;
     statut: string;
   };
   lignes: InvoicePdfLigne[];
+  // Format de rendu demandé (par défaut invoice.typeFacture ?? 'DETAILLEE').
+  format?: InvoicePdfFormat;
 }
 
 function formatDate(date: Date): string {
@@ -55,28 +69,76 @@ function formatDate(date: Date): string {
   });
 }
 
-// Composition PDF d'une facture. Reprend exactement la même convention que
-// InvoicePrintModal.tsx (CH-042, frontend) : Invoice.montantTotal est déjà
-// le total TTC figé à l'émission (ADR-004, immuable) — jamais recalculé ici,
-// affiché tel quel comme unique "Total TTC". Chaque ligne affiche son
-// montant HT stocké (FolioLine.montant), jamais une TVA redérivée
-// côté document — même règle que le frontend, pour ne jamais afficher deux
-// totaux qui pourraient diverger d'une future évolution du taux de TVA.
+function formatMoney(value: number): string {
+  return `${value.toFixed(2)} MAD`;
+}
+
+// Regroupement fiscal pour le format SYNTHETIQUE (CGI Art. 145).
+function buildSyntheticRows(lignes: InvoicePdfLigne[]) {
+  const buckets = [
+    { key: 'HEB', label: 'Hébergement (TVA 10 %)', amount: 0 },
+    { key: 'RESTO', label: 'Restauration & Repas (TVA 10 %)', amount: 0 },
+    { key: 'EXTRA', label: 'Extras & Services annexes (TVA 20 %)', amount: 0 },
+    {
+      key: 'TAXES',
+      label: 'Taxes statutaires — TPT & Taxe de séjour (0 % TVA)',
+      amount: 0,
+    },
+  ];
+  for (const l of lignes) {
+    if (l.annulee || l.type === 'PAIEMENT') continue;
+    const val = Number(l.montant);
+    if (l.type === 'HEBERGEMENT' || l.type === 'AJUSTEMENT_HAUSSE') {
+      buckets[0].amount += val;
+    } else if (l.type === 'AJUSTEMENT_BAISSE') {
+      buckets[0].amount -= val;
+    } else if (l.type === 'RESTAURANT') {
+      buckets[1].amount += val;
+    } else if (l.type === 'EXTRA') {
+      buckets[2].amount += val;
+    } else if (l.type === 'TAXE_SEJOUR') {
+      buckets[3].amount += val;
+    }
+  }
+  return buckets.filter((b) => Math.abs(b.amount) > 0.0001);
+}
+
+// Composition PDF d'une facture conforme CGI Art. 145 Maroc (Lot B1).
+// Utilise exclusivement les montants figés à l'émission (ADR-004) :
+// montantTotal, totalHt, totalTva10, totalTva20, totalTaxes.
 export function buildInvoicePdf(data: InvoicePdfData): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', margin: 50 });
+    const doc = new PDFDocument({ size: 'A4', margin: 45 });
     const chunks: Buffer[] = [];
     doc.on('data', (chunk: Buffer) => chunks.push(chunk));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 
     const { hotel, guest, stay, invoice, lignes } = data;
+    const format: InvoicePdfFormat =
+      data.format ?? invoice.typeFacture ?? 'DETAILLEE';
+    const isDuplicate = (invoice.printCount ?? 0) > 1;
+    const isProforma = format === 'PROFORMA';
 
-    // Logo — décodé depuis le data URI (jamais un chemin disque, jamais
-    // une URL externe). Une erreur de décodage (fichier corrompu en base,
-    // improbable vu la validation DTO en amont) ne doit jamais empêcher la
-    // génération de la facture — dégradation silencieuse vers l'en-tête
-    // texte seul.
+    // Filigrane DUPLICATA / PRO-FORMA discret en arrière-plan
+    if (isDuplicate || isProforma) {
+      doc.save();
+      doc
+        .rotate(-35, { origin: [doc.page.width / 2, doc.page.height / 2] })
+        .font('Helvetica-Bold')
+        .fontSize(58)
+        .fillColor('#e5e7eb')
+        .text(
+          isProforma ? 'PRO-FORMA' : 'DUPLICATA',
+          0,
+          doc.page.height / 2 - 30,
+          { align: 'center', width: doc.page.width },
+        );
+      doc.restore();
+      doc.fillColor('#000000');
+    }
+
+    // Logo éventuel (data URI base64 décodé en mémoire)
     if (hotel.logoUrl) {
       const match = /^data:image\/(?:jpeg|png|webp);base64,(.+)$/.exec(
         hotel.logoUrl,
@@ -84,160 +146,249 @@ export function buildInvoicePdf(data: InvoicePdfData): Promise<Buffer> {
       if (match) {
         try {
           const logoBuffer = Buffer.from(match[1], 'base64');
-          const logoWidth = 60;
+          const logoWidth = 56;
           doc.image(logoBuffer, (doc.page.width - logoWidth) / 2, doc.y, {
             width: logoWidth,
           });
-          doc.moveDown(4);
+          doc.moveDown(3.6);
         } catch {
-          // Dégradation silencieuse — voir commentaire ci-dessus.
+          // Dégradation silencieuse vers l'en-tête texte seul.
         }
       }
     }
 
-    // Pas de glyphe ★ (voir police-record.pdf.ts — Helvetica/WinAnsiEncoding
-    // ne le supporte pas, remplacé silencieusement par un caractère erroné).
+    // En-tête légal hôtel (CGI Art. 145)
     doc
       .fontSize(16)
       .font('Helvetica-Bold')
+      .fillColor('#0f172a')
       .text(hotel.raisonSociale, { align: 'center' });
     doc
-      .fontSize(10)
+      .fontSize(9.5)
       .font('Helvetica')
-      .text(`Catégorie ${hotel.categorieEtoiles} étoiles`, {
+      .fillColor('#334155')
+      .text(`Hôtel ${hotel.categorieEtoiles} étoiles — ${hotel.adresse}`, {
         align: 'center',
-      })
-      .text(hotel.adresse, { align: 'center' })
-      .text(
-        `ICE : ${hotel.ice}    RC : ${hotel.rc}    IF : ${hotel.identifiantFiscal}`,
-        { align: 'center' },
-      );
+      });
 
-    doc.moveDown(1.5);
+    const contacts = [
+      hotel.telephone ? `Tél : ${hotel.telephone}` : null,
+      hotel.fax ? `Fax : ${hotel.fax}` : null,
+      hotel.email ? `Email : ${hotel.email}` : null,
+      hotel.siteWeb ? `Web : ${hotel.siteWeb}` : null,
+    ].filter(Boolean);
+    if (contacts.length > 0) {
+      doc.fontSize(8.5).text(contacts.join('   |   '), { align: 'center' });
+    }
+
+    const fiscalIds = [
+      `ICE : ${hotel.ice}`,
+      `RC : ${hotel.rc}`,
+      `IF : ${hotel.identifiantFiscal}`,
+      hotel.patente ? `Patente : ${hotel.patente}` : null,
+      hotel.cnss ? `CNSS : ${hotel.cnss}` : null,
+    ].filter(Boolean);
+    doc
+      .fontSize(8.5)
+      .font('Helvetica-Bold')
+      .fillColor('#1e293b')
+      .text(fiscalIds.join('   •   '), { align: 'center' });
+
+    doc.moveDown(1.2);
+
+    // Titre du document
+    const titreDoc = isProforma
+      ? `FACTURE PRO-FORMA ${invoice.numero}`
+      : `FACTURE ${invoice.numero}`;
     doc
       .fontSize(14)
       .font('Helvetica-Bold')
-      .text(`FACTURE ${invoice.numero}`, { align: 'center' });
+      .fillColor('#0f172a')
+      .text(titreDoc, { align: 'center' });
+
+    if (isDuplicate && !isProforma) {
+      doc
+        .fontSize(10)
+        .fillColor('#b45309')
+        .font('Helvetica-Bold')
+        .text(`DUPLICATA (Impression n°${invoice.printCount})`, {
+          align: 'center',
+        });
+    }
+    if (isProforma) {
+      doc
+        .fontSize(9)
+        .fillColor('#475569')
+        .font('Helvetica-Oblique')
+        .text('Document non comptable — ne vaut pas facture définitive', {
+          align: 'center',
+        });
+    }
     if (invoice.statut === 'ANNULEE_PAR_AVOIR') {
       doc
         .fontSize(10)
         .fillColor('#b91c1c')
         .font('Helvetica-Bold')
-        .text('ANNULÉE PAR AVOIR', { align: 'center' })
-        .fillColor('#000000');
+        .text('ANNULÉE PAR AVOIR', { align: 'center' });
     }
 
-    doc.moveDown(1);
-    doc.fontSize(10).font('Helvetica');
+    doc.fillColor('#000000');
+    doc.moveDown(0.8);
 
     const section = (title: string) => {
-      doc.moveDown(0.8);
-      doc.font('Helvetica-Bold').fontSize(11).text(title);
+      doc.moveDown(0.6);
+      doc.font('Helvetica-Bold').fontSize(10.5).fillColor('#0f172a').text(title);
       doc
-        .moveTo(doc.x, doc.y)
-        .lineTo(doc.page.width - doc.page.margins.right, doc.y)
-        .strokeColor('#999999')
+        .moveTo(doc.x, doc.y + 2)
+        .lineTo(doc.page.width - doc.page.margins.right, doc.y + 2)
+        .strokeColor('#cbd5e1')
         .stroke();
       doc.moveDown(0.4);
-      doc.font('Helvetica').fontSize(10);
+      doc.font('Helvetica').fontSize(9.5).fillColor('#1e293b');
     };
 
     const row = (label: string, value: string) => {
       doc.text(`${label} : ${value || '—'}`);
     };
 
-    section('Facturé à');
+    section('Facturé à & Séjour');
     row('Client', `${guest.prenom} ${guest.nom}`);
     if (guest.email) row('Email', guest.email);
+    if (invoice.clientIce) row('ICE Client', invoice.clientIce);
     row('Chambre', `${stay.roomNumero} (${stay.roomTypeNom})`);
     row('Référence séjour', `#${stay.id}`);
+    if (stay.dateCheckin || stay.dateCheckout) {
+      const periode = [
+        stay.dateCheckin ? `Du ${formatDate(stay.dateCheckin)}` : null,
+        stay.dateCheckout ? `au ${formatDate(stay.dateCheckout)}` : null,
+      ]
+        .filter(Boolean)
+        .join(' ');
+      if (periode) row('Période', periode);
+    }
+    if (stay.nbAdultes != null) {
+      const occ =
+        stay.nbEnfants && stay.nbEnfants > 0
+          ? `${stay.nbAdultes} adulte(s), ${stay.nbEnfants} enfant(s)`
+          : `${stay.nbAdultes} adulte(s)`;
+      row('Occupation', occ);
+    }
     row('Date de facture', formatDate(invoice.createdAt));
 
-    section('Détail');
-    // UX-001E — un règlement (ligne PAIEMENT) n'est pas une prestation :
-    // l'afficher dans ce tableau avec les mêmes libellé/style que les
-    // charges (sans signe ni distinction) avait déjà induit un incident réel
-    // en production (le total additionnable par le client ne correspondait
-    // plus au "Total TTC" imprimé, qui reste — lui — la somme des seules
-    // charges). Les lignes PAIEMENT sont désormais résumées séparément dans
-    // le bloc "Déjà réglé"/"Reste à payer" ci-dessous.
+    section(
+      format === 'SYNTHETIQUE'
+        ? 'Synthèse des prestations par nature fiscale'
+        : 'Détail des prestations',
+    );
+
     const lignesPrestations = lignes.filter(
       (l) => !l.annulee && l.type !== 'PAIEMENT',
     );
-    for (const ligne of lignesPrestations) {
-      // FIN-102 — correction de libellé uniquement (bug de présentation
-      // confirmé) : chaque ligne est déjà TTC (ADR-008/FIN-101B, jamais de
-      // TVA ajoutée à part), afficher "(HT)" était donc trompeur.
-      // DESIGN-009B.1 — AJUSTEMENT_BAISSE est un crédit (voir invoice-calc.ts
-      // ::calculateInvoiceTotal, soustrait de montantTotal) : l'afficher avec
-      // le même signe implicite que les charges reproduirait exactement
-      // l'incident UX-001E documenté ci-dessus pour PAIEMENT (somme
-      // manuscrite du client ne correspondant plus au Total TTC imprimé) —
-      // préfixé d'un signe "-" explicite, seule ligne de ce tableau à en
-      // porter un.
-      const signe = ligne.type === 'AJUSTEMENT_BAISSE' ? '-' : '';
-      doc.text(
-        `${ligne.libelle} .......................... ${signe}${Number(ligne.montant).toFixed(2)} MAD (TTC)`,
-      );
-    }
 
-    // UX-001E — "Déjà réglé"/"Reste à payer" : pure agrégation de
-    // présentation sur les lignes PAIEMENT déjà chargées (jamais
-    // Invoice.payments, quasi toujours vide en pratique — voir CreatePaymentDto
-    // §invoiceId optionnel) ni computeSoldeDu (solde de folio VIVANT,
-    // potentiellement multi-factures — sans rapport avec l'agrégat immuable
-    // propre à CETTE facture déjà émise). Invoice.montantTotal n'est jamais
-    // recalculé ici, uniquement réaffiché tel quel (ADR-004).
-    const dejaRegle = lignes
-      .filter((l) => !l.annulee && l.type === 'PAIEMENT')
-      .reduce((acc, l) => acc + Number(l.montant), 0);
-    const totalTTC = Number(invoice.montantTotal);
-    const resteAPayer = Math.max(0, totalTTC - dejaRegle);
-    // UX-001E (correction complémentaire) — un trop-perçu (GL-003B avance de
-    // prolongation encaissée avant que le supplément ne soit matérialisé,
-    // ou tout acompte dépassant les charges déjà facturées) ne doit jamais
-    // disparaître silencieusement derrière un `Reste à payer : 0.00` : le
-    // client a réellement un crédit, distinct d'un solde simplement nul.
-    const creditClient = Math.max(0, dejaRegle - totalTTC);
-
-    doc.moveDown(1);
-    doc
-      .font('Helvetica-Bold')
-      .fontSize(12)
-      .text(`Total TTC : ${totalTTC.toFixed(2)} MAD`, {
-        align: 'right',
-      });
-    // Volontairement moins proéminent que le Total TTC ci-dessus (police
-    // normale, pas de gras) : ce sont des informations de suivi du
-    // règlement, pas le montant contractuel de la facture. "Déjà réglé"
-    // n'est affiché que si un règlement existe réellement, pour ne pas
-    // polluer une facture jamais payée d'une ligne à 0.00 MAD sans intérêt.
-    if (dejaRegle > 0) {
-      doc
-        .font('Helvetica')
-        .fontSize(10)
-        .text(`Déjà réglé : ${dejaRegle.toFixed(2)} MAD`, { align: 'right' })
-        .text(`Reste à payer : ${resteAPayer.toFixed(2)} MAD`, {
-          align: 'right',
-        });
-      if (creditClient > 0) {
+    if (format === 'SYNTHETIQUE') {
+      const syntheticRows = buildSyntheticRows(lignesPrestations);
+      for (const item of syntheticRows) {
+        doc.text(`${item.label} .......................... ${formatMoney(item.amount)} (TTC)`);
+      }
+    } else {
+      for (const ligne of lignesPrestations) {
+        const signe = ligne.type === 'AJUSTEMENT_BAISSE' ? '-' : '';
+        const tvaSuffix =
+          ligne.type === 'TAXE_SEJOUR'
+            ? ' [0 %]'
+            : ligne.tauxTva && Number(ligne.tauxTva) > 0
+              ? ` [TVA ${Number(ligne.tauxTva).toFixed(0)} %]`
+              : '';
         doc.text(
-          `Crédit client / Trop-perçu : ${creditClient.toFixed(2)} MAD`,
-          { align: 'right' },
+          `${ligne.libelle}${tvaSuffix} .......................... ${signe}${Number(ligne.montant).toFixed(2)} MAD (TTC)`,
         );
       }
     }
 
+    // Ventilation fiscale figée CGI Art. 145
+    const totalTTC = Number(invoice.montantTotal);
+    const totalHt = Number(invoice.totalHt ?? 0);
+    const totalTva10 = Number(invoice.totalTva10 ?? 0);
+    const totalTva20 = Number(invoice.totalTva20 ?? 0);
+    const totalTaxes = Number(invoice.totalTaxes ?? 0);
+    const hasBreakdown =
+      totalHt > 0 || totalTva10 > 0 || totalTva20 > 0 || totalTaxes > 0;
+
+    const dejaRegle = lignes
+      .filter((l) => !l.annulee && l.type === 'PAIEMENT')
+      .reduce((acc, l) => acc + Number(l.montant), 0);
+    const resteAPayer = Math.max(0, totalTTC - dejaRegle);
+    const creditClient = Math.max(0, dejaRegle - totalTTC);
+
+    doc.moveDown(0.9);
+    if (hasBreakdown) {
+      doc.font('Helvetica').fontSize(9.5).fillColor('#334155');
+      doc.text(`Total HT : ${formatMoney(totalHt)}`, { align: 'right' });
+      if (totalTva10 > 0) {
+        doc.text(`TVA 10 % (Hébergement & Restauration) : ${formatMoney(totalTva10)}`, {
+          align: 'right',
+        });
+      }
+      if (totalTva20 > 0) {
+        doc.text(`TVA 20 % (Extras & Services) : ${formatMoney(totalTva20)}`, {
+          align: 'right',
+        });
+      }
+      if (totalTaxes > 0) {
+        doc.text(`Taxes statutaires TPT + TS (0 % TVA) : ${formatMoney(totalTaxes)}`, {
+          align: 'right',
+        });
+      }
+      doc.moveDown(0.3);
+    }
+
     doc
-      .fontSize(8)
-      .font('Helvetica')
-      .fillColor('#666666')
+      .font('Helvetica-Bold')
+      .fontSize(12)
+      .fillColor('#0f172a')
+      .text(`Total TTC : ${formatMoney(totalTTC)}`, {
+        align: 'right',
+      });
+
+    if (dejaRegle > 0) {
+      doc
+        .font('Helvetica')
+        .fontSize(9.5)
+        .fillColor('#334155')
+        .text(`Déjà réglé : ${formatMoney(dejaRegle)}`, { align: 'right' })
+        .text(`Reste à payer : ${formatMoney(resteAPayer)}`, {
+          align: 'right',
+        });
+      if (creditClient > 0) {
+        doc.text(`Crédit client / Trop-perçu : ${formatMoney(creditClient)}`, {
+          align: 'right',
+        });
+      }
+    }
+
+    // Montant en toutes lettres (CGI Art. 145)
+    doc.moveDown(1);
+    doc
+      .font('Helvetica-Oblique')
+      .fontSize(9.5)
+      .fillColor('#1e293b')
       .text(
-        `Document généré le ${formatDate(new Date())} — facture émise le ${formatDate(invoice.createdAt)}.`,
-        50,
-        doc.page.height - 60,
-        { align: 'center', width: doc.page.width - 100 },
+        `Arrêtée la présente facture à la somme de : ${montantEnLettres(totalTTC)}.`,
       );
+
+    // Pied de page légal
+    const footerLines = [
+      `${hotel.raisonSociale} — ICE : ${hotel.ice} — RC : ${hotel.rc} — IF : ${hotel.identifiantFiscal}${hotel.patente ? ` — Patente : ${hotel.patente}` : ''}${hotel.cnss ? ` — CNSS : ${hotel.cnss}` : ''}`,
+      `Document généré le ${formatDate(new Date())} — facture émise le ${formatDate(invoice.createdAt)}.`,
+    ];
+    doc
+      .fontSize(7.5)
+      .font('Helvetica')
+      .fillColor('#64748b')
+      .text(footerLines.join('\n'), 45, doc.page.height - 62, {
+        align: 'center',
+        width: doc.page.width - 90,
+      });
 
     doc.end();
   });

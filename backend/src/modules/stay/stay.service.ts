@@ -41,7 +41,10 @@ import {
   decomposerTarifPublicTTC,
   TaxeApplicableLike,
 } from '../../common/fiscal/tarif-decomposition';
-import { assertNombreOccupantsValide } from '../../common/utils/occupancy';
+import {
+  assertNombreOccupantsValide,
+  resolveOccupants,
+} from '../../common/utils/occupancy';
 import { computeTaxLineAmount } from '../billing/utils/invoice-calc';
 // GL-003 — module feuille (parameters.module.ts n'importe que AuditModule),
 // consommé en façade pour la grille tarifaire saisonnière (SeasonRate) et le
@@ -138,7 +141,10 @@ export class StayService {
   ): Promise<TaxeApplicableLike[]> {
     const applicableTaxes = await this.parametersService.getApplicableTaxes(tx);
     return applicableTaxes.filter(
-      (t) => t.type !== 'TVA_HEBERGEMENT' && t.type !== 'TVA_ANNEXE',
+      (t) =>
+        t.type !== 'TVA_HEBERGEMENT' &&
+        t.type !== 'TVA_RESTAURATION' &&
+        t.type !== 'TVA_ANNEXE',
     );
   }
 
@@ -174,18 +180,20 @@ export class StayService {
           );
         }
 
-        // FIN-102 — occupation réelle : reprise de la réservation si connue,
-        // sinon secours par le corps de requête (CheckinFromReservationDto).
-        // Jamais un repli implicite sur room.roomType.capacite (interdiction
-        // absolue, common/utils/occupancy.ts) — un nouveau séjour ne doit
-        // jamais rester Stay.nombreOccupants NULL.
-        const nombreOccupants =
-          dto?.nombreOccupants ?? reservation.nombreOccupants ?? undefined;
-        if (nombreOccupants === undefined) {
+        const resolvedOcc = resolveOccupants({
+          nombreOccupants:
+            dto?.nombreOccupants ?? reservation.nombreOccupants ?? undefined,
+          nbAdultes: dto?.nbAdultes ?? reservation.nbAdultes ?? undefined,
+          nbEnfants: dto?.nbEnfants ?? reservation.nbEnfants ?? 0,
+        });
+        const nombreOccupants = resolvedOcc.nombreOccupants;
+        if (nombreOccupants === undefined || resolvedOcc.nbAdultes === undefined) {
           throw new BadRequestException(
             'nombreOccupants requis pour ce check-in (ni la réservation ni la requête ne le renseignent).',
           );
         }
+        const nbAdultes = resolvedOcc.nbAdultes;
+        const nbEnfants = resolvedOcc.nbEnfants;
         const lockedRoom = await this.roomsService.lockRoomForUpdate(
           reservation.roomId,
           tx,
@@ -209,6 +217,8 @@ export class StayService {
             dateCheckoutPrevue: reservation.dateDepart,
             formule: reservation.formule,
             nombreOccupants,
+            nbAdultes,
+            nbEnfants,
           },
         });
 
@@ -248,6 +258,7 @@ export class StayService {
           tarifPublicTTC: reservation.prixTotalFinal,
           nuits: nights.length,
           occupants: nombreOccupants,
+          adultesTaxables: nbAdultes,
           formule: reservation.formule,
           roomType: room.roomType,
           taxesApplicables: taxesStatutaires,
@@ -330,14 +341,24 @@ export class StayService {
 
         const formule = dto.formule ?? FormuleHebergement.BED_AND_BREAKFAST;
 
-        // FIN-102 — un walk-in n'a pas de Reservation préexistante : le
-        // corps de requête (WalkinDto.nombreOccupants) est ici strictement
-        // obligatoire (validé au niveau DTO), jamais un repli implicite sur
-        // room.roomType.capacite (common/utils/occupancy.ts).
-        assertNombreOccupantsValide(
-          dto.nombreOccupants,
-          room.roomType.capacite,
-        );
+        const resolvedWalkinOcc = resolveOccupants({
+          nombreOccupants: dto.nombreOccupants,
+          nbAdultes: dto.nbAdultes,
+          nbEnfants: dto.nbEnfants,
+        });
+        if (
+          resolvedWalkinOcc.nombreOccupants === undefined ||
+          resolvedWalkinOcc.nbAdultes === undefined
+        ) {
+          throw new BadRequestException(
+            'nombreOccupants ou nbAdultes est requis pour un check-in walk-in.',
+          );
+        }
+        const nombreOccupants = resolvedWalkinOcc.nombreOccupants;
+        const nbAdultes = resolvedWalkinOcc.nbAdultes;
+        const nbEnfants = resolvedWalkinOcc.nbEnfants;
+
+        assertNombreOccupantsValide(nombreOccupants, room.roomType.capacite);
 
         const stay = await tx.stay.create({
           data: {
@@ -346,7 +367,9 @@ export class StayService {
             dateCheckin,
             dateCheckoutPrevue: new Date(dto.dateCheckoutPrevue),
             formule,
-            nombreOccupants: dto.nombreOccupants,
+            nombreOccupants,
+            nbAdultes,
+            nbEnfants,
           },
         });
 
@@ -385,7 +408,7 @@ export class StayService {
           formule,
           room.roomType,
           nights.length,
-          dto.nombreOccupants,
+          nombreOccupants,
         );
         const tarifPublicTTC = hebergementBrut.add(formuleBrute);
 
@@ -393,7 +416,8 @@ export class StayService {
         const decomposition = decomposerTarifPublicTTC({
           tarifPublicTTC,
           nuits: nights.length,
-          occupants: dto.nombreOccupants,
+          occupants: nombreOccupants,
+          adultesTaxables: nbAdultes,
           formule,
           roomType: room.roomType,
           taxesApplicables: taxesStatutaires,
@@ -455,6 +479,12 @@ export class StayService {
       formuleIncluse: montantFormule,
       taxesStatutaires,
     } = decomposition;
+    const taxRates = await this.parametersService.getTaxRateMap(tx);
+    const tauxHebergement =
+      taxRates.get('TVA_HEBERGEMENT') ?? new Prisma.Decimal(10);
+    const tauxRestauration =
+      taxRates.get('TVA_RESTAURATION') ?? tauxHebergement;
+
     const folio = await tx.folio.create({
       data: { stayId, libelle: 'Folio principal' },
     });
@@ -464,21 +494,21 @@ export class StayService {
         type: TypeLigneFolio.HEBERGEMENT,
         libelle: `Hébergement — ${nights} nuit${nights > 1 ? 's' : ''}`,
         montant: montantHebergement,
+        tauxTva: tauxHebergement,
       },
     });
-    // COMMERCIAL-001C — ligne formule incluse (PD / HB / FB).
-    // Le libellé court normalisé permet au PDF de distinguer 'PD' des extras
-    // consommés. ROOM_ONLY est désormais interdit au niveau DTO — cette garde
-    // est conservée pour robustesse de la couche service (appels legacy
-    // éventuels depuis des données historiques).
+    // Lot B1 (CGI Maroc Art. 99-2° / Flex PMS 9) — les repas de formule
+    // (PD / Demi-pension / Pension complète) sont comptabilisés en
+    // TypeLigneFolio.RESTAURANT (TVA 10 %) et non en EXTRA (TVA 20 %).
     if (formule !== FormuleHebergement.ROOM_ONLY && montantFormule.gt(0)) {
       const libelleFormule = FORMULE_LIBELLE_COURT[formule] ?? 'Formule incluse';
       await tx.folioLine.create({
         data: {
           folioId: folio.id,
-          type: TypeLigneFolio.EXTRA,
+          type: TypeLigneFolio.RESTAURANT,
           libelle: `${libelleFormule} — ${nights} nuit${nights > 1 ? 's' : ''}`,
           montant: montantFormule,
+          tauxTva: tauxRestauration,
         },
       });
     }
@@ -827,6 +857,7 @@ export class StayService {
       dateCheckin: Date;
       dateCheckoutPrevue: Date;
       nombreOccupants: number | null;
+      nbAdultes?: number | null;
       folios: {
         id: number;
         lignes: Array<Prisma.FolioLineGetPayload<object>>;
@@ -897,7 +928,7 @@ export class StayService {
       const nouveauMontant = computeTaxLineAmount(
         taxe,
         nightsReelles,
-        stay.nombreOccupants,
+        stay.nbAdultes ?? stay.nombreOccupants,
         new Prisma.Decimal(0),
       );
       if (nouveauMontant.gte(ancienMontantTotal)) continue;
@@ -1855,9 +1886,10 @@ export class StayService {
         dateCheckoutPrevue: Date;
         formule: FormuleHebergement;
         nombreOccupants: number | null;
+        nbAdultes: number | null;
       }>
     >`
-        SELECT id, roomId, statut, dateCheckoutPrevue, formule, nombreOccupants
+        SELECT id, roomId, statut, dateCheckoutPrevue, formule, nombreOccupants, nbAdultes
         FROM Stay WHERE id = ${id} FOR UPDATE
       `;
     if (!stayLocked || stayLocked.length === 0) {
@@ -2020,6 +2052,7 @@ export class StayService {
       tarifPublicTTC: montantSupplement,
       nuits: nights.length,
       occupants: occupantsPourFormule,
+      adultesTaxables: lockedStay.nbAdultes ?? occupantsPourFormule,
       formule: lockedStay.formule,
       roomType,
       taxesApplicables: taxesStatutairesDelta,
@@ -2152,7 +2185,7 @@ export class StayService {
           await this.billingService.addFolioLine(
             folioPrincipal.id,
             {
-              type: TypeLigneFolio.EXTRA,
+              type: TypeLigneFolio.RESTAURANT,
               libelle: `Prolongation — formule ${FORMULE_LIBELLE_COURT[lockedStay.formule] ?? 'Formule'} — ${nights.length} nuit${nights.length > 1 ? 's' : ''}`,
               montant: montantFormule.toFixed(2),
             },
