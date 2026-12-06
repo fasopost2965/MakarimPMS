@@ -209,7 +209,7 @@ export function DocumentOcrPage() {
             <img
               src={safePreviewUrl}
               alt="Aperçu du document"
-              className="max-h-48 w-fit rounded-md border object-contain"
+              className="max-h-48 w-fit rounded-md object-contain outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
             />
           )}
           <Button

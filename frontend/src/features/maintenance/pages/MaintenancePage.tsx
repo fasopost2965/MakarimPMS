@@ -468,7 +468,7 @@ export function MaintenancePage() {
                   <img
                     src={ticket.photoUrl}
                     alt=""
-                    className="size-9 rounded object-cover"
+                    className="size-9 rounded object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
                   />
                 </button>
               ) : (
@@ -586,7 +586,7 @@ export function MaintenancePage() {
               <img
                 src={viewingPhoto}
                 alt="Ticket détail"
-                className="max-h-96 max-w-full rounded"
+                className="max-h-96 max-w-full rounded outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
               />
               <Button
                 type="button"

@@ -17,9 +17,9 @@ export function Card({ className, interactive, ...props }: CardProps) {
     <div
       data-slot="card"
       className={cn(
-        'bg-card border-border flex flex-col rounded-lg border shadow-[var(--shadow-card)]',
+        'bg-card flex flex-col rounded-lg shadow-[var(--shadow-border)]',
         interactive &&
-          'hover:border-primary/40 cursor-pointer transition-[box-shadow,border-color,transform] duration-[var(--duration-fast)] ease-[var(--ease-out-brand)] hover:-translate-y-px hover:shadow-[var(--shadow-card-hover)]',
+          'cursor-pointer transition-[box-shadow,transform] duration-150 ease-out hover:-translate-y-px hover:shadow-[var(--shadow-border-hover)] active:scale-[0.99]',
         className,
       )}
       {...props}

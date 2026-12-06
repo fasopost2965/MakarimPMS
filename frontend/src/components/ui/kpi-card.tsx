@@ -67,14 +67,13 @@ export function KpiCard({
     <div
       data-slot="kpi-card"
       className={cn(
-        'bg-card border-border flex flex-col gap-2 rounded-lg border p-[var(--card-padding)] shadow-[var(--shadow-card)]',
+        'bg-card flex flex-col gap-2 rounded-lg p-[var(--card-padding)] shadow-[var(--shadow-border)]',
         // §8 — focus clavier toujours visible. Un `ring-*` Tailwind ne
         // fonctionnerait pas ici : la carte porte déjà une `shadow-[...]`
-        // arbitraire, qui occupe la même propriété `box-shadow` (vérifié en
-        // navigateur : l'anneau restait à 0px). Un `outline` réel est
-        // indépendant de l'ombre, donc toujours visible.
+        // arbitraire, qui occupe la même propriété `box-shadow`. Un `outline`
+        // réel est indépendant de l'ombre, donc toujours visible.
         clickable &&
-          'hover:border-primary/40 cursor-pointer transition-[box-shadow,border-color,transform] duration-[var(--duration-fast)] ease-[var(--ease-out-brand)] hover:-translate-y-px hover:shadow-[var(--shadow-card-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]',
+          'cursor-pointer transition-[box-shadow,transform] duration-150 ease-out hover:-translate-y-px hover:shadow-[var(--shadow-border-hover)] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]',
         className,
       )}
       onClick={onClick}
@@ -119,7 +118,9 @@ export function KpiCard({
           />
         </div>
       )}
-      {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
+      {hint && (
+        <p className="text-muted-foreground text-xs text-pretty">{hint}</p>
+      )}
     </div>
   );
 }
@@ -131,7 +132,7 @@ export function KpiCardSkeleton({ className }: { className?: string }) {
     <div
       data-slot="kpi-card-skeleton"
       className={cn(
-        'bg-card border-border flex flex-col gap-2 rounded-lg border p-[var(--card-padding)] shadow-[var(--shadow-card)]',
+        'bg-card flex flex-col gap-2 rounded-lg p-[var(--card-padding)] shadow-[var(--shadow-border)]',
         className,
       )}
     >

@@ -203,7 +203,7 @@ export function AppSidebar({
                   >
                     <span className="flex min-w-0 items-center gap-1.5">
                       <span className="truncate">{category.label}</span>
-                      <span className="bg-surface-2 text-muted-foreground shrink-0 rounded px-1 font-mono text-[10px] font-normal">
+                      <span className="bg-surface-2 text-muted-foreground shrink-0 rounded px-1 font-mono text-[10px] font-normal tabular-nums">
                         {categoryItems.length}
                       </span>
                     </span>

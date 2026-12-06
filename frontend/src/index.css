@@ -179,12 +179,22 @@
     --duration-base: 220ms;
     --duration-slow: 300ms;
     --ease-out-brand: cubic-bezier(0.2, 0, 0.4, 0.8);
-    /* §1.3 */
-    --shadow-card:
-        0 1px 2px rgba(16, 24, 40, 0.05), 0 4px 10px rgba(16, 24, 40, 0.06);
-    --shadow-card-hover:
-        0 2px 4px rgba(16, 24, 40, 0.08), 0 10px 20px rgba(16, 24, 40, 0.1);
-    --shadow-elevated: 0 12px 32px rgba(16, 24, 40, 0.14);
+    /* §1.3 + Kowalski Surfaces — ombres stratifiées translucides (ring 1px
+       + lift + profondeur ambiante) qui s'adaptent à tout fond, remplaçant
+       les bordures dures sur les cartes/conteneurs élevés. */
+    --shadow-border:
+        0px 0px 0px 1px oklch(0 0 0 / 0.06),
+        0px 1px 2px -1px oklch(0 0 0 / 0.06),
+        0px 2px 4px 0px oklch(0 0 0 / 0.04);
+    --shadow-border-hover:
+        0px 0px 0px 1px oklch(0 0 0 / 0.09),
+        0px 2px 4px -1px oklch(0 0 0 / 0.08),
+        0px 6px 12px 0px oklch(0 0 0 / 0.06);
+    --shadow-card: var(--shadow-border);
+    --shadow-card-hover: var(--shadow-border-hover);
+    --shadow-elevated:
+        0px 0px 0px 1px oklch(0 0 0 / 0.08),
+        0px 8px 24px -4px oklch(0 0 0 / 0.14);
     --gap: 12px;
     --card-padding: 14px;
     /* DESIGN-002B — 216px évite la troncature des deux libellés métier les
@@ -260,22 +270,30 @@
     --duration-base: 220ms;
     --duration-slow: 300ms;
     --ease-out-brand: cubic-bezier(0.2, 0, 0.4, 0.8);
-    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 10px rgba(0, 0, 0, 0.36);
-    --shadow-card-hover:
-        0 2px 4px rgba(0, 0, 0, 0.46), 0 10px 20px rgba(0, 0, 0, 0.44);
-    --shadow-elevated: 0 12px 32px rgba(0, 0, 0, 0.55);
+    --shadow-border: 0 0 0 1px oklch(1 0 0 / 0.08);
+    --shadow-border-hover: 0 0 0 1px oklch(1 0 0 / 0.14);
+    --shadow-card: var(--shadow-border);
+    --shadow-card-hover: var(--shadow-border-hover);
+    --shadow-elevated: 0 0 0 1px oklch(1 0 0 / 0.12), 0 12px 32px rgba(0, 0, 0, 0.55);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
-    }
+  }
+  html {
+    @apply font-sans antialiased;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
   body {
     @apply bg-background text-foreground;
-    }
-  html {
-    @apply font-sans;
-    }
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
 }
 
 /* §7 — « Respect de prefers-reduced-motion : toutes les transitions sont
