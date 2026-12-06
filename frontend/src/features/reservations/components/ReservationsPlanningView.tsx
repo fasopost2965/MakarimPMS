@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -28,11 +27,24 @@ const ROW_HEIGHT = 52;
 const LABEL_COL_WIDTH = 154;
 
 const CANAL_BAR_CLASS: Record<Reservation['canal'], string> = {
-  DIRECT: 'border-primary/40 bg-primary-soft text-primary',
-  WALK_IN: 'border-canal-walkin/40 bg-canal-walkin-soft text-canal-walkin',
-  BOOKING_COM: 'border-info/40 bg-info-soft text-info',
-  EXPEDIA: 'border-warning/40 bg-warning-soft text-warning',
-  AIRBNB: 'border-violet/40 bg-violet-soft text-violet',
+  DIRECT: 'border-emerald-700/30 bg-emerald-700 text-white shadow-xs',
+  WALK_IN: 'border-teal-700/30 bg-teal-700 text-white shadow-xs',
+  BOOKING_COM: 'border-sky-600/30 bg-sky-500 text-white shadow-xs',
+  EXPEDIA: 'border-amber-600/30 bg-amber-500 text-white shadow-xs',
+  AIRBNB: 'border-rose-600/30 bg-rose-500 text-white shadow-xs',
+};
+
+const ROOM_MICRO_STATUT: Record<
+  Room['statut'],
+  { label: string; className: string }
+> = {
+  LIBRE_PROPRE: { label: 'PROPRE', className: 'text-emerald-700' },
+  OCCUPEE: { label: 'OCCUPÉE', className: 'text-slate-700' },
+  RESERVEE: { label: 'RÉSERVÉE', className: 'text-sky-700' },
+  DEPART_PREVU: { label: 'DÉPART', className: 'text-indigo-700' },
+  A_NETTOYER: { label: 'SALE', className: 'text-amber-700' },
+  EN_NETTOYAGE: { label: 'MÉNAGE', className: 'text-violet-700' },
+  EN_MAINTENANCE: { label: 'PANNE', className: 'text-rose-700' },
 };
 
 interface Selecting {
@@ -221,9 +233,9 @@ function PlanningGrid({
             className={cn(
               'sticky top-0 z-20 border-b border-l px-1 py-2 text-center text-xs font-semibold capitalize',
               today
-                ? 'bg-primary-soft text-primary'
+                ? 'bg-emerald-50 text-emerald-800'
                 : weekend
-                  ? 'bg-surface-2 text-muted-foreground'
+                  ? 'bg-emerald-50/40 text-emerald-900/80'
                   : 'bg-surface',
             )}
           >
@@ -262,22 +274,19 @@ function PlanningGrid({
               className="sticky left-0 z-10 flex items-center justify-between gap-2 border-r border-b bg-surface px-3"
               style={{ height: ROW_HEIGHT }}
             >
-              <div>
-                <p className="text-sm font-bold">{room.numero}</p>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <p className="text-sm font-bold tabular-nums">{room.numero}</p>
+                  <span
+                    className={`text-[10px] font-bold tracking-wide uppercase ${ROOM_MICRO_STATUT[room.statut].className}`}
+                  >
+                    {ROOM_MICRO_STATUT[room.statut].label}
+                  </span>
+                </div>
                 <p className="text-muted-foreground truncate text-xs">
                   {room.roomType.nom}
                 </p>
               </div>
-              <Badge
-                variant={
-                  room.statut === 'EN_MAINTENANCE' ? 'warning' : 'outline'
-                }
-                className="max-w-16 truncate"
-              >
-                {room.statut === 'LIBRE_PROPRE'
-                  ? 'Libre'
-                  : room.statut.replaceAll('_', ' ')}
-              </Badge>
             </div>
             {days.map((day, dayIndex) => {
               const reservationHere = roomReservations.find(

@@ -1,4 +1,4 @@
-import { LogOut, Menu } from 'lucide-react';
+import { KeyRound, LogOut, Menu, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { AttendanceWidget } from '@/features/hr/components/AttendanceWidget';
 import { NAV_CATEGORIES, NAV_ITEMS } from './nav-items';
@@ -62,6 +62,30 @@ export function AppTopbar({
       </div>
       <div className="flex shrink-0 items-center gap-1 sm:gap-2">
         <GlobalSearch permissions={permissions} onNavigate={onNavigate} />
+        {permissions?.includes('checkin:write') && activeTab !== 'checkin' && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="hidden h-8 text-xs lg:inline-flex"
+            onClick={() => onNavigate('checkin')}
+          >
+            <KeyRound className="mr-1 h-3.5 w-3.5" />
+            Walk-in
+          </Button>
+        )}
+        {permissions?.includes('reservations:write') &&
+          activeTab !== 'reservations' && (
+            <Button
+              type="button"
+              size="sm"
+              className="hidden h-8 text-xs lg:inline-flex"
+              onClick={() => onNavigate('reservations')}
+            >
+              <Plus className="mr-1 h-3.5 w-3.5" />
+              Réservation
+            </Button>
+          )}
         <NotificationCenter permissions={permissions} onNavigate={onNavigate} />
         <AttendanceWidget />
         <Button

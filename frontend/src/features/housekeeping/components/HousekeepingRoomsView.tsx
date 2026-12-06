@@ -2,7 +2,7 @@ import { Ban } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { MaintenanceTicket } from '../../maintenance/types';
-import type { Room } from '../../reservations/types';
+import type { Room, StatutChambre } from '../../reservations/types';
 import type { HousekeepingTask } from '../types';
 import {
   ROOM_STATUT_BADGE_VARIANT,
@@ -11,6 +11,19 @@ import {
   TASK_STATUT_LABEL,
   floorLabel,
 } from '../utils/labels';
+
+// Passe Design System Kamra PMS — cartes pastel par statut inspirées de
+// Kamra Housekeeping Board (lisibilité immédiate par couleur de fond).
+const HK_CARD_TINT: Record<StatutChambre, string> = {
+  LIBRE_PROPRE:
+    'border-emerald-200/90 bg-emerald-50/55 hover:border-emerald-400',
+  RESERVEE: 'border-sky-200/90 bg-sky-50/55 hover:border-sky-400',
+  OCCUPEE: 'border-slate-300 bg-slate-50/90 hover:border-primary/50',
+  DEPART_PREVU: 'border-indigo-200/90 bg-indigo-50/55 hover:border-indigo-400',
+  A_NETTOYER: 'border-amber-300/90 bg-amber-50/70 hover:border-amber-500',
+  EN_NETTOYAGE: 'border-violet-200/90 bg-violet-50/60 hover:border-violet-400',
+  EN_MAINTENANCE: 'border-rose-200/90 bg-rose-50/70 hover:border-rose-400',
+};
 
 export interface RoomsFloorGroup {
   etage: number | null;
@@ -83,7 +96,7 @@ export function HousekeepingRoomsView({
                       onRoomClick(room);
                     }
                   }}
-                  className="bg-card hover:border-primary/50 focus-visible:ring-ring/50 flex cursor-pointer flex-col gap-2 rounded-lg border p-3 text-left transition-colors focus-visible:ring-3 focus-visible:outline-none"
+                  className={`focus-visible:ring-ring/50 flex cursor-pointer flex-col gap-2 rounded-xl border p-3.5 text-left transition-all hover:shadow-xs focus-visible:ring-3 focus-visible:outline-none ${HK_CARD_TINT[room.statut]}`}
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-base font-bold">{room.numero}</span>
