@@ -59,6 +59,7 @@ export function HousekeepingTaskActions({
   const hasWrite = permissions?.includes('housekeeping:write');
   const hasControl = permissions?.includes('housekeeping:control');
   const hasRead = permissions?.includes('housekeeping:read');
+  const busyReason = disabled ? 'Mise à jour de la tâche en cours' : undefined;
 
   return (
     <div
@@ -73,6 +74,7 @@ export function HousekeepingTaskActions({
             variant="outline"
             onClick={onAssign}
             disabled={disabled}
+            disabledReason={busyReason}
           >
             Affecter
           </Button>
@@ -81,6 +83,7 @@ export function HousekeepingTaskActions({
             variant="destructive"
             onClick={onCancel}
             disabled={disabled}
+            disabledReason={busyReason}
           >
             Annuler
           </Button>
@@ -90,9 +93,10 @@ export function HousekeepingTaskActions({
         <>
           <Button
             size="sm"
-            variant="outline"
+            variant="default"
             onClick={onStart}
             disabled={disabled}
+            disabledReason={busyReason}
           >
             Démarrer
           </Button>
@@ -101,6 +105,7 @@ export function HousekeepingTaskActions({
             variant="outline"
             onClick={onAssign}
             disabled={disabled}
+            disabledReason={busyReason}
           >
             Réaffecter
           </Button>
@@ -109,13 +114,20 @@ export function HousekeepingTaskActions({
             variant="destructive"
             onClick={onCancel}
             disabled={disabled}
+            disabledReason={busyReason}
           >
             Annuler
           </Button>
         </>
       )}
       {task.statut === 'EN_COURS' && hasWrite && (
-        <Button size="sm" onClick={onComplete} disabled={disabled}>
+        <Button
+          size="sm"
+          variant="default"
+          onClick={onComplete}
+          disabled={disabled}
+          disabledReason={busyReason}
+        >
           Terminer
         </Button>
       )}
@@ -126,16 +138,23 @@ export function HousekeepingTaskActions({
             variant="destructive"
             onClick={onRefuse}
             disabled={disabled}
+            disabledReason={busyReason}
           >
             Refuser
           </Button>
-          <Button size="sm" onClick={onValidate} disabled={disabled}>
+          <Button
+            size="sm"
+            variant="default"
+            onClick={onValidate}
+            disabled={disabled}
+            disabledReason={busyReason}
+          >
             Valider
           </Button>
         </>
       )}
       {task.statut === 'TERMINEE' && hasControl && hideControlActions && (
-        <span className="text-muted-foreground text-xs italic">
+        <span className="rounded-full border border-[#C29B59]/40 bg-[#FAF8F4] px-2 py-0.5 text-[11px] font-medium text-[#8A672C]">
           Contrôle ci-dessus
         </span>
       )}
@@ -145,6 +164,7 @@ export function HousekeepingTaskActions({
           variant="outline"
           onClick={onReopen}
           disabled={disabled}
+          disabledReason={busyReason}
         >
           Réouvrir
         </Button>
@@ -156,6 +176,7 @@ export function HousekeepingTaskActions({
             variant="outline"
             onClick={onTaskHistory}
             disabled={disabled}
+            disabledReason={busyReason}
           >
             {historyLabel}
           </Button>
@@ -165,9 +186,10 @@ export function HousekeepingTaskActions({
             variant="ghost"
             onClick={onTaskHistory}
             disabled={disabled}
+            disabledReason={busyReason}
             aria-label={`Historique de la tâche — chambre ${task.room.numero}`}
           >
-            <History className="size-3.5" />
+            <History className="size-3.5 text-[#535C6E]" />
           </Button>
         ))}
     </div>

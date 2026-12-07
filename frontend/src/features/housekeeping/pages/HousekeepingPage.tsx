@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
 import {
@@ -403,27 +403,37 @@ export function HousekeepingPage({
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[1700px] flex-col gap-4 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">
-          <p className="text-muted-foreground text-[11px] font-bold tracking-[0.03em] uppercase">
-            Exploitation hôtel
-          </p>
-          <h1 className="truncate text-xl font-extrabold tracking-[-0.01em]">
-            Housekeeping
-          </h1>
-          <p className="text-muted-foreground text-xs first-letter:uppercase">
-            ·{' '}
-            {new Date().toLocaleDateString('fr-FR', {
-              weekday: 'long',
-              day: 'numeric',
-              month: 'long',
-            })}
-          </p>
+    <div className="mx-auto flex w-full max-w-[1700px] flex-col gap-5 p-4 sm:p-6">
+      <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-b border-[#E6E0D4] pb-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="h-2 w-2 rounded-full bg-[#C29B59]"
+            />
+            <p className="text-[11px] font-semibold tracking-[0.08em] text-[#8A672C] uppercase">
+              Exploitation hôtel · Gouvernance
+            </p>
+          </div>
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h1 className="truncate font-serif text-2xl font-semibold tracking-tight text-[#141C2F] sm:text-[28px]">
+              Housekeeping
+            </h1>
+            <p className="text-xs text-[#535C6E] first-letter:uppercase">
+              {new Date().toLocaleDateString('fr-FR', {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long',
+              })}
+            </p>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {lastUpdatedAt && (
-            <p className="text-muted-foreground text-xs" aria-live="polite">
+            <p
+              className="text-xs text-[#535C6E] tabular-nums"
+              aria-live="polite"
+            >
               Dernière mise à jour réussie :{' '}
               {lastUpdatedAt.toLocaleString('fr-FR', {
                 dateStyle: 'short',
@@ -435,23 +445,30 @@ export function HousekeepingPage({
             <Button
               type="button"
               variant="outline"
+              className="border-[#E6E0D4] bg-white text-[#141C2F] hover:border-[#C29B59]/70 hover:bg-[#FAF8F4]"
               onClick={() => setIncidentDialogOpen(true)}
             >
+              <AlertTriangle className="size-3.5 text-[#C29B59]" />
               Signaler un incident
             </Button>
           )}
           <Button
             type="button"
-            variant="outline"
+            variant="default"
             className="gap-2"
             onClick={() => void loadData('refresh')}
             disabled={refreshing}
+            disabledReason={
+              refreshing ? 'Actualisation des données en cours' : undefined
+            }
           >
-            <RefreshCw className="size-4" />
+            <RefreshCw
+              className={refreshing ? 'size-4 animate-spin' : 'size-4'}
+            />
             {refreshing ? 'Actualisation…' : 'Actualiser'}
           </Button>
         </div>
-      </div>
+      </header>
 
       {actionError && !reasonTask && !assignTask && !createRoom && (
         <p className="text-destructive text-sm" role="alert">
@@ -471,6 +488,9 @@ export function HousekeepingPage({
             variant="outline"
             onClick={() => void loadData('refresh')}
             disabled={refreshing}
+            disabledReason={
+              refreshing ? 'Actualisation des données en cours' : undefined
+            }
           >
             Réessayer l’actualisation
           </Button>
@@ -505,6 +525,8 @@ export function HousekeepingPage({
           <HousekeepingToolbar
             view={view}
             onViewChange={setView}
+            roomsCount={filteredRooms.length}
+            tasksCount={filteredTasks.length}
             search={search}
             onSearchChange={setSearch}
             floors={floors}
@@ -515,6 +537,12 @@ export function HousekeepingPage({
             onAgentFilterChange={setAgentFilter}
             statutFilter={statutFilter}
             onStatutFilterChange={setStatutFilter}
+            onResetFilters={() => {
+              setSearch('');
+              setFloorFilter(ALL_FILTER);
+              setAgentFilter(ALL_FILTER);
+              setStatutFilter(ALL_FILTER);
+            }}
           />
 
           {view === 'chambres' ? (
@@ -597,6 +625,11 @@ export function HousekeepingPage({
               : reasonTask?.action === 'cancel'
                 ? 'Annuler'
                 : 'Réouvrir'
+        }
+        confirmVariant={
+          reasonTask?.action === 'refuse' || reasonTask?.action === 'cancel'
+            ? 'destructive'
+            : 'default'
         }
         submitting={reasonTask ? updatingTaskId === reasonTask.task.id : false}
         onConfirm={handleReasonConfirm}

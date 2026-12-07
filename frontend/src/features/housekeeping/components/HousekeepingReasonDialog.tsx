@@ -13,6 +13,7 @@ interface Props {
   title: string;
   description?: string;
   confirmLabel: string;
+  confirmVariant?: 'default' | 'destructive';
   onConfirm: (motif: string) => void;
   submitting: boolean;
   // Erreur serveur de l'action en cours : affichée DANS la fenêtre, jamais
@@ -29,6 +30,7 @@ export function HousekeepingReasonDialog({
   title,
   description,
   confirmLabel,
+  confirmVariant = 'default',
   onConfirm,
   submitting,
   actionError,
@@ -64,6 +66,7 @@ export function HousekeepingReasonDialog({
       description={description}
       onSubmit={handleSubmit}
       submitLabel={confirmLabel}
+      submitVariant={confirmVariant}
       submitting={submitting}
       submittingLabel="Validation…"
       submitDisabled={!isValid}

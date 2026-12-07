@@ -1,51 +1,15 @@
+import { ShieldCheck, UserRound } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import type { HousekeepingTask, StatutTacheHousekeeping } from '../types';
-import type { Room, StatutChambre } from '../../reservations/types';
-
-const STATUT_LABEL: Record<StatutChambre, string> = {
-  LIBRE_PROPRE: 'Libre & propre',
-  RESERVEE: 'Réservée',
-  OCCUPEE: 'Occupée',
-  DEPART_PREVU: 'Départ prévu',
-  A_NETTOYER: 'À nettoyer',
-  EN_NETTOYAGE: 'En nettoyage',
-  EN_MAINTENANCE: 'En maintenance',
-};
-
-const STATUT_BADGE_VARIANT: Record<
-  StatutChambre,
-  'success' | 'info' | 'destructive' | 'warning' | 'violet'
-> = {
-  LIBRE_PROPRE: 'success',
-  RESERVEE: 'info',
-  OCCUPEE: 'destructive',
-  DEPART_PREVU: 'info',
-  A_NETTOYER: 'warning',
-  EN_NETTOYAGE: 'violet',
-  EN_MAINTENANCE: 'destructive',
-};
-
-const TASK_STATUT_LABEL: Record<StatutTacheHousekeeping, string> = {
-  A_FAIRE: 'À faire',
-  AFFECTEE: 'Affectée',
-  EN_COURS: 'En cours',
-  TERMINEE: 'Terminée',
-  VALIDEE: 'Validée',
-  ANNULEE: 'Annulée',
-};
-
-const TASK_STATUT_BADGE_VARIANT: Record<
-  StatutTacheHousekeeping,
-  'default' | 'secondary' | 'success' | 'destructive' | 'warning' | 'violet'
-> = {
-  A_FAIRE: 'warning',
-  AFFECTEE: 'secondary',
-  EN_COURS: 'violet',
-  TERMINEE: 'default',
-  VALIDEE: 'success',
-  ANNULEE: 'destructive',
-};
+import { cn } from '@/lib/utils';
+import type { HousekeepingTask } from '../types';
+import type { Room } from '../../reservations/types';
+import {
+  ROOM_STATUT_BADGE_VARIANT,
+  ROOM_STATUT_LABEL,
+  TASK_STATUT_BADGE_VARIANT,
+  TASK_STATUT_LABEL,
+} from '../utils/labels';
 
 interface HousekeepingTaskRowProps {
   room: Room;
@@ -81,37 +45,54 @@ export function HousekeepingTaskRow({
   const hasWrite = permissions?.includes('housekeeping:write');
   const hasControl = permissions?.includes('housekeeping:control');
   const hasRead = permissions?.includes('housekeeping:read');
+  const awaitingInspection = task.statut === 'TERMINEE';
+  const busyReason = disabled ? 'Mise à jour de la tâche en cours' : undefined;
 
   return (
-    <div className="hover:bg-muted/40 grid grid-cols-[minmax(0,1fr)_minmax(130px,auto)] items-center gap-2 border-b px-4 py-3 text-sm last:border-b-0 md:grid-cols-[80px_1fr_170px_150px] md:py-2.5">
+    <div
+      className={cn(
+        'grid grid-cols-[minmax(0,1fr)_minmax(130px,auto)] items-center gap-2 border-b border-[#E6E0D4] px-4 py-3 text-sm transition-colors last:border-b-0 md:grid-cols-[80px_1fr_170px_180px] md:py-2.5',
+        awaitingInspection
+          ? 'border-l-4 border-l-[#C29B59] bg-[#FAF8F4]/80 hover:bg-[#FAF8F4]'
+          : 'bg-white hover:bg-[#FAF8F4]/50',
+      )}
+    >
       <button
         type="button"
         onClick={onShowHistory}
-        className="focus-visible:ring-ring rounded text-left font-bold outline-none hover:underline focus-visible:ring-2"
+        className="focus-visible:ring-ring rounded text-left font-bold text-[#141C2F] tabular-nums outline-none hover:text-[#1E2D6B] hover:underline focus-visible:ring-2"
         aria-label={`Voir l’historique de la chambre ${room.numero}`}
       >
         {room.numero}
       </button>
-      <span className="text-muted-foreground col-start-1 row-start-2 text-xs md:col-start-2 md:row-start-1 flex items-center gap-2">
-        {room.roomType.nom}
+      <span className="col-start-1 row-start-2 flex flex-wrap items-center gap-2 text-xs text-[#535C6E] md:col-start-2 md:row-start-1">
+        <span>{room.roomType.nom}</span>
         <Badge
           variant={TASK_STATUT_BADGE_VARIANT[task.statut]}
-          className="text-[10px] ml-2"
+          className={cn(
+            'text-[10px]',
+            awaitingInspection &&
+              'border-[#C29B59]/50 bg-[#C29B59]/15 text-[#8A672C]',
+          )}
         >
+          {awaitingInspection && (
+            <ShieldCheck className="size-3 text-[#9A7534]" />
+          )}
           {TASK_STATUT_LABEL[task.statut]}
         </Badge>
         {task.assignedUser && (
-          <span className="text-xs text-muted-foreground ml-2 truncate max-w-[100px]">
-            {task.assignedUser.nom}
+          <span className="inline-flex max-w-[140px] items-center gap-1 truncate text-xs font-medium text-[#141C2F]">
+            <UserRound className="size-3 shrink-0 text-[#535C6E]/70" />
+            <span className="truncate">{task.assignedUser.nom}</span>
           </span>
         )}
       </span>
       <span className="col-start-1 row-start-3 md:col-start-3 md:row-start-1">
-        <Badge variant={STATUT_BADGE_VARIANT[room.statut]}>
-          {STATUT_LABEL[room.statut]}
+        <Badge variant={ROOM_STATUT_BADGE_VARIANT[room.statut]}>
+          {ROOM_STATUT_LABEL[room.statut]}
         </Badge>
       </span>
-      <span className="col-start-2 row-span-3 row-start-1 flex justify-end md:col-start-4 md:row-span-1 gap-1">
+      <span className="col-start-2 row-span-3 row-start-1 flex flex-wrap justify-end gap-1.5 md:col-start-4 md:row-span-1">
         {task.statut === 'A_FAIRE' && hasWrite && (
           <>
             <Button
@@ -119,6 +100,7 @@ export function HousekeepingTaskRow({
               variant="outline"
               onClick={onAssign}
               disabled={disabled}
+              disabledReason={busyReason}
             >
               Affecter
             </Button>
@@ -127,6 +109,7 @@ export function HousekeepingTaskRow({
               variant="destructive"
               onClick={onCancel}
               disabled={disabled}
+              disabledReason={busyReason}
             >
               Annuler
             </Button>
@@ -136,9 +119,10 @@ export function HousekeepingTaskRow({
           <>
             <Button
               size="sm"
-              variant="outline"
+              variant="default"
               onClick={onStart}
               disabled={disabled}
+              disabledReason={busyReason}
             >
               Démarrer
             </Button>
@@ -147,6 +131,7 @@ export function HousekeepingTaskRow({
               variant="outline"
               onClick={onAssign}
               disabled={disabled}
+              disabledReason={busyReason}
             >
               Réaffecter
             </Button>
@@ -155,6 +140,7 @@ export function HousekeepingTaskRow({
               variant="destructive"
               onClick={onCancel}
               disabled={disabled}
+              disabledReason={busyReason}
             >
               Annuler
             </Button>
@@ -166,6 +152,7 @@ export function HousekeepingTaskRow({
             variant="default"
             onClick={onComplete}
             disabled={disabled}
+            disabledReason={busyReason}
           >
             Terminer
           </Button>
@@ -177,6 +164,7 @@ export function HousekeepingTaskRow({
               variant="default"
               onClick={onValidate}
               disabled={disabled}
+              disabledReason={busyReason}
             >
               Valider
             </Button>
@@ -185,6 +173,7 @@ export function HousekeepingTaskRow({
               variant="destructive"
               onClick={onRefuse}
               disabled={disabled}
+              disabledReason={busyReason}
             >
               Refuser
             </Button>
@@ -196,6 +185,7 @@ export function HousekeepingTaskRow({
             variant="outline"
             onClick={onTaskHistory}
             disabled={disabled}
+            disabledReason={busyReason}
           >
             Historique
           </Button>
@@ -206,6 +196,7 @@ export function HousekeepingTaskRow({
             variant="outline"
             onClick={onReopen}
             disabled={disabled}
+            disabledReason={busyReason}
           >
             Réouvrir
           </Button>
@@ -216,6 +207,7 @@ export function HousekeepingTaskRow({
             variant="outline"
             onClick={onTaskHistory}
             disabled={disabled}
+            disabledReason={busyReason}
           >
             Historique
           </Button>

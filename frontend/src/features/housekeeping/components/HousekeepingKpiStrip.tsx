@@ -34,6 +34,7 @@ export function HousekeepingKpiStrip({ rooms, tasks }: Props) {
         hint="Chambres à nettoyer"
         icon={Sparkles}
         tone={aNettoyer > 0 ? 'warning' : 'neutral'}
+        className="border-[#E6E0D4] bg-white"
       />
       <KpiCard
         label="En cours"
@@ -41,6 +42,7 @@ export function HousekeepingKpiStrip({ rooms, tasks }: Props) {
         hint="Tâches en cours"
         icon={Brush}
         tone="primary"
+        className="border-[#E6E0D4] bg-white"
       />
       <KpiCard
         label="À contrôler"
@@ -48,6 +50,11 @@ export function HousekeepingKpiStrip({ rooms, tasks }: Props) {
         hint="Terminées, en attente de la gouvernante"
         icon={ClipboardCheck}
         tone={aControler > 0 ? 'warning' : 'neutral'}
+        className={
+          aControler > 0
+            ? 'border-[#C29B59]/70 bg-[#FAF8F4]/70'
+            : 'border-[#E6E0D4] bg-white'
+        }
       />
       <KpiCard
         label="Chambres bloquées"
@@ -55,6 +62,7 @@ export function HousekeepingKpiStrip({ rooms, tasks }: Props) {
         hint="En maintenance (bloque la vente)"
         icon={AlertTriangle}
         tone={bloquees > 0 ? 'danger' : 'neutral'}
+        className="border-[#E6E0D4] bg-white"
       />
     </div>
   );
