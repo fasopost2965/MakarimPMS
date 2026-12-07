@@ -244,10 +244,45 @@ export function buildInvoicePdf(data: InvoicePdfData): Promise<Buffer> {
     // -------------------------------------------------------------------------
     // GRILLE FOLIO HÔTELIER 2 COLONNES (standard Opera / Jumeirah / Address)
     // -------------------------------------------------------------------------
-    const gridH = 98;
     const midX = marginX + contentW * 0.48;
     const leftW = midX - marginX;
     const rightW = marginX + contentW - midX;
+
+    // Pré-calcul des métadonnées séjour pour dimensionner gridH sans chevauchement
+    const nights = computeNights(stay.dateCheckin, stay.dateCheckout);
+    const occText =
+      stay.nbAdultes != null
+        ? stay.nbEnfants && stay.nbEnfants > 0
+          ? `${stay.nbAdultes} adulte(s), ${stay.nbEnfants} enfant(s)`
+          : `${stay.nbAdultes} adulte(s)`
+        : '—';
+
+    const stayRows: Array<[string, string]> = [
+      ['Chambre / Room', `${stay.roomNumero} — ${stay.roomTypeNom}`],
+      [
+        'Arrivée / Arrival',
+        stay.dateCheckin ? formatPdfDate(stay.dateCheckin) : '—',
+      ],
+      [
+        'Départ / Departure',
+        stay.dateCheckout
+          ? `${formatPdfDate(stay.dateCheckout)}${nights ? `  (${nights} nuit${nights > 1 ? 's' : ''})` : ''}`
+          : '—',
+      ],
+      ['Occupants / Guests', occText],
+      ['N° Folio / Séjour', `#${stay.id}`],
+    ];
+
+    const labelColW = 94;
+    const valColX = midX + 10 + labelColW;
+    const valColW = rightW - 20 - labelColW;
+
+    doc.font('Helvetica-Bold').fontSize(8);
+    const stayRowHeights = stayRows.map(([, v]) =>
+      Math.max(13.5, Math.ceil(doc.heightOfString(v, { width: valColW })) + 4),
+    );
+    const totalStayRowsH = stayRowHeights.reduce((sum, h) => sum + h, 0);
+    const gridH = Math.max(98, 25 + totalStayRowsH + 8);
 
     // Cadre rectangulaire à filets fins
     doc
@@ -334,37 +369,9 @@ export function buildInvoicePdf(data: InvoicePdfData): Promise<Buffer> {
         lineBreak: false,
       });
 
-    // Colonne droite : Métadonnées tabulaires hôtelières
-    const nights = computeNights(stay.dateCheckin, stay.dateCheckout);
-    const occText =
-      stay.nbAdultes != null
-        ? stay.nbEnfants && stay.nbEnfants > 0
-          ? `${stay.nbAdultes} adulte(s), ${stay.nbEnfants} enfant(s)`
-          : `${stay.nbAdultes} adulte(s)`
-        : '—';
-
-    const stayRows: Array<[string, string]> = [
-      ['Chambre / Room', `${stay.roomNumero} — ${stay.roomTypeNom}`],
-      [
-        'Arrivée / Arrival',
-        stay.dateCheckin ? formatPdfDate(stay.dateCheckin) : '—',
-      ],
-      [
-        'Départ / Departure',
-        stay.dateCheckout
-          ? `${formatPdfDate(stay.dateCheckout)}${nights ? `  (${nights} nuit${nights > 1 ? 's' : ''})` : ''}`
-          : '—',
-      ],
-      ['Occupants / Guests', occText],
-      ['N° Folio / Séjour', `#${stay.id}`],
-    ];
-
+    // Colonne droite : Métadonnées tabulaires hôtelières (hauteurs dynamiques)
     let ry = y + 25;
-    const labelColW = 94;
-    const valColX = midX + 10 + labelColW;
-    const valColW = rightW - 20 - labelColW;
-
-    for (const [k, v] of stayRows) {
+    stayRows.forEach(([k, v], i) => {
       doc
         .font('Helvetica')
         .fontSize(7.8)
@@ -377,11 +384,9 @@ export function buildInvoicePdf(data: InvoicePdfData): Promise<Buffer> {
         .text(v, valColX, ry, {
           width: valColW,
           align: 'right',
-          ellipsis: true,
-          lineBreak: false,
         });
-      ry += 13.5;
-    }
+      ry += stayRowHeights[i];
+    });
 
     y += gridH + 16;
 
@@ -472,24 +477,39 @@ export function buildInvoicePdf(data: InvoicePdfData): Promise<Buffer> {
           }))
         : lignesPrestations.map((ligne) => {
             const signe = ligne.type === 'AJUSTEMENT_BAISSE' ? '-' : '';
+            const cleanLabel = ligne.libelle
+              .replace(/\bTAXE_SEJOUR\b/g, 'Taxe de séjour')
+              .replace(/\bTVA_HEBERGEMENT\b/g, 'TVA hébergement')
+              .replace(/\bTVA_RESTAURATION\b/g, 'TVA restauration')
+              .replace(/\bTVA_ANNEXE\b/g, 'TVA services');
             const tva =
               ligne.type === 'TAXE_SEJOUR'
                 ? '0 %'
                 : ligne.tauxTva && Number(ligne.tauxTva) > 0
                   ? `${Number(ligne.tauxTva).toFixed(0)} %`
-                  : '—';
+                  : ligne.type === 'EXTRA'
+                    ? '20 %'
+                    : ligne.type === 'HEBERGEMENT' ||
+                        ligne.type === 'RESTAURANT' ||
+                        ligne.type === 'AJUSTEMENT_HAUSSE' ||
+                        ligne.type === 'AJUSTEMENT_BAISSE'
+                      ? '10 %'
+                      : '—';
             return {
               date: formatPdfDate(ligne.createdAt ?? invoice.createdAt),
               category: categoryLabel(ligne.type),
-              label: ligne.libelle,
+              label: cleanLabel,
               tva,
               amountText: `${signe}${Number(ligne.montant).toFixed(2)} MAD`,
             };
           });
 
-    const rowH = 20;
     rowsToRender.forEach((r, idx) => {
-      if (y > doc.page.height - 235) {
+      doc.font('Helvetica').fontSize(8.5);
+      const descH = doc.heightOfString(r.label, { width: colDescW - 8 });
+      const currentRowH = Math.max(20, Math.ceil(descH) + 10);
+
+      if (y + currentRowH > doc.page.height - 235) {
         doc.addPage();
         if (watermarkText) drawWatermark(doc, watermarkText);
         y = drawPalaceLetterhead(doc, hotel, {
@@ -504,7 +524,7 @@ export function buildInvoicePdf(data: InvoicePdfData): Promise<Buffer> {
       }
 
       if (idx % 2 === 1) {
-        doc.rect(marginX, y, contentW, rowH).fill(MAKARIM_PDF.ivory);
+        doc.rect(marginX, y, contentW, currentRowH).fill(MAKARIM_PDF.ivory);
       }
 
       doc
@@ -530,8 +550,6 @@ export function buildInvoicePdf(data: InvoicePdfData): Promise<Buffer> {
         .fillColor(MAKARIM_PDF.ink)
         .text(r.label, colDescX + 4, y + 5.5, {
           width: colDescW - 8,
-          ellipsis: true,
-          lineBreak: false,
         });
       doc
         .font('Helvetica')
@@ -554,13 +572,13 @@ export function buildInvoicePdf(data: InvoicePdfData): Promise<Buffer> {
 
       // Filet horizontal ultra-fin sous la ligne
       doc
-        .moveTo(marginX, y + rowH)
-        .lineTo(marginX + contentW, y + rowH)
+        .moveTo(marginX, y + currentRowH)
+        .lineTo(marginX + contentW, y + currentRowH)
         .lineWidth(0.35)
         .strokeColor('#EAE4D7')
         .stroke();
 
-      y += rowH;
+      y += currentRowH;
     });
 
     // Filet de clôture du tableau
@@ -612,8 +630,16 @@ export function buildInvoicePdf(data: InvoicePdfData): Promise<Buffer> {
     let leftY = y;
 
     if (hasBreakdown) {
-      const baseTva10 = totalTva10 > 0 ? totalTva10 / 0.1 : 0;
-      const baseTva20 = totalTva20 > 0 ? totalTva20 / 0.2 : 0;
+      let baseTva10 = 0;
+      let baseTva20 = 0;
+      if (totalTva10 > 0 && totalTva20 > 0) {
+        baseTva20 = Math.round((totalTva20 / 0.2) * 100) / 100;
+        baseTva10 = Math.max(0, Math.round((totalHt - baseTva20) * 100) / 100);
+      } else if (totalTva10 > 0) {
+        baseTva10 = totalHt > 0 ? totalHt : Math.round((totalTva10 / 0.1) * 100) / 100;
+      } else if (totalTva20 > 0) {
+        baseTva20 = totalHt > 0 ? totalHt : Math.round((totalTva20 / 0.2) * 100) / 100;
+      }
 
       const taxTableRows: Array<{
         nature: string;
