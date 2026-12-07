@@ -71,7 +71,7 @@ function exportAgingCsv(rows: ReceivablesRow[]) {
   URL.revokeObjectURL(url);
 }
 
-// Lot B2 (B2B / ICE / City Ledger) — refonte inspirée de Kamra Receivables :
+// Lot B2 / Direction 1 Palace (B2B / ICE / City Ledger) :
 // 5 cartes KPI filtrantes en tête + Balance Âgée (Non échu / 1-30 / 31-60 /
 // 61-90 / >90j) + Export CSV + vue Grand Livre / Facturation mensuelle consolidée.
 export function CompaniesPage() {
@@ -147,17 +147,17 @@ export function CompaniesPage() {
   const kpis = data?.kpis;
 
   return (
-    <div className="flex h-full flex-col gap-5 overflow-auto p-6">
-      {/* En-tête façon Kamra Receivables */}
+    <div className="flex h-full flex-col gap-5 overflow-auto p-4 sm:p-6">
+      {/* En-tête Palace */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-0.5">
-          <span className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
+          <span className="text-[11px] font-semibold tracking-[0.14em] text-[#C29B59] uppercase">
             City Ledger · Comptes débiteurs B2B
           </span>
-          <h1 className="text-xl font-bold tracking-tight">
+          <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#141C2F]">
             Entreprises &amp; Balance Âgée
           </h1>
-          <p className="text-muted-foreground text-xs tabular-nums">
+          <p className="text-xs text-[#535C6E] tabular-nums">
             Comptes facturés en crédit ·{' '}
             {formatMoneyAlways(kpis?.encaisseCeMois ?? 0)} encaissés ce mois ·{' '}
             {formatMoneyAlways(kpis?.enCoursNonFacture ?? 0)} en cours non
@@ -171,21 +171,21 @@ export function CompaniesPage() {
         </Button>
       </div>
 
-      {/* 5 cartes KPI filtrantes (Kamra Receivables pattern) */}
+      {/* 5 cartes KPI filtrantes Palace */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <button
           type="button"
           onClick={() => setFilterCard('ALL')}
-          className={`bg-card flex flex-col gap-1 rounded-xl p-3.5 text-left transition-[box-shadow,background-color,transform] duration-150 ease-out active:scale-[0.98] ${
+          className={`flex flex-col gap-1.5 rounded-2xl border bg-white p-4 text-left transition-[border-color,background-color,box-shadow,transform] duration-150 ease-out active:scale-[0.98] ${
             filterCard === 'ALL'
-              ? 'bg-primary/5 ring-primary shadow-[var(--shadow-border-hover)] ring-1.5'
-              : 'shadow-[var(--shadow-border)] hover:shadow-[var(--shadow-border-hover)]'
+              ? 'border-[#1E2D6B] bg-[#FAF8F4] shadow-[0_8px_20px_-10px_rgba(30,45,107,0.25)] ring-1 ring-[#1E2D6B]/15'
+              : 'border-[#E6E0D4] hover:border-[#C29B59]/70'
           }`}
         >
-          <span className="text-muted-foreground text-xs font-medium">
+          <span className="text-xs font-medium text-[#535C6E] tabular-nums">
             Tous les comptes · {kpis?.totalComptes ?? 0}
           </span>
-          <span className="font-mono text-lg font-bold tabular-nums">
+          <span className="text-lg font-bold text-[#141C2F] tabular-nums">
             {formatMoneyAlways(kpis?.totalEncours ?? 0)}
           </span>
         </button>
@@ -193,16 +193,16 @@ export function CompaniesPage() {
         <button
           type="button"
           onClick={() => setFilterCard('OVERDUE')}
-          className={`bg-card flex flex-col gap-1 rounded-xl p-3.5 text-left transition-[box-shadow,background-color,transform] duration-150 ease-out active:scale-[0.98] ${
+          className={`flex flex-col gap-1.5 rounded-2xl border bg-white p-4 text-left transition-[border-color,background-color,box-shadow,transform] duration-150 ease-out active:scale-[0.98] ${
             filterCard === 'OVERDUE'
-              ? 'bg-destructive/5 ring-destructive shadow-[var(--shadow-border-hover)] ring-1.5'
-              : 'shadow-[var(--shadow-border)] hover:shadow-[var(--shadow-border-hover)]'
+              ? 'border-destructive bg-destructive/5 ring-destructive/20 ring-1'
+              : 'border-[#E6E0D4] hover:border-destructive/50'
           }`}
         >
-          <span className="text-destructive text-xs font-medium">
+          <span className="text-destructive text-xs font-medium tabular-nums">
             En retard · {kpis?.comptesEnRetard ?? 0}
           </span>
-          <span className="text-destructive font-mono text-lg font-bold tabular-nums">
+          <span className="text-destructive text-lg font-bold tabular-nums">
             {formatMoneyAlways(kpis?.totalEnRetard ?? 0)}
           </span>
         </button>
@@ -210,16 +210,16 @@ export function CompaniesPage() {
         <button
           type="button"
           onClick={() => setFilterCard('OVER_LIMIT')}
-          className={`bg-card flex flex-col gap-1 rounded-xl p-3.5 text-left transition-[box-shadow,background-color,transform] duration-150 ease-out active:scale-[0.98] ${
+          className={`flex flex-col gap-1.5 rounded-2xl border bg-white p-4 text-left transition-[border-color,background-color,box-shadow,transform] duration-150 ease-out active:scale-[0.98] ${
             filterCard === 'OVER_LIMIT'
-              ? 'bg-warning/10 ring-warning shadow-[var(--shadow-border-hover)] ring-1.5'
-              : 'shadow-[var(--shadow-border)] hover:shadow-[var(--shadow-border-hover)]'
+              ? 'border-[#C29B59] bg-[#C29B59]/10 ring-1 ring-[#C29B59]/30'
+              : 'border-[#E6E0D4] hover:border-[#C29B59]/70'
           }`}
         >
-          <span className="text-muted-foreground text-xs font-medium">
+          <span className="text-xs font-medium text-[#9A7738] tabular-nums">
             Plafond dépassé · {kpis?.comptesPlafondDepasse ?? 0}
           </span>
-          <span className="font-mono text-lg font-bold tabular-nums">
+          <span className="text-lg font-bold text-[#141C2F] tabular-nums">
             {kpis?.comptesPlafondDepasse ?? 0} compte(s)
           </span>
         </button>
@@ -227,53 +227,61 @@ export function CompaniesPage() {
         <button
           type="button"
           onClick={() => setFilterCard('UNBILLED')}
-          className={`bg-card flex flex-col gap-1 rounded-xl p-3.5 text-left transition-[box-shadow,background-color,transform] duration-150 ease-out active:scale-[0.98] ${
+          className={`flex flex-col gap-1.5 rounded-2xl border bg-white p-4 text-left transition-[border-color,background-color,box-shadow,transform] duration-150 ease-out active:scale-[0.98] ${
             filterCard === 'UNBILLED'
-              ? 'bg-primary/5 ring-primary shadow-[var(--shadow-border-hover)] ring-1.5'
-              : 'shadow-[var(--shadow-border)] hover:shadow-[var(--shadow-border-hover)]'
+              ? 'border-[#1E2D6B] bg-[#FAF8F4] ring-1 ring-[#1E2D6B]/15'
+              : 'border-[#E6E0D4] hover:border-[#C29B59]/70'
           }`}
         >
-          <span className="text-muted-foreground text-xs font-medium">
+          <span className="text-xs font-medium text-[#535C6E]">
             En cours non facturé
           </span>
-          <span className="font-mono text-lg font-bold tabular-nums">
+          <span className="text-lg font-bold text-[#1E2D6B] tabular-nums">
             {formatMoneyAlways(kpis?.enCoursNonFacture ?? 0)}
           </span>
         </button>
 
-        <div className="bg-card flex flex-col gap-1 rounded-xl p-3.5 shadow-[var(--shadow-border)]">
-          <span className="text-muted-foreground text-xs font-medium">
+        <div className="flex flex-col gap-1.5 rounded-2xl border border-[#E6E0D4] bg-white p-4">
+          <span className="text-xs font-medium text-[#535C6E]">
             Encaissé ce mois
           </span>
-          <span className="font-mono text-lg font-bold text-emerald-700 tabular-nums">
+          <span className="text-lg font-bold text-emerald-700 tabular-nums">
             {formatMoneyAlways(kpis?.encaisseCeMois ?? 0)}
           </span>
         </div>
       </div>
 
-      {loadError && <p className="text-destructive text-sm">{loadError}</p>}
+      {loadError && (
+        <p
+          role="alert"
+          className="rounded-xl border border-[#F6C8C5] bg-[#FDECEB] px-4 py-2.5 text-sm font-medium text-[#8F241D]"
+        >
+          {loadError}
+        </p>
+      )}
 
       {/* Conteneur Balance Âgée */}
-      <div className="bg-card flex flex-col gap-3 rounded-xl p-4 shadow-[var(--shadow-border)]">
+      <div className="flex flex-col gap-3 rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[0_8px_24px_-12px_rgba(30,45,107,0.08)]">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="relative max-w-sm flex-1">
-            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2" />
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-[#535C6E]" />
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Rechercher entreprise ou ICE…"
-              className="pl-9"
+              className="border-[#E6E0D4] bg-[#FAF8F4]/50 pl-9 focus-visible:bg-white"
             />
           </div>
 
-          <div className="flex items-center gap-2">
-            <span className="text-muted-foreground text-xs tabular-nums">
+          <div className="flex items-center gap-2.5">
+            <span className="text-xs text-[#535C6E] tabular-nums">
               {filteredRows.length} compte(s)
             </span>
             <Button
               size="sm"
               variant="outline"
               disabled={filteredRows.length === 0}
+              disabledReason="Aucun compte affiché à exporter"
               onClick={() => exportAgingCsv(filteredRows)}
             >
               <Download className="size-3.5" />
@@ -283,18 +291,18 @@ export function CompaniesPage() {
         </div>
 
         {loading ? (
-          <p className="text-muted-foreground py-8 text-center text-sm">
+          <p className="py-8 text-center text-sm text-[#535C6E]">
             Chargement de la Balance Âgée…
           </p>
         ) : filteredRows.length === 0 ? (
-          <p className="text-muted-foreground py-8 text-center text-sm">
+          <p className="py-8 text-center text-sm text-[#535C6E]">
             Aucun compte entreprise ne correspond au filtre sélectionné.
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto rounded-xl border border-[#E6E0D4]">
             <Table>
-              <TableHeader>
-                <TableRow>
+              <TableHeader className="bg-[#FAF8F4]">
+                <TableRow className="border-[#E6E0D4]">
                   <TableHead>Entreprise</TableHead>
                   <TableHead>Délai</TableHead>
                   <TableHead className="text-right">Non échu</TableHead>
@@ -311,12 +319,12 @@ export function CompaniesPage() {
                   <TableRow
                     key={row.company.id}
                     onClick={() => setSelectedCompanyId(row.company.id)}
-                    className="cursor-pointer"
+                    className="cursor-pointer border-[#E6E0D4] hover:bg-[#FAF8F4]/70"
                   >
                     <TableCell>
                       <div className="flex flex-col">
                         <div className="flex items-center gap-2">
-                          <span className="font-semibold">
+                          <span className="font-semibold text-[#141C2F]">
                             {row.company.raisonSociale}
                           </span>
                           {row.plafondDepasse && (
@@ -330,72 +338,72 @@ export function CompaniesPage() {
                             </Badge>
                           )}
                         </div>
-                        <span className="text-muted-foreground font-mono text-[11px] tabular-nums">
+                        <span className="text-[11px] text-[#535C6E] tabular-nums">
                           {row.company.ice
                             ? `ICE ${row.company.ice}`
                             : 'ICE non renseigné'}
                         </span>
                       </div>
                     </TableCell>
-                    <TableCell className="text-muted-foreground text-xs tabular-nums">
+                    <TableCell className="text-xs text-[#535C6E] tabular-nums">
                       {row.company.delaiPaiementJours ?? 30} j
                     </TableCell>
-                    <TableCell className="text-right font-mono text-xs tabular-nums">
+                    <TableCell className="text-right text-xs text-[#141C2F] tabular-nums">
                       {formatMoney(row.nonEchu)}
                     </TableCell>
                     <TableCell
-                      className={`text-right font-mono text-xs tabular-nums ${
+                      className={`text-right text-xs tabular-nums ${
                         Number(row.retard1a30) > 0
                           ? 'text-destructive font-medium'
-                          : 'text-muted-foreground'
+                          : 'text-[#535C6E]'
                       }`}
                     >
                       {formatMoney(row.retard1a30)}
                     </TableCell>
                     <TableCell
-                      className={`text-right font-mono text-xs tabular-nums ${
+                      className={`text-right text-xs tabular-nums ${
                         Number(row.retard31a60) > 0
                           ? 'text-destructive font-medium'
-                          : 'text-muted-foreground'
+                          : 'text-[#535C6E]'
                       }`}
                     >
                       {formatMoney(row.retard31a60)}
                     </TableCell>
                     <TableCell
-                      className={`text-right font-mono text-xs tabular-nums ${
+                      className={`text-right text-xs tabular-nums ${
                         Number(row.retard61a90) > 0
                           ? 'text-destructive font-semibold'
-                          : 'text-muted-foreground'
+                          : 'text-[#535C6E]'
                       }`}
                     >
                       {formatMoney(row.retard61a90)}
                     </TableCell>
                     <TableCell
-                      className={`text-right font-mono text-xs tabular-nums ${
+                      className={`text-right text-xs tabular-nums ${
                         Number(row.retardPlus90) > 0
                           ? 'text-destructive font-bold'
-                          : 'text-muted-foreground'
+                          : 'text-[#535C6E]'
                       }`}
                     >
                       {formatMoney(row.retardPlus90)}
                     </TableCell>
-                    <TableCell className="text-right font-mono font-bold tabular-nums">
+                    <TableCell className="text-right font-bold text-[#141C2F] tabular-nums">
                       {formatMoneyAlways(row.soldeTotal)}
                     </TableCell>
                     <TableCell className="text-right text-xs tabular-nums">
                       {row.dernierPaiement ? (
                         <div className="flex flex-col items-end">
-                          <span className="font-mono font-medium">
+                          <span className="font-medium text-[#141C2F] tabular-nums">
                             {formatMoneyAlways(row.dernierPaiement.montant)}
                           </span>
-                          <span className="text-muted-foreground text-[11px]">
+                          <span className="text-[11px] text-[#535C6E] tabular-nums">
                             {new Date(
                               row.dernierPaiement.date,
                             ).toLocaleDateString('fr-FR')}
                           </span>
                         </div>
                       ) : (
-                        <span className="text-muted-foreground">—</span>
+                        <span className="text-[#535C6E]">—</span>
                       )}
                     </TableCell>
                   </TableRow>

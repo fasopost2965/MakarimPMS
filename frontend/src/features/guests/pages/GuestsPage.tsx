@@ -1,13 +1,32 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Search, UserRound, X } from 'lucide-react';
+import {
+  BedDouble,
+  Calendar,
+  Crown,
+  FileText,
+  Globe,
+  IdCard,
+  Mail,
+  Phone,
+  Plus,
+  RotateCcw,
+  Search,
+  ShieldAlert,
+  Sparkles,
+  UserCheck,
+  UserRound,
+  Users,
+  X,
+} from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { FormModal } from '@/components/ui/form-modal';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
+import { FormModal } from '@/components/ui/form-modal';
+import { Input } from '@/components/ui/input';
+import { KpiCard, KpiCardSkeleton } from '@/components/ui/kpi-card';
+import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   createGuest,
@@ -26,6 +45,8 @@ import type {
 } from '../types';
 import { useDuplicateWarning } from '../useDuplicateWarning';
 
+type CategoryFilter = 'ALL' | CategorieClient;
+
 const CATEGORIES: CategorieClient[] = [
   'STANDARD',
   'VIP',
@@ -42,10 +63,6 @@ const CATEGORIE_LABEL: Record<CategorieClient, string> = {
   BLACKLIST: 'Liste noire',
 };
 
-// Batch 3 (docs/design/design_handoff_batch3/Clients.dc.html) — pastilles
-// colorées par catégorie CRM, alignées sur les tokens sémantiques existants
-// (warning=or pour VIP, info=bleu-violet pour Agence, destructive=rouge pour
-// Liste noire) plutôt que d'introduire de nouvelles couleurs par écran.
 const CATEGORIE_BADGE_VARIANT: Record<
   CategorieClient,
   'outline' | 'warning' | 'brand' | 'info' | 'destructive'
@@ -56,6 +73,12 @@ const CATEGORIE_BADGE_VARIANT: Record<
   AGENCE: 'info',
   BLACKLIST: 'destructive',
 };
+
+function getGuestInitials(nom: string, prenom: string) {
+  const first = prenom.trim().charAt(0);
+  const last = nom.trim().charAt(0);
+  return `${first}${last}`.toUpperCase() || '?';
+}
 
 function formatClientDepuis(createdAt: string) {
   return new Date(createdAt).toLocaleDateString('fr-FR', {
@@ -76,15 +99,17 @@ function dateOnlyTimestamp(value: string) {
   return Number.isNaN(timestamp) ? null : timestamp;
 }
 
+function countStayNights(stay: GuestStayHistorique) {
+  const start = dateOnlyTimestamp(stay.dateCheckin);
+  const end = dateOnlyTimestamp(
+    stay.dateCheckoutReelle ?? stay.dateCheckoutPrevue,
+  );
+  if (start === null || end === null || end < start) return 0;
+  return Math.round((end - start) / 86_400_000);
+}
+
 function countNights(stays: GuestStayHistorique[]) {
-  return stays.reduce((total, stay) => {
-    const start = dateOnlyTimestamp(stay.dateCheckin);
-    const end = dateOnlyTimestamp(
-      stay.dateCheckoutReelle ?? stay.dateCheckoutPrevue,
-    );
-    if (start === null || end === null || end < start) return total;
-    return total + Math.round((end - start) / 86_400_000);
-  }, 0);
+  return stays.reduce((total, stay) => total + countStayNights(stay), 0);
 }
 
 function getLastStayDate(stays: GuestStayHistorique[]) {
@@ -118,14 +143,13 @@ function formatAmount(value: number) {
   }).format(value);
 }
 
-// Écran CRM (cahier des charges §5.7, Phase 2 ; refonte visuelle batch 3
-// design handoff, Clients.dc.html) : recherche/liste des clients, fiche
-// client (historique des séjours, factures) et changement de catégorie avec
-// motif obligatoire (trace d'audit dédiée GuestCategoryLog côté backend —
-// CLAUDE.md règle 4). BLACKLIST est la seule catégorie à effet bloquant réel,
-// appliqué au moment de la réservation/du check-in via GuestPicker, pas ici.
+// Écran CRM Clients 360° (Direction 1 — Makarim Palace) : recherche, filtres
+// par catégorie, fiche 360° (monogramme, coordonnées, indicateurs factuels,
+// préférences, frise d'historique des séjours, factures) et changement de
+// catégorie tracé dans GuestCategoryLog côté backend.
 export function GuestsPage() {
   const [query, setQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('ALL');
   const [guests, setGuests] = useState<Guest[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -153,6 +177,37 @@ export function GuestsPage() {
     return () => clearTimeout(timer);
   }, [query, refetch]);
 
+  const categoryCounts = useMemo(() => {
+    const counts: Record<CategorieClient, number> = {
+      STANDARD: 0,
+      VIP: 0,
+      ENTREPRISE: 0,
+      AGENCE: 0,
+      BLACKLIST: 0,
+    };
+    for (const g of guests) {
+      counts[g.categorie] += 1;
+    }
+    return counts;
+  }, [guests]);
+
+  const regularCount =
+    categoryCounts.STANDARD +
+    categoryCounts.ENTREPRISE +
+    categoryCounts.AGENCE;
+
+  const filteredGuests = useMemo(() => {
+    if (categoryFilter === 'ALL') return guests;
+    return guests.filter((g) => g.categorie === categoryFilter);
+  }, [guests, categoryFilter]);
+
+  const hasActiveFilters = query.trim().length > 0 || categoryFilter !== 'ALL';
+
+  function handleResetFilters() {
+    setQuery('');
+    setCategoryFilter('ALL');
+  }
+
   async function handleCreate(input: CreateGuestInput) {
     setCreateError(null);
     setCreating(true);
@@ -174,49 +229,189 @@ export function GuestsPage() {
 
   return (
     <div className="flex h-full flex-col gap-5 overflow-auto p-4 sm:p-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="w-full max-w-lg">
-          <Label htmlFor="guest-search" className="sr-only">
-            Rechercher un client
-          </Label>
-          <div className="relative">
-            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2" />
-            <Input
-              id="guest-search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Rechercher un client (nom, téléphone, pièce d'identité…)"
-              className="pr-9 pl-9"
-            />
-            {query && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                className="absolute top-1/2 right-1 -translate-y-1/2"
-                onClick={() => setQuery('')}
-                aria-label="Vider le champ de recherche"
-              >
-                <X />
-              </Button>
-            )}
-          </div>
-          <p
-            className="text-muted-foreground mt-1.5 text-xs"
-            aria-live="polite"
-          >
-            {loading
-              ? 'Recherche en cours…'
-              : `${guests.length} client${guests.length > 1 ? 's' : ''} affiché${guests.length > 1 ? 's' : ''}`}
+      {/* En-tête Palace */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[11px] font-semibold tracking-[0.14em] text-[#C29B59] uppercase">
+            Répertoire Clients · Relation &amp; Fidélité
+          </span>
+          <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#141C2F]">
+            Clients 360° · CRM
+          </h1>
+          <p className="text-xs text-[#535C6E]">
+            Fiches clients unifiées, historique des séjours, préférences et
+            catégorisation CRM auditée.
           </p>
         </div>
+
         <Button
           size="sm"
           className="w-full sm:w-auto"
           onClick={() => setCreateOpen(true)}
         >
+          <Plus className="size-4" />
           + Nouveau client
         </Button>
+      </div>
+
+      {/* Bandeau KPI Palace */}
+      <div
+        className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+        aria-label="Synthèse CRM clients"
+      >
+        {loading && guests.length === 0 ? (
+          Array.from({ length: 4 }, (_, index) => (
+            <KpiCardSkeleton
+              key={index}
+              className="border-[#E6E0D4] bg-white"
+            />
+          ))
+        ) : (
+          <>
+            <KpiCard
+              label="Total clients"
+              value={guests.length}
+              hint="Fiches dans la sélection"
+              icon={Users}
+              tone="primary"
+              onClick={() => setCategoryFilter('ALL')}
+              className={`border-[#E6E0D4] bg-white ${
+                categoryFilter === 'ALL'
+                  ? 'border-[#1E2D6B] ring-1 ring-[#1E2D6B]/15'
+                  : ''
+              }`}
+            />
+            <KpiCard
+              label="Clients VIP"
+              value={categoryCounts.VIP}
+              hint="Accueil & attentions Palace"
+              icon={Crown}
+              tone="warning"
+              onClick={() =>
+                setCategoryFilter((prev) => (prev === 'VIP' ? 'ALL' : 'VIP'))
+              }
+              className={`border-[#C29B59]/50 bg-white [&>div>p]:text-[#9A7738] [&>div>span]:bg-[#C29B59]/15 [&>div>span]:text-[#C29B59] ${
+                categoryFilter === 'VIP'
+                  ? 'border-[#C29B59] ring-1 ring-[#C29B59]/30'
+                  : ''
+              }`}
+            />
+            <KpiCard
+              label="Clients réguliers"
+              value={regularCount}
+              hint="Standard, Entreprise & Agence"
+              icon={UserCheck}
+              tone="neutral"
+              className="border-[#E6E0D4] bg-white"
+            />
+            <KpiCard
+              label="Liste noire"
+              value={categoryCounts.BLACKLIST}
+              hint={
+                categoryCounts.BLACKLIST > 0
+                  ? 'Blocage actif au check-in'
+                  : 'Aucun blocage actif'
+              }
+              icon={ShieldAlert}
+              tone={categoryCounts.BLACKLIST > 0 ? 'danger' : 'neutral'}
+              onClick={() =>
+                setCategoryFilter((prev) =>
+                  prev === 'BLACKLIST' ? 'ALL' : 'BLACKLIST',
+                )
+              }
+              className={`border-[#E6E0D4] bg-white ${
+                categoryFilter === 'BLACKLIST'
+                  ? 'border-destructive ring-destructive/20 ring-1'
+                  : ''
+              }`}
+            />
+          </>
+        )}
+      </div>
+
+      {/* Barre de recherche & filtres par catégorie */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-[#E6E0D4] bg-white p-4 shadow-[0_8px_24px_-12px_rgba(30,45,107,0.08)]">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="w-full max-w-lg">
+            <Label htmlFor="guest-search" className="sr-only">
+              Rechercher un client
+            </Label>
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-[#535C6E]" />
+              <Input
+                id="guest-search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Rechercher un client (nom, téléphone, pièce d'identité…)"
+                className="border-[#E6E0D4] bg-[#FAF8F4]/50 pr-9 pl-9 focus-visible:bg-white"
+              />
+              {query && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="absolute top-1/2 right-1 -translate-y-1/2"
+                  onClick={() => setQuery('')}
+                  aria-label="Vider le champ de recherche"
+                >
+                  <X />
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 sm:justify-end">
+            <p
+              className="text-xs text-[#535C6E] tabular-nums"
+              aria-live="polite"
+            >
+              {loading
+                ? 'Recherche en cours…'
+                : `${filteredGuests.length} client${filteredGuests.length > 1 ? 's' : ''} affiché${filteredGuests.length > 1 ? 's' : ''}`}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleResetFilters}
+              disabled={!hasActiveFilters}
+              disabledReason="Aucun filtre ni recherche actif"
+            >
+              <RotateCcw className="size-3.5" />
+              Réinitialiser
+            </Button>
+          </div>
+        </div>
+
+        {/* Pastilles de filtre par catégorie */}
+        <div
+          className="flex flex-wrap items-center gap-1.5 border-t border-[#E6E0D4]/70 pt-3"
+          role="group"
+          aria-label="Filtrer par catégorie CRM"
+        >
+          <CategoryFilterPill
+            label="Tous"
+            count={guests.length}
+            active={categoryFilter === 'ALL'}
+            onClick={() => setCategoryFilter('ALL')}
+          />
+          {CATEGORIES.map((cat) => (
+            <CategoryFilterPill
+              key={cat}
+              label={CATEGORIE_LABEL[cat]}
+              count={categoryCounts[cat]}
+              active={categoryFilter === cat}
+              accent={
+                cat === 'VIP'
+                  ? 'gold'
+                  : cat === 'BLACKLIST'
+                    ? 'danger'
+                    : 'navy'
+              }
+              onClick={() => setCategoryFilter(cat)}
+            />
+          ))}
+        </div>
       </div>
 
       {loadError && (
@@ -227,20 +422,27 @@ export function GuestsPage() {
         />
       )}
 
+      {/* Disposition maître-détail (empilée avant xl) */}
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[340px_minmax(0,1fr)]">
         <div className="flex flex-col gap-2">
           {loading ? (
             Array.from({ length: 4 }, (_, index) => (
-              <Skeleton key={index} className="h-[66px] w-full" />
+              <Skeleton key={index} className="h-[72px] w-full rounded-xl" />
             ))
-          ) : guests.length === 0 ? (
+          ) : filteredGuests.length === 0 ? (
             <EmptyState
               icon={<UserRound />}
-              title={query ? 'Aucun client trouvé' : 'Aucun client enregistré'}
+              title={
+                query || categoryFilter !== 'ALL'
+                  ? 'Aucun client trouvé'
+                  : 'Aucun client enregistré'
+              }
               description={
                 query
                   ? 'Modifiez ou effacez les termes de votre recherche.'
-                  : 'Créez une première fiche client pour commencer.'
+                  : categoryFilter !== 'ALL'
+                    ? 'Aucun client ne correspond à cette catégorie CRM.'
+                    : 'Créez une première fiche client pour commencer.'
               }
               action={
                 query
@@ -248,41 +450,64 @@ export function GuestsPage() {
                       label: 'Effacer la recherche',
                       onClick: () => setQuery(''),
                     }
-                  : {
-                      label: 'Nouveau client',
-                      onClick: () => setCreateOpen(true),
-                    }
+                  : categoryFilter !== 'ALL'
+                    ? {
+                        label: 'Réinitialiser',
+                        onClick: () => setCategoryFilter('ALL'),
+                      }
+                    : {
+                        label: 'Nouveau client',
+                        onClick: () => setCreateOpen(true),
+                      }
               }
-              className="py-8"
+              className="rounded-2xl border border-[#E6E0D4] bg-white py-8"
             />
           ) : (
-            guests.map((guest) => (
-              <button
-                key={guest.id}
-                type="button"
-                onClick={() => setSelected(guest)}
-                className={`bg-card flex items-center justify-between gap-2 rounded-lg border p-3 text-left transition-colors hover:shadow-sm ${
-                  selected?.id === guest.id
-                    ? 'border-primary ring-primary/20 ring-1'
-                    : 'hover:border-muted-foreground/30'
-                }`}
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold">
-                    {guest.nom} {guest.prenom}
-                  </p>
-                  <p className="text-muted-foreground mt-0.5 truncate text-xs">
-                    {guest.telephone ?? 'Aucun téléphone renseigné'}
-                  </p>
-                </div>
-                <Badge
-                  variant={CATEGORIE_BADGE_VARIANT[guest.categorie]}
-                  className="shrink-0"
+            filteredGuests.map((guest) => {
+              const isSelected = selected?.id === guest.id;
+              const isVip = guest.categorie === 'VIP';
+              return (
+                <button
+                  key={guest.id}
+                  type="button"
+                  onClick={() => setSelected(guest)}
+                  className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-[border-color,background-color,box-shadow] duration-150 ${
+                    isSelected
+                      ? 'border-[#1E2D6B] bg-[#FAF8F4] shadow-[0_6px_18px_-10px_rgba(30,45,107,0.28)] ring-1 ring-[#1E2D6B]/15'
+                      : 'border-[#E6E0D4] bg-white hover:border-[#C29B59]/70 hover:bg-[#FAF8F4]/50'
+                  }`}
                 >
-                  {CATEGORIE_LABEL[guest.categorie]}
-                </Badge>
-              </button>
-            ))
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span
+                      aria-hidden="true"
+                      className={`flex size-9 shrink-0 items-center justify-center rounded-full border font-serif text-xs font-semibold ${
+                        isVip
+                          ? 'border-[#C29B59] bg-[#C29B59]/15 text-[#9A7738]'
+                          : isSelected
+                            ? 'border-[#C29B59] bg-[#1E2D6B] text-[#FAF8F4]'
+                            : 'border-[#E6E0D4] bg-[#FAF8F4] text-[#1E2D6B]'
+                      }`}
+                    >
+                      {getGuestInitials(guest.nom, guest.prenom)}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[#141C2F]">
+                        {guest.nom} {guest.prenom}
+                      </p>
+                      <p className="mt-0.5 truncate text-xs text-[#535C6E] tabular-nums">
+                        {guest.telephone ?? 'Aucun téléphone renseigné'}
+                      </p>
+                    </div>
+                  </div>
+                  <Badge
+                    variant={CATEGORIE_BADGE_VARIANT[guest.categorie]}
+                    className="shrink-0"
+                  >
+                    {CATEGORIE_LABEL[guest.categorie]}
+                  </Badge>
+                </button>
+              );
+            })
           )}
         </div>
 
@@ -293,8 +518,16 @@ export function GuestsPage() {
             onCategorieChanged={handleGuestUpdated}
           />
         ) : (
-          <div className="bg-card text-muted-foreground rounded-lg border p-8 text-center text-sm">
-            Sélectionnez un client dans la liste pour voir sa fiche.
+          <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[#E6E0D4] bg-white/80 p-10 text-center">
+            <span className="flex size-12 items-center justify-center rounded-2xl border border-[#E6E0D4] bg-[#FAF8F4] text-[#1E2D6B]">
+              <UserRound className="size-5" />
+            </span>
+            <p className="font-serif text-base font-semibold text-[#141C2F]">
+              Vue 360° Fiche Client
+            </p>
+            <p className="max-w-xs text-xs text-[#535C6E]">
+              Sélectionnez un client dans la liste pour voir sa fiche.
+            </p>
           </div>
         )}
       </div>
@@ -308,6 +541,51 @@ export function GuestsPage() {
         />
       )}
     </div>
+  );
+}
+
+function CategoryFilterPill({
+  label,
+  count,
+  active,
+  accent = 'navy',
+  onClick,
+}: {
+  label: string;
+  count: number;
+  active: boolean;
+  accent?: 'navy' | 'gold' | 'danger';
+  onClick: () => void;
+}) {
+  const activeStyle =
+    accent === 'gold'
+      ? 'border-[#C29B59] bg-[#C29B59] text-white'
+      : accent === 'danger'
+        ? 'border-destructive bg-destructive text-white'
+        : 'border-[#1E2D6B] bg-[#1E2D6B] text-[#FAF8F4]';
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+        active
+          ? activeStyle
+          : 'border-[#E6E0D4] bg-[#FAF8F4] text-[#535C6E] hover:border-[#C29B59]/70 hover:text-[#141C2F]'
+      }`}
+    >
+      <span>{label}</span>
+      <span
+        className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+          active
+            ? 'bg-white/20 text-current'
+            : 'bg-white text-[#141C2F] ring-1 ring-[#E6E0D4]'
+        }`}
+      >
+        {count}
+      </span>
+    </button>
   );
 }
 
@@ -410,6 +688,7 @@ function GuestDetail({ guest, onCategorieChanged }: GuestDetailProps) {
   const totalNights = countNights(historique);
   const lastStayDate = getLastStayDate(historique);
   const totalFacture = getTotalFacture(factures);
+  const isVip = guest.categorie === 'VIP';
 
   async function handleSaveCategorie(e: FormEvent) {
     e.preventDefault();
@@ -448,291 +727,433 @@ function GuestDetail({ guest, onCategorieChanged }: GuestDetailProps) {
   }
 
   return (
-    <div className="bg-card min-w-0 flex flex-col gap-4 rounded-lg border p-4 sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-base font-bold">
-              {guest.nom} {guest.prenom}
-            </h2>
-            <Badge variant={CATEGORIE_BADGE_VARIANT[guest.categorie]}>
-              {CATEGORIE_LABEL[guest.categorie]}
-            </Badge>
+    <div className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[0_12px_32px_-12px_rgba(30,45,107,0.12)]">
+      {/* Double filet signature Palace Makarim */}
+      <div className="h-1 w-full bg-[#1E2D6B]" aria-hidden="true" />
+      <div className="h-0.5 w-full bg-[#C29B59]" aria-hidden="true" />
+
+      {/* En-tête Vue 360° */}
+      <div className="border-b border-[#E6E0D4] bg-[#FAF8F4]/70 p-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="relative shrink-0">
+              <div
+                aria-hidden="true"
+                className={`flex size-14 items-center justify-center rounded-2xl border-2 font-serif text-lg font-semibold shadow-sm ${
+                  isVip
+                    ? 'border-[#C29B59] bg-gradient-to-br from-[#1E2D6B] to-[#2B3F8F] text-[#FAF8F4]'
+                    : 'border-[#C29B59]/70 bg-[#1E2D6B] text-[#FAF8F4]'
+                }`}
+              >
+                {getGuestInitials(guest.nom, guest.prenom)}
+              </div>
+              {isVip && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full bg-[#C29B59] text-white shadow-xs"
+                >
+                  <Crown className="size-3" />
+                </span>
+              )}
+            </div>
+
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-serif text-xl font-semibold tracking-tight text-[#141C2F]">
+                  {guest.nom} {guest.prenom}
+                </h2>
+                <Badge variant={CATEGORIE_BADGE_VARIANT[guest.categorie]}>
+                  {CATEGORIE_LABEL[guest.categorie]}
+                </Badge>
+              </div>
+              <p className="mt-1 text-xs text-[#535C6E] tabular-nums">
+                Client depuis {formatClientDepuis(guest.createdAt)}
+              </p>
+            </div>
           </div>
-          <p className="text-muted-foreground mt-1 text-xs">
-            {[
-              guest.telephone,
-              guest.email,
-              guest.pieceIdentite,
-              guest.nationalite,
-            ]
-              .filter(Boolean)
-              .join(' · ') || 'Aucune coordonnée renseignée'}
-          </p>
         </div>
-        <span className="text-muted-foreground text-xs whitespace-nowrap">
-          Client depuis {formatClientDepuis(guest.createdAt)}
-        </span>
+
+        {/* Bandeau coordonnées & identité */}
+        <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <IdentityPill
+            icon={Phone}
+            label="Téléphone"
+            value={guest.telephone}
+            tabular
+          />
+          <IdentityPill icon={Mail} label="Email" value={guest.email} />
+          <IdentityPill
+            icon={IdCard}
+            label="Pièce d'identité"
+            value={guest.pieceIdentite}
+            tabular
+          />
+          <IdentityPill
+            icon={Globe}
+            label="Nationalité"
+            value={guest.nationalite}
+          />
+        </div>
       </div>
 
-      <div
-        className="grid grid-cols-2 gap-2 lg:grid-cols-4"
-        aria-label="Indicateurs factuels du client"
-      >
-        <ClientMetric
-          label="Séjours"
-          value={historiqueError ? 'Indisponible' : String(historique.length)}
-          loading={historiqueLoading}
-        />
-        <ClientMetric
-          label="Nuitées"
-          value={historiqueError ? 'Indisponible' : String(totalNights)}
-          loading={historiqueLoading}
-        />
-        <ClientMetric
-          label="Dernier séjour"
-          value={
-            historiqueError
-              ? 'Indisponible'
-              : (formatDate(lastStayDate) ?? 'Aucun séjour')
-          }
-          loading={historiqueLoading}
-        />
-        <ClientMetric
-          label="Total facturé"
-          value={
-            facturesError ? 'Indisponible' : `${formatAmount(totalFacture)} MAD`
-          }
-          loading={facturesLoading}
-        />
-      </div>
-
-      {/* Handoff design final, lot 5 (Clients.dc.html, vue 360) — le
-          mockup présente des « préférences » comme des pastilles
-          distinctes (étage élevé, oreiller ferme…), mais Guest.preferences
-          reste un unique champ texte libre côté backend (pas de structure
-          type de chambre/étage/allergies séparée) : affichage honnête en
-          pastilles obtenues par simple découpage sur virgule du texte
-          existant, jamais de champs structurés inventés. */}
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between">
-          <span className="text-muted-foreground text-[11px] font-bold tracking-wide uppercase">
-            Préférences
-          </span>
-          {!editingPreferences && (
-            <button
-              type="button"
-              onClick={() => {
-                setPreferencesDraft(guest.preferences ?? '');
-                setPreferencesError(null);
-                setEditingPreferences(true);
-              }}
-              className="text-primary text-xs font-medium hover:underline"
-            >
-              Modifier
-            </button>
-          )}
+      {/* Corps de la fiche 360° */}
+      <div className="flex flex-col gap-5 p-5">
+        {/* Indicateurs séjours & fidélité */}
+        <div
+          className="grid grid-cols-2 gap-2.5 lg:grid-cols-4"
+          aria-label="Indicateurs factuels du client"
+        >
+          <ClientMetric
+            label="Séjours"
+            value={historiqueError ? 'Indisponible' : String(historique.length)}
+            loading={historiqueLoading}
+          />
+          <ClientMetric
+            label="Nuitées"
+            value={historiqueError ? 'Indisponible' : String(totalNights)}
+            loading={historiqueLoading}
+          />
+          <ClientMetric
+            label="Dernier séjour"
+            value={
+              historiqueError
+                ? 'Indisponible'
+                : (formatDate(lastStayDate) ?? 'Aucun séjour')
+            }
+            loading={historiqueLoading}
+          />
+          <ClientMetric
+            label="Total facturé"
+            value={
+              facturesError
+                ? 'Indisponible'
+                : `${formatAmount(totalFacture)} MAD`
+            }
+            loading={facturesLoading}
+            accent
+          />
         </div>
-        {editingPreferences ? (
-          <form
-            className="flex flex-col gap-2"
-            onSubmit={(e) => void handleSavePreferences(e)}
-          >
-            <Input
-              value={preferencesDraft}
-              onChange={(e) => setPreferencesDraft(e.target.value)}
-              placeholder="Ex. étage élevé, oreiller ferme, régime sans gluten…"
-            />
-            {preferencesError && (
-              <p className="text-destructive text-xs">{preferencesError}</p>
-            )}
-            <div className="flex gap-2">
-              <Button type="submit" size="sm" disabled={savingPreferences}>
-                {savingPreferences ? 'Enregistrement…' : 'Enregistrer'}
-              </Button>
+
+        {/* Préférences client */}
+        <div className="flex flex-col gap-2.5 rounded-xl border border-[#E6E0D4] bg-[#FAF8F4]/50 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-[#535C6E] uppercase">
+              <Sparkles className="size-3.5 text-[#C29B59]" />
+              Préférences &amp; attentions
+            </span>
+            {!editingPreferences && (
               <Button
                 type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => setEditingPreferences(false)}
-                disabled={savingPreferences}
+                variant="outline"
+                size="xs"
+                onClick={() => {
+                  setPreferencesDraft(guest.preferences ?? '');
+                  setPreferencesError(null);
+                  setEditingPreferences(true);
+                }}
               >
-                Annuler
+                Modifier
               </Button>
-            </div>
-          </form>
-        ) : guest.preferences ? (
-          <div className="flex flex-wrap gap-1.5">
-            {guest.preferences
-              .split(',')
-              .map((p) => p.trim())
-              .filter(Boolean)
-              .map((p, i) => (
-                <Badge key={i} variant="info">
-                  {p}
-                </Badge>
-              ))}
+            )}
           </div>
-        ) : (
-          <p className="text-muted-foreground text-xs">
-            Aucune préférence renseignée.
+          {editingPreferences ? (
+            <form
+              className="flex flex-col gap-2"
+              onSubmit={(e) => void handleSavePreferences(e)}
+            >
+              <Input
+                value={preferencesDraft}
+                onChange={(e) => setPreferencesDraft(e.target.value)}
+                placeholder="Ex. étage élevé, oreiller ferme, régime sans gluten…"
+                className="border-[#E6E0D4] bg-white"
+              />
+              {preferencesError && (
+                <p className="text-destructive text-xs">{preferencesError}</p>
+              )}
+              <div className="flex gap-2">
+                <Button type="submit" size="sm" disabled={savingPreferences}>
+                  {savingPreferences ? 'Enregistrement…' : 'Enregistrer'}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setEditingPreferences(false)}
+                  disabled={savingPreferences}
+                >
+                  Annuler
+                </Button>
+              </div>
+            </form>
+          ) : guest.preferences ? (
+            <div className="flex flex-wrap gap-1.5">
+              {guest.preferences
+                .split(',')
+                .map((p) => p.trim())
+                .filter(Boolean)
+                .map((p, i) => (
+                  <Badge
+                    key={i}
+                    variant="outline"
+                    className="border-[#C29B59]/50 bg-white text-[#141C2F]"
+                  >
+                    {p}
+                  </Badge>
+                ))}
+            </div>
+          ) : (
+            <p className="text-xs text-[#535C6E]">
+              Aucune préférence renseignée.
+            </p>
+          )}
+        </div>
+
+        {/* Changement de catégorie CRM */}
+        <form
+          className="flex flex-col gap-3 rounded-xl border border-[#E6E0D4] bg-[#FAF8F4] p-4"
+          onSubmit={(e) => void handleSaveCategorie(e)}
+        >
+          <span className="text-[11px] font-bold tracking-wider text-[#535C6E] uppercase">
+            Changer la catégorie CRM
+          </span>
+          <div className="flex flex-wrap gap-2">
+            {CATEGORIES.map((c) => {
+              const active = categorie === c;
+              const activeCls =
+                c === 'BLACKLIST'
+                  ? 'border-destructive bg-destructive text-white'
+                  : c === 'VIP'
+                    ? 'border-[#C29B59] bg-[#C29B59] text-white'
+                    : 'border-[#1E2D6B] bg-[#1E2D6B] text-[#FAF8F4]';
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setCategorie(c)}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    active
+                      ? activeCls
+                      : 'border-[#E6E0D4] bg-white text-[#535C6E] hover:border-[#C29B59]/70 hover:text-[#141C2F]'
+                  }`}
+                >
+                  {CATEGORIE_LABEL[c]}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex flex-wrap items-end gap-2.5">
+            <div className="flex min-w-[200px] flex-1 flex-col gap-1.5">
+              <Label
+                htmlFor="motif"
+                className="text-xs font-medium text-[#141C2F]"
+              >
+                Motif (obligatoire, tracé dans l'audit)
+              </Label>
+              <Input
+                id="motif"
+                value={motif}
+                onChange={(e) => setMotif(e.target.value)}
+                placeholder="Ex. Séjours répétés, incident réglé…"
+                className="border-[#E6E0D4] bg-white"
+              />
+            </div>
+            <Button
+              type="submit"
+              size="sm"
+              variant={categorie === 'BLACKLIST' ? 'destructive' : 'default'}
+              disabled={saving || !motif.trim() || categorie === guest.categorie}
+              disabledReason={
+                saving
+                  ? undefined
+                  : categorie === guest.categorie
+                    ? 'Sélectionnez une nouvelle catégorie CRM'
+                    : !motif.trim()
+                      ? 'Saisissez un motif de changement de catégorie'
+                      : undefined
+              }
+            >
+              {saving ? 'Enregistrement…' : 'Enregistrer'}
+            </Button>
+          </div>
+          <p className="text-[11px] text-[#535C6E]">
+            Basculer vers/depuis <strong>Liste noire</strong> requiert le rôle
+            Administrateur — consigné automatiquement dans le journal d'audit.
+          </p>
+        </form>
+        {saveError && (
+          <p
+            role="alert"
+            className="rounded-lg border border-[#F6C8C5] bg-[#FDECEB] px-3 py-2 text-xs font-medium text-[#8F241D]"
+          >
+            {saveError}
           </p>
         )}
-      </div>
 
-      <form
-        className="bg-muted/40 flex flex-col gap-3 rounded-md border p-3.5"
-        onSubmit={(e) => void handleSaveCategorie(e)}
-      >
-        <span className="text-muted-foreground text-[11px] font-bold tracking-wide uppercase">
-          Changer la catégorie CRM
-        </span>
-        <div className="flex flex-wrap gap-2">
-          {CATEGORIES.map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => setCategorie(c)}
-              className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                categorie === c
-                  ? 'border-primary bg-primary/10 text-primary'
-                  : 'bg-card hover:bg-muted text-muted-foreground'
-              }`}
-            >
-              {CATEGORIE_LABEL[c]}
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="flex min-w-[200px] flex-1 flex-col gap-1.5">
-            <Label htmlFor="motif" className="text-xs font-normal">
-              Motif (obligatoire, tracé dans l'audit)
-            </Label>
-            <Input
-              id="motif"
-              value={motif}
-              onChange={(e) => setMotif(e.target.value)}
-              placeholder="Ex. Séjours répétés, incident réglé…"
+        {/* Frise chronologique — Historique des séjours */}
+        <div className="flex flex-col gap-2.5">
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-[#535C6E] uppercase">
+              <Calendar className="size-3.5 text-[#C29B59]" />
+              Historique des séjours
+            </span>
+            {!historiqueLoading && !historiqueError && (
+              <span className="text-xs text-[#535C6E] tabular-nums">
+                {historique.length} séjour{historique.length > 1 ? 's' : ''}
+              </span>
+            )}
+          </div>
+          {historiqueLoading ? (
+            <Skeleton className="h-28 w-full rounded-xl" />
+          ) : historiqueError ? (
+            <ErrorState
+              title="Historique indisponible"
+              description={historiqueError}
+              onRetry={() => void retryHistorique()}
             />
-          </div>
-          <Button
-            type="submit"
-            size="sm"
-            disabled={saving || !motif.trim() || categorie === guest.categorie}
-            disabledReason={
-              saving
-                ? undefined
-                : categorie === guest.categorie
-                  ? 'Sélectionnez une nouvelle catégorie CRM'
-                  : !motif.trim()
-                    ? 'Saisissez un motif de changement de catégorie'
-                    : undefined
-            }
-          >
-            {saving ? 'Enregistrement…' : 'Enregistrer'}
-          </Button>
+          ) : historique.length === 0 ? (
+            <div className="rounded-xl border border-[#E6E0D4] bg-[#FAF8F4]/50 px-4 py-4 text-xs text-[#535C6E]">
+              Aucun séjour.
+            </div>
+          ) : (
+            <div className="relative flex flex-col gap-2.5 pl-5 before:absolute before:top-3 before:bottom-3 before:left-[7px] before:w-px before:bg-[#E6E0D4]">
+              {historique.map((stay) => {
+                const nights = countStayNights(stay);
+                const isActive = stay.statut === 'EN_COURS';
+                return (
+                  <div
+                    key={stay.id}
+                    className="relative flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E6E0D4] bg-white px-4 py-3 transition-colors hover:border-[#C29B59]/60"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`absolute top-1/2 -left-[18px] size-2.5 -translate-y-1/2 rounded-full ring-4 ring-white ${
+                        isActive ? 'bg-emerald-600' : 'bg-[#C29B59]'
+                      }`}
+                    />
+                    <div className="flex items-center gap-3">
+                      <span className="inline-flex items-center gap-1 rounded-lg border border-[#E6E0D4] bg-[#FAF8F4] px-2.5 py-1 text-xs font-semibold text-[#1E2D6B] tabular-nums">
+                        <BedDouble className="size-3.5 text-[#C29B59]" />
+                        <span>{stay.room.numero}</span>
+                      </span>
+                      <div className="flex flex-col">
+                        <span className="text-xs font-medium text-[#141C2F] tabular-nums">
+                          {formatDate(stay.dateCheckin) ?? 'Date inconnue'} →{' '}
+                          {formatDate(
+                            stay.dateCheckoutReelle ?? stay.dateCheckoutPrevue,
+                          ) ?? 'Date inconnue'}
+                        </span>
+                        <span className="text-[11px] text-[#535C6E] tabular-nums">
+                          {stay.room.roomType?.nom
+                            ? `${stay.room.roomType.nom} · `
+                            : ''}
+                          {nights} nuit{nights > 1 ? 's' : ''}
+                        </span>
+                      </div>
+                    </div>
+                    <Badge
+                      variant={isActive ? 'success' : 'outline'}
+                      className="w-fit"
+                    >
+                      {isActive ? 'En cours' : 'Terminé'}
+                    </Badge>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
-        <p className="text-muted-foreground text-[11px]">
-          Basculer vers/depuis <strong>Liste noire</strong> requiert le rôle
-          Administrateur — consigné automatiquement dans le journal d'audit.
-        </p>
-      </form>
-      {saveError && <p className="text-destructive text-sm">{saveError}</p>}
 
-      <div className="flex flex-col gap-2">
-        <span className="text-muted-foreground text-[11px] font-bold tracking-wide uppercase">
-          Historique des séjours
-        </span>
-        {historiqueLoading ? (
-          <Skeleton className="h-28 w-full" />
-        ) : historiqueError ? (
-          <ErrorState
-            title="Historique indisponible"
-            description={historiqueError}
-            onRetry={() => void retryHistorique()}
-          />
-        ) : (
-          <div className="overflow-x-auto rounded-md border">
-            <div className="bg-muted/60 text-muted-foreground grid min-w-[520px] grid-cols-[80px_1fr_1fr_100px] gap-2 px-3.5 py-2 text-[11px] font-bold">
-              <span>Chambre</span>
-              <span>Arrivée</span>
-              <span>Départ</span>
-              <span>Statut</span>
-            </div>
-            {historique.length === 0 ? (
-              <p className="text-muted-foreground border-t px-3.5 py-3 text-xs">
-                Aucun séjour.
-              </p>
-            ) : (
-              historique.map((stay) => (
-                <div
-                  key={stay.id}
-                  className="grid min-w-[520px] grid-cols-[80px_1fr_1fr_100px] items-center gap-2 border-t px-3.5 py-2 text-xs"
-                >
-                  <span className="font-medium">{stay.room.numero}</span>
-                  <span>{formatDate(stay.dateCheckin) ?? 'Date inconnue'}</span>
-                  <span>
-                    {formatDate(
-                      stay.dateCheckoutReelle ?? stay.dateCheckoutPrevue,
-                    ) ?? 'Date inconnue'}
-                  </span>
-                  <Badge
-                    variant={stay.statut === 'EN_COURS' ? 'success' : 'outline'}
-                    className="w-fit"
-                  >
-                    {stay.statut === 'EN_COURS' ? 'En cours' : 'Terminé'}
-                  </Badge>
-                </div>
-              ))
+        {/* Factures */}
+        <div className="flex flex-col gap-2.5">
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-[#535C6E] uppercase">
+              <FileText className="size-3.5 text-[#C29B59]" />
+              Factures
+            </span>
+            {!facturesLoading && !facturesError && (
+              <span className="text-xs text-[#535C6E] tabular-nums">
+                {factures.length} document{factures.length > 1 ? 's' : ''}
+              </span>
             )}
           </div>
-        )}
+          {facturesLoading ? (
+            <Skeleton className="h-28 w-full rounded-xl" />
+          ) : facturesError ? (
+            <ErrorState
+              title="Factures indisponibles"
+              description={facturesError}
+              onRetry={() => void retryFactures()}
+            />
+          ) : (
+            <div className="overflow-x-auto rounded-xl border border-[#E6E0D4]">
+              <div className="grid min-w-[420px] grid-cols-[1fr_140px_110px] gap-2 bg-[#FAF8F4] px-4 py-2.5 text-[11px] font-bold tracking-wide text-[#535C6E] uppercase">
+                <span>Numéro</span>
+                <span className="text-right">Montant</span>
+                <span className="text-right">Statut</span>
+              </div>
+              {factures.length === 0 ? (
+                <p className="border-t border-[#E6E0D4] px-4 py-3 text-xs text-[#535C6E]">
+                  Aucune facture.
+                </p>
+              ) : (
+                factures.map((invoice) => (
+                  <div
+                    key={invoice.id}
+                    className="grid min-w-[420px] grid-cols-[1fr_140px_110px] items-center gap-2 border-t border-[#E6E0D4] px-4 py-2.5 text-xs"
+                  >
+                    <span className="font-medium text-[#141C2F] tabular-nums">
+                      {invoice.numero}
+                    </span>
+                    <span className="text-right font-semibold text-[#141C2F] tabular-nums">
+                      {invoice.montantTotal} MAD
+                    </span>
+                    <div className="flex justify-end">
+                      <Badge
+                        variant={
+                          invoice.statut === 'EMISE' ? 'success' : 'destructive'
+                        }
+                        className="w-fit"
+                      >
+                        {invoice.statut === 'EMISE' ? 'Émise' : 'Avoir émis'}
+                      </Badge>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </div>
       </div>
+    </div>
+  );
+}
 
-      <div className="flex flex-col gap-2">
-        <span className="text-muted-foreground text-[11px] font-bold tracking-wide uppercase">
-          Factures
-        </span>
-        {facturesLoading ? (
-          <Skeleton className="h-28 w-full" />
-        ) : facturesError ? (
-          <ErrorState
-            title="Factures indisponibles"
-            description={facturesError}
-            onRetry={() => void retryFactures()}
-          />
-        ) : (
-          <div className="overflow-x-auto rounded-md border">
-            <div className="bg-muted/60 text-muted-foreground grid min-w-[420px] grid-cols-[1fr_120px_110px] gap-2 px-3.5 py-2 text-[11px] font-bold">
-              <span>Numéro</span>
-              <span>Montant</span>
-              <span>Statut</span>
-            </div>
-            {factures.length === 0 ? (
-              <p className="text-muted-foreground border-t px-3.5 py-3 text-xs">
-                Aucune facture.
-              </p>
-            ) : (
-              factures.map((invoice) => (
-                <div
-                  key={invoice.id}
-                  className="grid min-w-[420px] grid-cols-[1fr_120px_110px] items-center gap-2 border-t px-3.5 py-2 text-xs"
-                >
-                  <span>{invoice.numero}</span>
-                  <span>{invoice.montantTotal} MAD</span>
-                  <Badge
-                    variant={
-                      invoice.statut === 'EMISE' ? 'success' : 'destructive'
-                    }
-                    className="w-fit"
-                  >
-                    {invoice.statut === 'EMISE' ? 'Émise' : 'Avoir émis'}
-                  </Badge>
-                </div>
-              ))
-            )}
-          </div>
-        )}
+function IdentityPill({
+  icon: Icon,
+  label,
+  value,
+  tabular = false,
+}: {
+  icon: typeof Phone;
+  label: string;
+  value: string | null | undefined;
+  tabular?: boolean;
+}) {
+  return (
+    <div className="flex items-center gap-2.5 rounded-xl border border-[#E6E0D4] bg-white px-3 py-2">
+      <Icon className="size-3.5 shrink-0 text-[#C29B59]" aria-hidden="true" />
+      <div className="min-w-0">
+        <p className="text-[10px] font-semibold tracking-wide text-[#535C6E] uppercase">
+          {label}
+        </p>
+        <p
+          className={`truncate text-xs font-medium ${
+            value ? 'text-[#141C2F]' : 'text-[#535C6E]/70 italic'
+          } ${tabular ? 'tabular-nums' : ''}`}
+          title={value ?? undefined}
+        >
+          {value || 'Non renseigné'}
+        </p>
       </div>
     </div>
   );
@@ -742,20 +1163,33 @@ function ClientMetric({
   label,
   value,
   loading,
+  accent = false,
 }: {
   label: string;
   value: string;
   loading: boolean;
+  accent?: boolean;
 }) {
   return (
-    <div className="bg-muted/40 min-w-0 rounded-md border p-3">
-      <p className="text-muted-foreground text-[11px] font-bold tracking-wide uppercase">
+    <div
+      className={`min-w-0 rounded-xl border p-3.5 ${
+        accent
+          ? 'border-[#C29B59]/50 bg-[#FAF8F4]'
+          : 'border-[#E6E0D4] bg-[#FAF8F4]/60'
+      }`}
+    >
+      <p className="text-[11px] font-bold tracking-wide text-[#535C6E] uppercase">
         {label}
       </p>
       {loading ? (
         <Skeleton className="mt-2 h-5 w-20 max-w-full" />
       ) : (
-        <p className="mt-1 truncate text-sm font-semibold" title={value}>
+        <p
+          className={`mt-1 truncate text-base font-semibold tabular-nums ${
+            accent ? 'text-[#1E2D6B]' : 'text-[#141C2F]'
+          }`}
+          title={value}
+        >
           {value}
         </p>
       )}
@@ -849,6 +1283,7 @@ function CreateGuestForm({
             value={pieceIdentite}
             onChange={(e) => setPieceIdentite(e.target.value)}
             placeholder="CNIE ou Passeport"
+            className="tabular-nums"
           />
         </div>
         <div className="flex flex-col gap-1.5">
@@ -865,6 +1300,7 @@ function CreateGuestForm({
             id="telephone"
             value={telephone}
             onChange={(e) => setTelephone(e.target.value)}
+            className="tabular-nums"
           />
         </div>
         <div className="flex flex-col gap-1.5">
@@ -907,7 +1343,7 @@ function CreateGuestForm({
         </div>
       )}
 
-      <p className="text-muted-foreground text-xs">
+      <p className="text-xs text-[#535C6E]">
         Nationalité obligatoire (fiche de police) — la pièce d'identité (CNIE ou
         Passeport) reste requise avant tout check-in, même si absente ici.
       </p>

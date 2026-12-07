@@ -57,6 +57,8 @@ export function OperationalReportsSection({
   const [loading, setLoading] = useState(false);
   const [exportingDgi, setExportingDgi] = useState(false);
 
+  const hasPeriod = Boolean(dateDebut && dateFin);
+
   const load = useCallback(async () => {
     if (!dateDebut || !dateFin) return;
     setLoading(true);
@@ -76,6 +78,7 @@ export function OperationalReportsSection({
   }, [load, refreshTick]);
 
   async function handleExportDgi() {
+    if (!hasPeriod) return;
     setExportingDgi(true);
     try {
       await exportDgiJournal(dateDebut, dateFin);
@@ -85,22 +88,29 @@ export function OperationalReportsSection({
   }
 
   return (
-    <section className="space-y-4 rounded-xl border bg-card p-5">
+    <section className="space-y-4 rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[var(--shadow-card)]">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="font-serif text-base font-semibold tracking-tight text-[#141C2F]">
-            États d&apos;exploitation &amp; Contrôle Caisse
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            Main courante journalière, réconciliation Z-caisse par moyen et
-            caissier, préparation cuisine et export comptable DGI complet.
-          </p>
+        <div className="flex items-start gap-2.5">
+          <span
+            className="mt-1 h-5 w-1 shrink-0 rounded-full bg-[#C29B59]"
+            aria-hidden="true"
+          />
+          <div>
+            <h2 className="font-serif text-lg font-semibold tracking-tight text-[#141C2F]">
+              États d&apos;exploitation &amp; Contrôle Caisse
+            </h2>
+            <p className="text-xs text-[#535C6E]">
+              Main courante journalière, réconciliation Z-caisse par moyen et
+              caissier, préparation cuisine et export comptable DGI complet.
+            </p>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
             size="sm"
             variant="outline"
+            className="border-[#E6E0D4] text-[#141C2F] hover:bg-[#FAF8F4]"
             onClick={() => window.print()}
           >
             <Printer className="mr-1.5 h-3.5 w-3.5" />
@@ -109,8 +119,14 @@ export function OperationalReportsSection({
           <Button
             type="button"
             size="sm"
+            variant="default"
             onClick={() => void handleExportDgi()}
-            disabled={exportingDgi || !dateDebut || !dateFin}
+            disabled={exportingDgi || !hasPeriod}
+            disabledReason={
+              !hasPeriod
+                ? 'Sélectionnez une période (Du / Au) pour exporter le journal DGI.'
+                : 'Export DGI en cours…'
+            }
           >
             <Download className="mr-1.5 h-3.5 w-3.5" />
             {exportingDgi ? 'Export DGI…' : 'Export Comptable DGI (CSV)'}
@@ -119,13 +135,13 @@ export function OperationalReportsSection({
       </div>
 
       {/* Onglets */}
-      <div className="flex flex-wrap items-center gap-2 border-b">
+      <div className="flex flex-wrap items-center gap-2 border-b border-[#E6E0D4]">
         <button
           type="button"
-          className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
+          className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition-colors tabular-nums ${
             tab === 'main-courante'
-              ? 'border-primary text-foreground'
-              : 'border-transparent text-muted-foreground hover:text-foreground'
+              ? 'border-[#1E2D6B] text-[#1E2D6B]'
+              : 'border-transparent text-[#535C6E] hover:text-[#141C2F]'
           }`}
           onClick={() => setTab('main-courante')}
         >
@@ -134,10 +150,10 @@ export function OperationalReportsSection({
         </button>
         <button
           type="button"
-          className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
+          className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition-colors tabular-nums ${
             tab === 'caisse'
-              ? 'border-primary text-foreground'
-              : 'border-transparent text-muted-foreground hover:text-foreground'
+              ? 'border-[#1E2D6B] text-[#1E2D6B]'
+              : 'border-transparent text-[#535C6E] hover:text-[#141C2F]'
           }`}
           onClick={() => setTab('caisse')}
         >
@@ -146,10 +162,10 @@ export function OperationalReportsSection({
         </button>
         <button
           type="button"
-          className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
+          className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition-colors tabular-nums ${
             tab === 'restaurant'
-              ? 'border-primary text-foreground'
-              : 'border-transparent text-muted-foreground hover:text-foreground'
+              ? 'border-[#1E2D6B] text-[#1E2D6B]'
+              : 'border-transparent text-[#535C6E] hover:text-[#141C2F]'
           }`}
           onClick={() => setTab('restaurant')}
         >
@@ -159,7 +175,7 @@ export function OperationalReportsSection({
       </div>
 
       {loading && (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs text-[#535C6E]">
           Actualisation des états opérationnels…
         </p>
       )}
@@ -168,101 +184,128 @@ export function OperationalReportsSection({
       {tab === 'main-courante' && mainCourante && (
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-lg border bg-muted/20 p-3">
-              <p className="text-xs text-muted-foreground">Chambres actives</p>
-              <p className="mt-0.5 text-lg font-semibold tabular-nums">
+            <div className="rounded-xl border border-[#E6E0D4] bg-[#FAF8F4]/70 p-3.5">
+              <p className="text-xs font-medium text-[#535C6E]">
+                Chambres actives
+              </p>
+              <p className="mt-1 text-lg font-semibold text-[#141C2F] tabular-nums">
                 {mainCourante.totaux.chambres}{' '}
-                <span className="text-xs font-normal text-muted-foreground">
-                  ({mainCourante.totaux.adultes} ad., {mainCourante.totaux.enfants} enf.)
+                <span className="text-xs font-normal text-[#535C6E]">
+                  ({mainCourante.totaux.adultes} ad.,{' '}
+                  {mainCourante.totaux.enfants} enf.)
                 </span>
               </p>
             </div>
-            <div className="rounded-lg border bg-muted/20 p-3">
-              <p className="text-xs text-muted-foreground">Total TTC Séjours</p>
-              <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums">
+            <div className="rounded-xl border border-[#E6E0D4] bg-[#FAF8F4]/70 p-3.5">
+              <p className="text-xs font-medium text-[#535C6E]">
+                Total TTC Séjours
+              </p>
+              <p className="mt-1 text-lg font-semibold text-[#141C2F] tabular-nums">
                 {mainCourante.totaux.totalTtc.toFixed(2)} MAD
               </p>
             </div>
-            <div className="rounded-lg border bg-muted/20 p-3">
-              <p className="text-xs text-muted-foreground">Encaissé</p>
-              <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-emerald-700">
+            <div className="rounded-xl border border-[#E6E0D4] bg-[#FAF8F4]/70 p-3.5">
+              <p className="text-xs font-medium text-[#535C6E]">Encaissé</p>
+              <p className="mt-1 text-lg font-semibold text-[#166E4D] tabular-nums">
                 {mainCourante.totaux.paiements.toFixed(2)} MAD
               </p>
             </div>
-            <div className="rounded-lg border bg-muted/20 p-3">
-              <p className="text-xs text-muted-foreground">Solde débiteur</p>
-              <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-amber-700">
+            <div className="rounded-xl border border-[#E6E0D4] bg-[#FAF8F4]/70 p-3.5">
+              <p className="text-xs font-medium text-[#535C6E]">
+                Solde débiteur
+              </p>
+              <p className="mt-1 text-lg font-semibold text-[#9A742E] tabular-nums">
                 {mainCourante.totaux.soldeDu.toFixed(2)} MAD
               </p>
             </div>
           </div>
 
-          <div className="overflow-x-auto rounded-lg border">
+          <div className="overflow-x-auto rounded-xl border border-[#E6E0D4]">
             <table className="w-full text-left text-xs">
-              <thead className="border-b bg-muted/40 uppercase text-muted-foreground">
+              <thead className="border-b border-[#E6E0D4] bg-[#FAF8F4] text-[#535C6E] uppercase">
                 <tr>
-                  <th className="px-3 py-2">Ch.</th>
-                  <th className="px-3 py-2">Client / Société</th>
-                  <th className="px-3 py-2">Formule</th>
-                  <th className="px-3 py-2 text-right">Héb.</th>
-                  <th className="px-3 py-2 text-right">Resto</th>
-                  <th className="px-3 py-2 text-right">Extras</th>
-                  <th className="px-3 py-2 text-right">Taxes</th>
-                  <th className="px-3 py-2 text-right">Total TTC</th>
-                  <th className="px-3 py-2 text-right">Payé</th>
-                  <th className="px-3 py-2 text-right">Solde dû</th>
+                  <th className="px-3 py-2.5 font-semibold">Ch.</th>
+                  <th className="px-3 py-2.5 font-semibold">
+                    Client / Société
+                  </th>
+                  <th className="px-3 py-2.5 font-semibold">Formule</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">Héb.</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">
+                    Resto
+                  </th>
+                  <th className="px-3 py-2.5 text-right font-semibold">
+                    Extras
+                  </th>
+                  <th className="px-3 py-2.5 text-right font-semibold">
+                    Taxes
+                  </th>
+                  <th className="px-3 py-2.5 text-right font-semibold">
+                    Total TTC
+                  </th>
+                  <th className="px-3 py-2.5 text-right font-semibold">Payé</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">
+                    Solde dû
+                  </th>
                 </tr>
               </thead>
-              <tbody className="divide-y">
+              <tbody className="divide-y divide-[#E6E0D4]/70 text-[#141C2F]">
                 {mainCourante.rows.length === 0 ? (
                   <tr>
                     <td
                       colSpan={10}
-                      className="px-3 py-6 text-center text-muted-foreground"
+                      className="px-3 py-6 text-center text-[#535C6E]"
                     >
                       Aucun séjour actif ou en départ sur cette date.
                     </td>
                   </tr>
                 ) : (
                   mainCourante.rows.map((r) => (
-                    <tr key={r.stayId}>
-                      <td className="px-3 py-2 font-mono font-semibold">
+                    <tr
+                      key={r.stayId}
+                      className="transition-colors hover:bg-[#FAF8F4]/60"
+                    >
+                      <td className="px-3 py-2 font-semibold text-[#1E2D6B] tabular-nums">
                         {r.chambre}
                       </td>
                       <td className="px-3 py-2">
-                        <div className="font-medium">{r.client}</div>
+                        <div className="font-medium text-[#141C2F]">
+                          {r.client}
+                        </div>
                         {r.societe && (
-                          <div className="text-[11px] text-muted-foreground">
+                          <div className="text-[11px] text-[#535C6E]">
                             {r.societe}
                           </div>
                         )}
                       </td>
                       <td className="px-3 py-2">
-                        <Badge variant="outline" className="text-[11px]">
+                        <Badge
+                          variant="outline"
+                          className="border-[#E6E0D4] bg-[#FAF8F4] text-[11px] text-[#141C2F]"
+                        >
                           {FORMULE_COURT[r.formule] ?? r.formule}
                         </Badge>
                       </td>
-                      <td className="px-3 py-2 text-right font-mono tabular-nums">
+                      <td className="px-3 py-2 text-right tabular-nums">
                         {r.hebergement.toFixed(2)}
                       </td>
-                      <td className="px-3 py-2 text-right font-mono tabular-nums">
+                      <td className="px-3 py-2 text-right tabular-nums">
                         {r.restauration.toFixed(2)}
                       </td>
-                      <td className="px-3 py-2 text-right font-mono tabular-nums">
+                      <td className="px-3 py-2 text-right tabular-nums">
                         {r.extras.toFixed(2)}
                       </td>
-                      <td className="px-3 py-2 text-right font-mono tabular-nums">
+                      <td className="px-3 py-2 text-right tabular-nums">
                         {r.taxes.toFixed(2)}
                       </td>
-                      <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">
+                      <td className="px-3 py-2 text-right font-semibold tabular-nums">
                         {r.totalTtc.toFixed(2)}
                       </td>
-                      <td className="px-3 py-2 text-right font-mono tabular-nums text-emerald-700">
+                      <td className="px-3 py-2 text-right text-[#166E4D] tabular-nums">
                         {r.paiements.toFixed(2)}
                       </td>
                       <td
-                        className={`px-3 py-2 text-right font-mono font-semibold tabular-nums ${
-                          r.soldeDu > 0 ? 'text-amber-700' : 'text-emerald-700'
+                        className={`px-3 py-2 text-right font-semibold tabular-nums ${
+                          r.soldeDu > 0 ? 'text-[#9A742E]' : 'text-[#166E4D]'
                         }`}
                       >
                         {r.soldeDu.toFixed(2)}
@@ -280,24 +323,29 @@ export function OperationalReportsSection({
       {tab === 'caisse' && cashier && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <div className="rounded-lg border bg-primary/5 p-3">
-              <p className="text-xs text-muted-foreground">Total Encaissé</p>
-              <p className="mt-0.5 font-mono text-base font-bold tabular-nums">
+            <div className="rounded-xl border border-[#1E2D6B]/30 bg-[#1E2D6B]/5 p-3.5">
+              <p className="text-xs font-medium text-[#1E2D6B]">
+                Total Encaissé
+              </p>
+              <p className="mt-1 text-base font-bold text-[#141C2F] tabular-nums">
                 {cashier.totalGeneral.toFixed(2)} MAD
               </p>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-[11px] text-[#535C6E] tabular-nums">
                 {cashier.nbTransactions} opération(s)
               </p>
             </div>
             {cashier.parMoyen.map((m) => (
-              <div key={m.moyen} className="rounded-lg border bg-muted/20 p-3">
-                <p className="text-xs text-muted-foreground">
+              <div
+                key={m.moyen}
+                className="rounded-xl border border-[#E6E0D4] bg-[#FAF8F4]/70 p-3.5"
+              >
+                <p className="text-xs font-medium text-[#535C6E]">
                   {MOYEN_LABEL[m.moyen] ?? m.moyen}
                 </p>
-                <p className="mt-0.5 font-mono text-base font-semibold tabular-nums">
+                <p className="mt-1 text-base font-semibold text-[#141C2F] tabular-nums">
                   {m.total.toFixed(2)} MAD
                 </p>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-[11px] text-[#535C6E] tabular-nums">
                   {m.count} règlement(s)
                 </p>
               </div>
@@ -305,49 +353,62 @@ export function OperationalReportsSection({
           </div>
 
           {/* Tableau par caissier */}
-          <div className="overflow-x-auto rounded-lg border">
+          <div className="overflow-x-auto rounded-xl border border-[#E6E0D4]">
             <table className="w-full text-left text-xs">
-              <thead className="border-b bg-muted/40 uppercase text-muted-foreground">
+              <thead className="border-b border-[#E6E0D4] bg-[#FAF8F4] text-[#535C6E] uppercase">
                 <tr>
-                  <th className="px-3 py-2">Caissier</th>
-                  <th className="px-3 py-2 text-right">Ops</th>
-                  <th className="px-3 py-2 text-right">Espèces</th>
-                  <th className="px-3 py-2 text-right">Carte</th>
-                  <th className="px-3 py-2 text-right">Virement</th>
-                  <th className="px-3 py-2 text-right">Chèque</th>
-                  <th className="px-3 py-2 text-right">Total MAD</th>
+                  <th className="px-3 py-2.5 font-semibold">Caissier</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">Ops</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">
+                    Espèces
+                  </th>
+                  <th className="px-3 py-2.5 text-right font-semibold">
+                    Carte
+                  </th>
+                  <th className="px-3 py-2.5 text-right font-semibold">
+                    Virement
+                  </th>
+                  <th className="px-3 py-2.5 text-right font-semibold">
+                    Chèque
+                  </th>
+                  <th className="px-3 py-2.5 text-right font-semibold">
+                    Total MAD
+                  </th>
                 </tr>
               </thead>
-              <tbody className="divide-y">
+              <tbody className="divide-y divide-[#E6E0D4]/70 text-[#141C2F]">
                 {cashier.parCaissier.length === 0 ? (
                   <tr>
                     <td
                       colSpan={7}
-                      className="px-3 py-6 text-center text-muted-foreground"
+                      className="px-3 py-6 text-center text-[#535C6E]"
                     >
                       Aucun encaissement enregistré sur cette période.
                     </td>
                   </tr>
                 ) : (
                   cashier.parCaissier.map((c) => (
-                    <tr key={c.email ?? c.caissier}>
+                    <tr
+                      key={c.email ?? c.caissier}
+                      className="transition-colors hover:bg-[#FAF8F4]/60"
+                    >
                       <td className="px-3 py-2 font-medium">{c.caissier}</td>
                       <td className="px-3 py-2 text-right tabular-nums">
                         {c.count}
                       </td>
-                      <td className="px-3 py-2 text-right font-mono tabular-nums">
+                      <td className="px-3 py-2 text-right tabular-nums">
                         {c.especes.toFixed(2)}
                       </td>
-                      <td className="px-3 py-2 text-right font-mono tabular-nums">
+                      <td className="px-3 py-2 text-right tabular-nums">
                         {c.carte.toFixed(2)}
                       </td>
-                      <td className="px-3 py-2 text-right font-mono tabular-nums">
+                      <td className="px-3 py-2 text-right tabular-nums">
                         {c.virement.toFixed(2)}
                       </td>
-                      <td className="px-3 py-2 text-right font-mono tabular-nums">
+                      <td className="px-3 py-2 text-right tabular-nums">
                         {c.cheque.toFixed(2)}
                       </td>
-                      <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">
+                      <td className="px-3 py-2 text-right font-semibold text-[#1E2D6B] tabular-nums">
                         {c.total.toFixed(2)} MAD
                       </td>
                     </tr>
@@ -363,80 +424,103 @@ export function OperationalReportsSection({
       {tab === 'restaurant' && restoPrep && (
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-lg border bg-muted/20 p-3">
-              <p className="text-xs text-muted-foreground">Petits-déjeuners</p>
-              <p className="mt-0.5 text-2xl font-semibold tabular-nums">
+            <div className="rounded-xl border border-[#E6E0D4] bg-[#FAF8F4]/70 p-3.5">
+              <p className="text-xs font-medium text-[#535C6E]">
+                Petits-déjeuners
+              </p>
+              <p className="mt-1 text-2xl font-semibold text-[#141C2F] tabular-nums">
                 {restoPrep.totaux.petitDejeuner}
               </p>
             </div>
-            <div className="rounded-lg border bg-muted/20 p-3">
-              <p className="text-xs text-muted-foreground">Déjeuners (PC)</p>
-              <p className="mt-0.5 text-2xl font-semibold tabular-nums">
+            <div className="rounded-xl border border-[#E6E0D4] bg-[#FAF8F4]/70 p-3.5">
+              <p className="text-xs font-medium text-[#535C6E]">
+                Déjeuners (PC)
+              </p>
+              <p className="mt-1 text-2xl font-semibold text-[#141C2F] tabular-nums">
                 {restoPrep.totaux.dejeuner}
               </p>
             </div>
-            <div className="rounded-lg border bg-muted/20 p-3">
-              <p className="text-xs text-muted-foreground">Dîners (DP / PC)</p>
-              <p className="mt-0.5 text-2xl font-semibold tabular-nums">
+            <div className="rounded-xl border border-[#E6E0D4] bg-[#FAF8F4]/70 p-3.5">
+              <p className="text-xs font-medium text-[#535C6E]">
+                Dîners (DP / PC)
+              </p>
+              <p className="mt-1 text-2xl font-semibold text-[#141C2F] tabular-nums">
                 {restoPrep.totaux.diner}
               </p>
             </div>
-            <div className="rounded-lg border bg-muted/20 p-3">
-              <p className="text-xs text-muted-foreground">Clients présents</p>
-              <p className="mt-0.5 text-lg font-semibold tabular-nums">
+            <div className="rounded-xl border border-[#E6E0D4] bg-[#FAF8F4]/70 p-3.5">
+              <p className="text-xs font-medium text-[#535C6E]">
+                Clients présents
+              </p>
+              <p className="mt-1 text-lg font-semibold text-[#141C2F] tabular-nums">
                 {restoPrep.totaux.couvertsTotal}{' '}
-                <span className="text-xs font-normal text-muted-foreground">
-                  ({restoPrep.totaux.adultes} ad., {restoPrep.totaux.enfants} enf.)
+                <span className="text-xs font-normal text-[#535C6E]">
+                  ({restoPrep.totaux.adultes} ad., {restoPrep.totaux.enfants}{' '}
+                  enf.)
                 </span>
               </p>
             </div>
           </div>
 
-          <div className="overflow-x-auto rounded-lg border">
+          <div className="overflow-x-auto rounded-xl border border-[#E6E0D4]">
             <table className="w-full text-left text-xs">
-              <thead className="border-b bg-muted/40 uppercase text-muted-foreground">
+              <thead className="border-b border-[#E6E0D4] bg-[#FAF8F4] text-[#535C6E] uppercase">
                 <tr>
-                  <th className="px-3 py-2">Chambre</th>
-                  <th className="px-3 py-2">Client</th>
-                  <th className="px-3 py-2">Formule</th>
-                  <th className="px-3 py-2 text-center">Couverts</th>
-                  <th className="px-3 py-2 text-center">Petit-déj.</th>
-                  <th className="px-3 py-2 text-center">Déjeuner</th>
-                  <th className="px-3 py-2 text-center">Dîner</th>
+                  <th className="px-3 py-2.5 font-semibold">Chambre</th>
+                  <th className="px-3 py-2.5 font-semibold">Client</th>
+                  <th className="px-3 py-2.5 font-semibold">Formule</th>
+                  <th className="px-3 py-2.5 text-center font-semibold">
+                    Couverts
+                  </th>
+                  <th className="px-3 py-2.5 text-center font-semibold">
+                    Petit-déj.
+                  </th>
+                  <th className="px-3 py-2.5 text-center font-semibold">
+                    Déjeuner
+                  </th>
+                  <th className="px-3 py-2.5 text-center font-semibold">
+                    Dîner
+                  </th>
                 </tr>
               </thead>
-              <tbody className="divide-y">
+              <tbody className="divide-y divide-[#E6E0D4]/70 text-[#141C2F]">
                 {restoPrep.chambres.length === 0 ? (
                   <tr>
                     <td
                       colSpan={7}
-                      className="px-3 py-6 text-center text-muted-foreground"
+                      className="px-3 py-6 text-center text-[#535C6E]"
                     >
                       Aucune chambre en séjour actif.
                     </td>
                   </tr>
                 ) : (
                   restoPrep.chambres.map((ch) => (
-                    <tr key={ch.stayId}>
-                      <td className="px-3 py-2 font-mono font-semibold">
+                    <tr
+                      key={ch.stayId}
+                      className="transition-colors hover:bg-[#FAF8F4]/60"
+                    >
+                      <td className="px-3 py-2 font-semibold text-[#1E2D6B] tabular-nums">
                         {ch.chambre}
                       </td>
                       <td className="px-3 py-2 font-medium">{ch.client}</td>
                       <td className="px-3 py-2">
-                        <Badge variant="outline" className="text-[11px]">
+                        <Badge
+                          variant="outline"
+                          className="border-[#E6E0D4] bg-[#FAF8F4] text-[11px] text-[#141C2F]"
+                        >
                           {FORMULE_COURT[ch.formule] ?? ch.formule}
                         </Badge>
                       </td>
                       <td className="px-3 py-2 text-center tabular-nums">
                         {ch.couverts} ({ch.adultes}A/{ch.enfants}E)
                       </td>
-                      <td className="px-3 py-2 text-center">
+                      <td className="px-3 py-2 text-center font-semibold text-[#166E4D]">
                         {ch.petitDejeuner ? '✓' : '—'}
                       </td>
-                      <td className="px-3 py-2 text-center">
+                      <td className="px-3 py-2 text-center font-semibold text-[#166E4D]">
                         {ch.dejeuner ? '✓' : '—'}
                       </td>
-                      <td className="px-3 py-2 text-center">
+                      <td className="px-3 py-2 text-center font-semibold text-[#166E4D]">
                         {ch.diner ? '✓' : '—'}
                       </td>
                     </tr>

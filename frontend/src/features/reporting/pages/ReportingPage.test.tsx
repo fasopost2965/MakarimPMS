@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 vi.mock('../api', () => ({
   getFinancialSummary: vi.fn(),
@@ -16,7 +16,12 @@ vi.mock('../api', () => ({
 }));
 
 import { ReportingPage } from './ReportingPage';
-import { getPoliceRegister, getTaxesReport, getYieldForecast } from '../api';
+import {
+  getFinancialSummary,
+  getPoliceRegister,
+  getTaxesReport,
+  getYieldForecast,
+} from '../api';
 
 // CH-054 (taxes, registre police, yield management) — refonte batch 3
 // (CH-066) : plage de dates unique pré-remplie (mois en cours à
@@ -136,5 +141,44 @@ describe('ReportingPage — CH-054/CH-066 (taxes, registre police, yield managem
     });
     expect(screen.getByText('630.00 MAD')).toBeInTheDocument();
     expect(screen.getByText('Single')).toBeInTheDocument();
+  });
+
+  it('affiche les raccourcis de période, les KPI financiers et la section analytique graphique', async () => {
+    vi.mocked(getFinancialSummary).mockResolvedValue({
+      periode: { dateDebut: '2026-12-01', dateFin: '2026-12-07' },
+      caNetHtHebergement: '12500.00',
+      caNetHtExtras: '2400.00',
+      tvaHebergementCollectee: '1250.00',
+      tvaExtrasCollectee: '480.00',
+      taxeSejourCollectee: '320.00',
+      soldeBrutEncaisse: '16950.00',
+    });
+
+    render(<ReportingPage />);
+
+    expect(
+      screen.getByRole('heading', { name: /Reporting & Pilotage Financier/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('reporting-charts-section')).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByText('16950.00 MAD')).toBeInTheDocument();
+    });
+
+    const callsBefore = vi.mocked(getFinancialSummary).mock.calls.length;
+    fireEvent.click(
+      screen.getByRole('button', { name: /7 derniers jours/i }),
+    );
+    await waitFor(() => {
+      expect(vi.mocked(getFinancialSummary).mock.calls.length).toBeGreaterThan(
+        callsBefore,
+      );
+    });
+    expect(
+      screen.getByRole('button', { name: /30 derniers jours/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Année en cours/i }),
+    ).toBeInTheDocument();
   });
 });

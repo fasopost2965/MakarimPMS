@@ -116,12 +116,13 @@ export function RoomsSection() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-2 border-b pb-2">
-        <div className="flex gap-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6E0D4] pb-3">
+        <div className="flex gap-1.5">
           <Button
             variant={view === 'chambres' ? 'default' : 'ghost'}
             size="sm"
             onClick={() => setView('chambres')}
+            className="tabular-nums"
           >
             Chambres ({rooms.length})
           </Button>
@@ -129,13 +130,15 @@ export function RoomsSection() {
             variant={view === 'types' ? 'default' : 'ghost'}
             size="sm"
             onClick={() => setView('types')}
+            className="tabular-nums"
           >
-            Types & tarifs de base ({roomTypes.length})
+            Types &amp; tarifs de base ({roomTypes.length})
           </Button>
         </div>
         {view === 'chambres' ? (
           <Button
             size="sm"
+            variant="default"
             onClick={() => {
               setEditingRoom(null);
               setRoomDialogOpen(true);
@@ -148,6 +151,7 @@ export function RoomsSection() {
         ) : (
           <Button
             size="sm"
+            variant="default"
             onClick={() => {
               setEditingType(null);
               setTypeDialogOpen(true);
@@ -162,7 +166,7 @@ export function RoomsSection() {
       {actionError && <p className="text-destructive text-sm">{actionError}</p>}
 
       {loading ? (
-        <p className="text-muted-foreground text-sm">Chargement…</p>
+        <p className="text-sm text-[#535C6E]">Chargement…</p>
       ) : view === 'chambres' ? (
         <div className="flex flex-col gap-3">
           {floors.length > 0 && (
@@ -171,6 +175,7 @@ export function RoomsSection() {
                 variant={floorFilter === 'ALL' ? 'default' : 'outline'}
                 size="sm"
                 onClick={() => setFloorFilter('ALL')}
+                className="tabular-nums"
               >
                 Tous les étages ({rooms.length})
               </Button>
@@ -180,6 +185,7 @@ export function RoomsSection() {
                   variant={floorFilter === f ? 'default' : 'outline'}
                   size="sm"
                   onClick={() => setFloorFilter(f)}
+                  className="tabular-nums"
                 >
                   Étage {f} ({rooms.filter((r) => r.etage === f).length})
                 </Button>
@@ -188,85 +194,106 @@ export function RoomsSection() {
           )}
 
           {filteredRooms.length === 0 ? (
-            <p className="text-muted-foreground text-sm">
+            <p className="text-sm text-[#535C6E]">
               Aucune chambre pour ce filtre.
             </p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Numéro</TableHead>
-                  <TableHead>Étage</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Statut</TableHead>
-                  <TableHead>Suppression (motif ≥ 10 caractères)</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredRooms.map((room) => {
-                  const motif = deleteMotifs[room.id] ?? '';
-                  return (
-                    <TableRow key={room.id}>
-                      <TableCell className="font-medium">
-                        {room.numero}
-                      </TableCell>
-                      <TableCell>{room.etage ?? '—'}</TableCell>
-                      <TableCell>{room.roomType.nom}</TableCell>
-                      <TableCell>
-                        <Badge variant="secondary">{room.statut}</Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Input
-                          value={motif}
-                          onChange={(e) =>
-                            setDeleteMotifs({
-                              ...deleteMotifs,
-                              [room.id]: e.target.value,
-                            })
-                          }
-                          placeholder="Motif de suppression"
-                          className="max-w-56"
-                        />
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-1.5">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              setEditingRoom(room);
-                              setRoomDialogOpen(true);
-                            }}
-                          >
-                            Modifier
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="destructive"
-                            disabled={
-                              deletingId === room.id || motif.length < 10
+            <div className="overflow-hidden rounded-lg border border-[#E6E0D4]">
+              <Table>
+                <TableHeader className="bg-[#FAF8F4]/70">
+                  <TableRow className="border-b border-[#E6E0D4]">
+                    <TableHead className="text-[11px] font-semibold tracking-wide text-[#535C6E] uppercase">
+                      Numéro
+                    </TableHead>
+                    <TableHead className="text-[11px] font-semibold tracking-wide text-[#535C6E] uppercase">
+                      Étage
+                    </TableHead>
+                    <TableHead className="text-[11px] font-semibold tracking-wide text-[#535C6E] uppercase">
+                      Type
+                    </TableHead>
+                    <TableHead className="text-[11px] font-semibold tracking-wide text-[#535C6E] uppercase">
+                      Statut
+                    </TableHead>
+                    <TableHead className="text-[11px] font-semibold tracking-wide text-[#535C6E] uppercase">
+                      Suppression (motif ≥ 10 caractères)
+                    </TableHead>
+                    <TableHead className="text-right text-[11px] font-semibold tracking-wide text-[#535C6E] uppercase">
+                      Actions
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredRooms.map((room) => {
+                    const motif = deleteMotifs[room.id] ?? '';
+                    return (
+                      <TableRow
+                        key={room.id}
+                        className="border-b border-[#E6E0D4] last:border-b-0"
+                      >
+                        <TableCell className="font-semibold text-[#141C2F] tabular-nums">
+                          {room.numero}
+                        </TableCell>
+                        <TableCell className="text-[#535C6E] tabular-nums">
+                          {room.etage ?? '—'}
+                        </TableCell>
+                        <TableCell className="text-[#141C2F]">
+                          {room.roomType.nom}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="secondary">{room.statut}</Badge>
+                        </TableCell>
+                        <TableCell>
+                          <Input
+                            value={motif}
+                            onChange={(e) =>
+                              setDeleteMotifs({
+                                ...deleteMotifs,
+                                [room.id]: e.target.value,
+                              })
                             }
-                            disabledReason={
-                              deletingId === room.id
-                                ? undefined
-                                : motif.length < 10
-                                  ? 'Saisissez un motif d’au moins 10 caractères'
-                                  : undefined
-                            }
-                            onClick={() => handleDeleteRoom(room.id)}
-                          >
-                            {deletingId === room.id
-                              ? 'Suppression…'
-                              : 'Supprimer'}
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+                            placeholder="Motif de suppression"
+                            className="max-w-56"
+                          />
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex justify-end gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setEditingRoom(room);
+                                setRoomDialogOpen(true);
+                              }}
+                            >
+                              Modifier
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              disabled={
+                                deletingId === room.id || motif.length < 10
+                              }
+                              disabledReason={
+                                deletingId === room.id
+                                  ? undefined
+                                  : motif.length < 10
+                                    ? 'Saisissez un motif d’au moins 10 caractères'
+                                    : undefined
+                              }
+                              onClick={() => handleDeleteRoom(room.id)}
+                            >
+                              {deletingId === room.id
+                                ? 'Suppression…'
+                                : 'Supprimer'}
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </div>
       ) : (
@@ -274,12 +301,14 @@ export function RoomsSection() {
           {roomTypes.map((rt) => (
             <div
               key={rt.id}
-              className="flex flex-col gap-2 rounded-md border p-3"
+              className="flex flex-col gap-2.5 rounded-lg border border-[#E6E0D4] bg-white p-3.5 shadow-2xs"
             >
-              <div className="flex items-start justify-between">
+              <div className="flex items-start justify-between gap-2 border-b border-[#E6E0D4] pb-2.5">
                 <div>
-                  <p className="text-sm font-medium">{rt.nom}</p>
-                  <p className="text-muted-foreground text-xs">
+                  <p className="font-serif text-sm font-semibold text-[#141C2F]">
+                    {rt.nom}
+                  </p>
+                  <p className="text-xs text-[#535C6E] tabular-nums">
                     {rooms.filter((r) => r.roomTypeId === rt.id).length}{' '}
                     chambre(s) associée(s)
                   </p>
@@ -295,9 +324,12 @@ export function RoomsSection() {
                   Modifier
                 </Button>
               </div>
-              <div className="text-muted-foreground grid grid-cols-2 gap-1 text-xs">
+              <div className="grid grid-cols-2 gap-1.5 rounded-md bg-[#FAF8F4]/70 p-2 text-xs text-[#535C6E] tabular-nums">
                 <span>
-                  Tarif de base : {Number(rt.prixBase).toFixed(2)} MAD
+                  Tarif de base :{' '}
+                  <strong className="font-semibold text-[#1E2D6B]">
+                    {Number(rt.prixBase).toFixed(2)} MAD
+                  </strong>
                 </span>
                 <span>Capacité : {rt.capacite} pers.</span>
                 {rt.prixPetitDejeuner !== undefined &&

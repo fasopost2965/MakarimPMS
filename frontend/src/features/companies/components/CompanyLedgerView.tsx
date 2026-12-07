@@ -13,13 +13,7 @@ import {
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { FormModal } from '@/components/ui/form-modal';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -245,10 +239,12 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
     }
   }
 
+  const trimmedIce = ice.trim();
+  const ficheIceInvalid = trimmedIce.length > 0 && !ICE_REGEX.test(trimmedIce);
+
   async function handleSaveFiche(e: FormEvent) {
     e.preventDefault();
-    const trimmedIce = ice.trim();
-    if (trimmedIce && !ICE_REGEX.test(trimmedIce)) {
+    if (ficheIceInvalid) {
       setFicheError("L'ICE doit contenir exactement 15 chiffres.");
       return;
     }
@@ -302,7 +298,9 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
   }
 
   if (loading) {
-    return <p className="text-muted-foreground p-6 text-sm">Chargement du Grand Livre…</p>;
+    return (
+      <p className="p-6 text-sm text-[#535C6E]">Chargement du Grand Livre…</p>
+    );
   }
   if (error || !ledger) {
     return (
@@ -311,42 +309,63 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
           <ArrowLeft className="size-4" />
           Retour à la Balance Âgée
         </Button>
-        <p className="text-destructive text-sm">{error ?? 'Entreprise introuvable.'}</p>
+        <p className="text-destructive text-sm">
+          {error ?? 'Entreprise introuvable.'}
+        </p>
       </div>
     );
   }
 
   const { company, synthese, folios, factures, paiements } = ledger;
   const encoursNum = Number(synthese.encours);
-  const plafondNum = synthese.plafondCredit ? Number(synthese.plafondCredit) : null;
+  const plafondNum = synthese.plafondCredit
+    ? Number(synthese.plafondCredit)
+    : null;
   const ratioCredit =
-    plafondNum && plafondNum > 0 ? Math.min(100, (encoursNum / plafondNum) * 100) : 0;
+    plafondNum && plafondNum > 0
+      ? Math.min(100, (encoursNum / plafondNum) * 100)
+      : 0;
+
+  const paySubmitDisabled = !payFolioId || Number(payMontant) <= 0;
+  const paySubmitDisabledReason = !payFolioId
+    ? 'Sélectionnez un folio à régler'
+    : Number(payMontant) <= 0
+      ? 'Saisissez un montant strictement positif'
+      : undefined;
 
   return (
-    <div className="flex h-full flex-col gap-5 overflow-auto p-6">
-      {/* Header Grand Livre */}
+    <div className="flex h-full flex-col gap-5 overflow-auto p-4 sm:p-6">
+      {/* Header Grand Livre Palace */}
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <button
+        <div className="flex flex-col gap-1.5">
+          <Button
             type="button"
+            variant="ghost"
+            size="xs"
             onClick={onBack}
-            className="text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1.5 text-xs font-medium transition-colors"
+            className="w-fit px-0 text-[#535C6E] hover:bg-transparent hover:text-[#1E2D6B]"
           >
             <ArrowLeft className="size-3.5" />
             Retour à la Balance Âgée (City Ledger)
-          </button>
-          <div className="mt-1 flex flex-wrap items-center gap-2.5">
-            <h1 className="text-xl font-bold tracking-tight">
+          </Button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#141C2F]">
               {company.raisonSociale}
             </h1>
             {company.ice ? (
-              <Badge variant="secondary" className="font-mono tabular-nums">
+              <Badge
+                variant="secondary"
+                className="border border-[#E6E0D4] bg-[#FAF8F4] text-[#141C2F] tabular-nums"
+              >
                 ICE {company.ice}
               </Badge>
             ) : (
               <Badge variant="warning">ICE manquant</Badge>
             )}
-            <Badge variant="outline">
+            <Badge
+              variant="outline"
+              className="border-[#E6E0D4] text-[#535C6E] tabular-nums"
+            >
               Délai {company.delaiPaiementJours ?? 30} j
             </Badge>
             {synthese.plafondDepasse && (
@@ -354,15 +373,16 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
             )}
           </div>
           {company.adresse && (
-            <p className="text-muted-foreground text-xs">{company.adresse}</p>
+            <p className="text-xs text-[#535C6E]">{company.adresse}</p>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Button
-            variant="outline"
+            variant="default"
             size="sm"
             disabled={unpaidFolios.length === 0}
+            disabledReason="Aucun folio impayé à régler"
             onClick={() => openPaymentModal()}
           >
             <Wallet className="size-4" />
@@ -373,64 +393,62 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
 
       {/* Synthèse crédit & tranches d'âge */}
       <div className="grid gap-3 md:grid-cols-4">
-        <div className="bg-card flex flex-col gap-1.5 rounded-xl p-4 shadow-[var(--shadow-border)]">
-          <span className="text-muted-foreground text-xs font-medium">
+        <div className="flex flex-col gap-1.5 rounded-2xl border border-[#E6E0D4] bg-white p-4">
+          <span className="text-xs font-medium text-[#535C6E]">
             Encours total B2B
           </span>
-          <span className="font-mono text-xl font-bold tabular-nums">
+          <span className="text-xl font-bold text-[#141C2F] tabular-nums">
             {formatMoney(synthese.encours)}
           </span>
           {plafondNum !== null ? (
             <div className="mt-1 flex flex-col gap-1">
-              <div className="bg-muted h-1.5 w-full overflow-hidden rounded-full">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#FAF8F4] ring-1 ring-[#E6E0D4]">
                 <div
                   className={`h-full rounded-full transition-all ${
                     synthese.plafondDepasse
                       ? 'bg-destructive'
                       : ratioCredit > 80
-                        ? 'bg-warning'
-                        : 'bg-emerald-600'
+                        ? 'bg-[#C29B59]'
+                        : 'bg-[#1E2D6B]'
                   }`}
                   style={{ width: `${ratioCredit}%` }}
                 />
               </div>
-              <span className="text-muted-foreground text-[11px] tabular-nums">
+              <span className="text-[11px] text-[#535C6E] tabular-nums">
                 Plafond : {formatMoney(plafondNum)}
               </span>
             </div>
           ) : (
-            <span className="text-muted-foreground text-[11px]">
+            <span className="text-[11px] text-[#535C6E]">
               Aucun plafond configuré
             </span>
           )}
         </div>
 
-        <div className="bg-card flex flex-col gap-1 rounded-xl p-4 shadow-[var(--shadow-border)]">
-          <span className="text-muted-foreground text-xs font-medium">
+        <div className="flex flex-col gap-1 rounded-2xl border border-[#E6E0D4] bg-white p-4">
+          <span className="text-xs font-medium text-[#535C6E]">
             Non échu (dans le délai)
           </span>
-          <span className="font-mono text-xl font-bold text-emerald-700 tabular-nums">
+          <span className="text-xl font-bold text-emerald-700 tabular-nums">
             {formatMoney(synthese.nonEchu)}
           </span>
-          <span className="text-muted-foreground text-[11px]">
-            Échéance à venir
-          </span>
+          <span className="text-[11px] text-[#535C6E]">Échéance à venir</span>
         </div>
 
-        <div className="bg-card flex flex-col gap-1 rounded-xl p-4 shadow-[var(--shadow-border)]">
-          <span className="text-muted-foreground text-xs font-medium">
+        <div className="flex flex-col gap-1 rounded-2xl border border-[#E6E0D4] bg-white p-4">
+          <span className="text-xs font-medium text-[#535C6E]">
             En retard (échu)
           </span>
           <span
-            className={`font-mono text-xl font-bold tabular-nums ${
+            className={`text-xl font-bold tabular-nums ${
               Number(synthese.totalEnRetard) > 0
                 ? 'text-destructive'
-                : 'text-foreground'
+                : 'text-[#141C2F]'
             }`}
           >
             {formatMoney(synthese.totalEnRetard)}
           </span>
-          <span className="text-muted-foreground text-[11px] tabular-nums">
+          <span className="text-[11px] text-[#535C6E] tabular-nums">
             1-30j : {Number(synthese.retard1a30).toFixed(0)} · 31-60j :{' '}
             {Number(synthese.retard31a60).toFixed(0)} · &gt;60j :{' '}
             {(
@@ -440,26 +458,38 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
           </span>
         </div>
 
-        <div className="bg-card flex flex-col gap-1 rounded-xl p-4 shadow-[var(--shadow-border)]">
-          <span className="text-muted-foreground text-xs font-medium">
+        <div className="flex flex-col gap-1 rounded-2xl border border-[#E6E0D4] bg-white p-4">
+          <span className="text-xs font-medium text-[#535C6E]">
             Séjours à consolider
           </span>
-          <span className="font-mono text-xl font-bold tabular-nums">
+          <span className="text-xl font-bold text-[#1E2D6B] tabular-nums">
             {billableFolios.length}
           </span>
-          <span className="text-muted-foreground text-[11px]">
+          <span className="text-[11px] text-[#535C6E] tabular-nums">
             {factures.length} facture(s) émise(s) au total
           </span>
         </div>
       </div>
 
-      {/* Onglets segmentés concentriques */}
-      <div className="bg-muted inline-flex w-fit items-center rounded-lg p-1">
+      {/* Onglets segmentés Palace */}
+      <div className="inline-flex w-fit flex-wrap items-center gap-1 rounded-xl border border-[#E6E0D4] bg-[#FAF8F4] p-1">
         {(
           [
-            { id: 'folios', label: `Séjours en compte (${folios.length})`, icon: Receipt },
-            { id: 'factures', label: `Factures B2B (${factures.length})`, icon: FileText },
-            { id: 'paiements', label: `Règlements (${paiements.length})`, icon: Wallet },
+            {
+              id: 'folios',
+              label: `Séjours en compte (${folios.length})`,
+              icon: Receipt,
+            },
+            {
+              id: 'factures',
+              label: `Factures B2B (${factures.length})`,
+              icon: FileText,
+            },
+            {
+              id: 'paiements',
+              label: `Règlements (${paiements.length})`,
+              icon: Wallet,
+            },
             { id: 'fiche', label: 'Fiche & Contacts', icon: Building2 },
           ] as const
         ).map(({ id, label, icon: Icon }) => (
@@ -467,10 +497,10 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
             key={id}
             type="button"
             onClick={() => setTab(id)}
-            className={`inline-flex items-center gap-1.5 rounded-sm px-3 py-1.5 text-xs font-medium transition-[background-color,color,box-shadow] duration-150 ease-out ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium tabular-nums transition-[background-color,color,box-shadow] duration-150 ease-out ${
               tab === id
-                ? 'bg-background text-foreground shadow-[var(--shadow-border)]'
-                : 'text-muted-foreground hover:text-foreground'
+                ? 'bg-[#1E2D6B] text-[#FAF8F4] shadow-xs'
+                : 'text-[#535C6E] hover:text-[#141C2F]'
             }`}
           >
             <Icon className="size-3.5" />
@@ -481,15 +511,15 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
 
       {/* TAB 1 : Séjours en compte + consolidation mensuelle */}
       {tab === 'folios' && (
-        <div className="bg-card flex flex-col gap-3 rounded-xl p-4 shadow-[var(--shadow-border)]">
+        <div className="flex flex-col gap-3 rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[0_8px_24px_-12px_rgba(30,45,107,0.08)]">
           {billableFolios.length > 0 && (
-            <div className="bg-muted/50 flex flex-wrap items-center justify-between gap-3 rounded-lg px-3.5 py-2.5">
-              <div className="text-xs">
-                <span className="font-semibold">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E6E0D4] bg-[#FAF8F4] px-4 py-2.5">
+              <div className="text-xs tabular-nums">
+                <span className="font-semibold text-[#141C2F]">
                   {selectedFolioIds.length} séjour(s) sélectionné(s)
                 </span>
                 {selectedFolioIds.length > 0 && (
-                  <span className="text-muted-foreground ml-2 font-mono tabular-nums">
+                  <span className="ml-2 font-medium text-[#1E2D6B] tabular-nums">
                     Total à consolider : {formatMoney(selectedTotal)}
                   </span>
                 )}
@@ -497,6 +527,13 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
               <Button
                 size="sm"
                 disabled={selectedFolioIds.length === 0 || consolidating}
+                disabledReason={
+                  consolidating
+                    ? undefined
+                    : selectedFolioIds.length === 0
+                      ? 'Sélectionnez au moins un séjour non facturé'
+                      : undefined
+                }
                 onClick={() => void handleConsolidate()}
               >
                 <FileText className="size-4" />
@@ -508,14 +545,14 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
           )}
 
           {folios.length === 0 ? (
-            <p className="text-muted-foreground py-8 text-center text-sm">
+            <p className="py-8 text-center text-sm text-[#535C6E]">
               Aucun séjour rattaché à cette entreprise pour le moment.
             </p>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto rounded-xl border border-[#E6E0D4]">
               <Table>
-                <TableHeader>
-                  <TableRow>
+                <TableHeader className="bg-[#FAF8F4]">
+                  <TableRow className="border-[#E6E0D4]">
                     <TableHead className="w-10">
                       {billableFolios.length > 0 && (
                         <input
@@ -543,7 +580,7 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
                     const isBillable = !f.factureActive;
                     const unpaid = Number(f.soldeDu) > 0;
                     return (
-                      <TableRow key={f.id}>
+                      <TableRow key={f.id} className="border-[#E6E0D4]">
                         <TableCell>
                           {isBillable ? (
                             <input
@@ -553,22 +590,25 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
                               onChange={() => toggleFolio(f.id)}
                             />
                           ) : (
-                            <CheckCircle2 className="text-muted-foreground size-4" />
+                            <CheckCircle2 className="size-4 text-[#C29B59]" />
                           )}
                         </TableCell>
                         <TableCell>
-                          <p className="font-medium">
+                          <p className="font-medium text-[#141C2F]">
                             {f.stay.guest.prenom} {f.stay.guest.nom}
                           </p>
-                          <p className="text-muted-foreground text-xs">
+                          <p className="text-xs text-[#535C6E] tabular-nums">
                             Ch. {f.stay.room.numero} · Folio #{f.id}
                           </p>
                         </TableCell>
-                        <TableCell className="text-xs tabular-nums">
-                          {new Date(f.stay.dateCheckin).toLocaleDateString('fr-FR')}{' '}
+                        <TableCell className="text-xs text-[#141C2F] tabular-nums">
+                          {new Date(f.stay.dateCheckin).toLocaleDateString(
+                            'fr-FR',
+                          )}{' '}
                           →{' '}
                           {new Date(
-                            f.stay.dateCheckoutReelle ?? f.stay.dateCheckoutPrevue,
+                            f.stay.dateCheckoutReelle ??
+                              f.stay.dateCheckoutPrevue,
                           ).toLocaleDateString('fr-FR')}
                         </TableCell>
                         <TableCell>
@@ -590,26 +630,28 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
                         </TableCell>
                         <TableCell>
                           {f.factureActive ? (
-                            <button
+                            <Button
                               type="button"
+                              size="xs"
+                              variant="outline"
                               onClick={() =>
                                 void handleOpenInvoice(f.factureActive!.id)
                               }
-                              className="text-primary font-mono text-xs underline-offset-2 hover:underline"
+                              className="border-[#E6E0D4] text-[#1E2D6B] tabular-nums"
                             >
                               {f.factureActive.numero}
-                            </button>
+                            </Button>
                           ) : (
-                            <span className="text-muted-foreground text-xs">
+                            <span className="text-xs text-[#535C6E]">
                               Non facturé
                             </span>
                           )}
                         </TableCell>
-                        <TableCell className="text-right font-mono tabular-nums">
+                        <TableCell className="text-right font-medium text-[#141C2F] tabular-nums">
                           {formatMoney(f.totalCharges)}
                         </TableCell>
                         <TableCell
-                          className={`text-right font-mono font-semibold tabular-nums ${
+                          className={`text-right font-semibold tabular-nums ${
                             unpaid ? 'text-destructive' : 'text-emerald-700'
                           }`}
                         >
@@ -638,120 +680,126 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
 
       {/* TAB 2 : Factures B2B */}
       {tab === 'factures' && (
-        <div className="bg-card rounded-xl p-4 shadow-[var(--shadow-border)]">
+        <div className="rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[0_8px_24px_-12px_rgba(30,45,107,0.08)]">
           {factures.length === 0 ? (
-            <p className="text-muted-foreground py-8 text-center text-sm">
+            <p className="py-8 text-center text-sm text-[#535C6E]">
               Aucune facture B2B émise pour cette société.
             </p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>N° Facture</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Émise le</TableHead>
-                  <TableHead>Échéance</TableHead>
-                  <TableHead className="text-right">Total HT</TableHead>
-                  <TableHead className="text-right">Total TTC</TableHead>
-                  <TableHead>Statut</TableHead>
-                  <TableHead className="text-right">Document</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {factures.map((inv) => (
-                  <TableRow key={inv.id}>
-                    <TableCell className="font-mono font-semibold tabular-nums">
-                      {inv.numero}
-                    </TableCell>
-                    <TableCell>
-                      {inv.estConsolidee ? (
-                        <Badge variant="secondary">
-                          Consolidée ({inv.nbFolios} séjours)
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline">Individuelle</Badge>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-xs tabular-nums">
-                      {new Date(inv.createdAt).toLocaleDateString('fr-FR')}
-                    </TableCell>
-                    <TableCell className="text-xs tabular-nums">
-                      {inv.dateEcheance
-                        ? new Date(inv.dateEcheance).toLocaleDateString('fr-FR')
-                        : '—'}
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-xs tabular-nums">
-                      {formatMoney(inv.totalHt)}
-                    </TableCell>
-                    <TableCell className="text-right font-mono font-semibold tabular-nums">
-                      {formatMoney(inv.montantTotal)}
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={
-                          inv.statut === 'EMISE' ? 'success' : 'destructive'
-                        }
-                      >
-                        {inv.statut === 'EMISE' ? 'Émise' : 'Annulée'}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => void handleOpenInvoice(inv.id)}
-                      >
-                        <Printer className="size-3.5" />
-                        Imprimer / PDF
-                      </Button>
-                    </TableCell>
+            <div className="overflow-x-auto rounded-xl border border-[#E6E0D4]">
+              <Table>
+                <TableHeader className="bg-[#FAF8F4]">
+                  <TableRow className="border-[#E6E0D4]">
+                    <TableHead>N° Facture</TableHead>
+                    <TableHead>Type</TableHead>
+                    <TableHead>Émise le</TableHead>
+                    <TableHead>Échéance</TableHead>
+                    <TableHead className="text-right">Total HT</TableHead>
+                    <TableHead className="text-right">Total TTC</TableHead>
+                    <TableHead>Statut</TableHead>
+                    <TableHead className="text-right">Document</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {factures.map((inv) => (
+                    <TableRow key={inv.id} className="border-[#E6E0D4]">
+                      <TableCell className="font-semibold text-[#141C2F] tabular-nums">
+                        {inv.numero}
+                      </TableCell>
+                      <TableCell>
+                        {inv.estConsolidee ? (
+                          <Badge variant="secondary" className="tabular-nums">
+                            Consolidée ({inv.nbFolios} séjours)
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline">Individuelle</Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-xs text-[#141C2F] tabular-nums">
+                        {new Date(inv.createdAt).toLocaleDateString('fr-FR')}
+                      </TableCell>
+                      <TableCell className="text-xs text-[#141C2F] tabular-nums">
+                        {inv.dateEcheance
+                          ? new Date(inv.dateEcheance).toLocaleDateString(
+                              'fr-FR',
+                            )
+                          : '—'}
+                      </TableCell>
+                      <TableCell className="text-right text-xs text-[#535C6E] tabular-nums">
+                        {formatMoney(inv.totalHt)}
+                      </TableCell>
+                      <TableCell className="text-right font-semibold text-[#141C2F] tabular-nums">
+                        {formatMoney(inv.montantTotal)}
+                      </TableCell>
+                      <TableCell>
+                        <Badge
+                          variant={
+                            inv.statut === 'EMISE' ? 'success' : 'destructive'
+                          }
+                        >
+                          {inv.statut === 'EMISE' ? 'Émise' : 'Annulée'}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void handleOpenInvoice(inv.id)}
+                        >
+                          <Printer className="size-3.5" />
+                          Imprimer / PDF
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </div>
       )}
 
       {/* TAB 3 : Règlements reçus */}
       {tab === 'paiements' && (
-        <div className="bg-card rounded-xl p-4 shadow-[var(--shadow-border)]">
+        <div className="rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[0_8px_24px_-12px_rgba(30,45,107,0.08)]">
           {paiements.length === 0 ? (
-            <p className="text-muted-foreground py-8 text-center text-sm">
+            <p className="py-8 text-center text-sm text-[#535C6E]">
               Aucun règlement B2B enregistré pour cette société.
             </p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Client &amp; Chambre</TableHead>
-                  <TableHead>Mode de règlement</TableHead>
-                  <TableHead className="text-right">Montant</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {paiements.map((p) => (
-                  <TableRow key={p.id}>
-                    <TableCell className="text-xs tabular-nums">
-                      {new Date(p.createdAt).toLocaleDateString('fr-FR')}
-                    </TableCell>
-                    <TableCell>
-                      {p.guestNom}{' '}
-                      <span className="text-muted-foreground text-xs">
-                        (Ch. {p.roomNumero})
-                      </span>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="outline">{p.moyen}</Badge>
-                    </TableCell>
-                    <TableCell className="text-right font-mono font-semibold text-emerald-700 tabular-nums">
-                      {formatMoney(p.montant)}
-                    </TableCell>
+            <div className="overflow-x-auto rounded-xl border border-[#E6E0D4]">
+              <Table>
+                <TableHeader className="bg-[#FAF8F4]">
+                  <TableRow className="border-[#E6E0D4]">
+                    <TableHead>Date</TableHead>
+                    <TableHead>Client &amp; Chambre</TableHead>
+                    <TableHead>Mode de règlement</TableHead>
+                    <TableHead className="text-right">Montant</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {paiements.map((p) => (
+                    <TableRow key={p.id} className="border-[#E6E0D4]">
+                      <TableCell className="text-xs text-[#141C2F] tabular-nums">
+                        {new Date(p.createdAt).toLocaleDateString('fr-FR')}
+                      </TableCell>
+                      <TableCell className="text-[#141C2F]">
+                        {p.guestNom}{' '}
+                        <span className="text-xs text-[#535C6E] tabular-nums">
+                          (Ch. {p.roomNumero})
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline">{p.moyen}</Badge>
+                      </TableCell>
+                      <TableCell className="text-right font-semibold text-emerald-700 tabular-nums">
+                        {formatMoney(p.montant)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </div>
       )}
@@ -761,9 +809,11 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
         <div className="grid gap-4 lg:grid-cols-2">
           <form
             onSubmit={(e) => void handleSaveFiche(e)}
-            className="bg-card flex flex-col gap-3 rounded-xl p-5 shadow-[var(--shadow-border)]"
+            className="flex flex-col gap-3 rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[0_8px_24px_-12px_rgba(30,45,107,0.08)]"
           >
-            <h3 className="text-sm font-semibold">Paramètres du compte B2B</h3>
+            <h3 className="font-serif text-base font-semibold text-[#141C2F]">
+              Paramètres du compte B2B
+            </h3>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="edit-ice">ICE (15 chiffres)</Label>
               <Input
@@ -771,8 +821,14 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
                 value={ice}
                 onChange={(e) => setIce(e.target.value.replace(/\s+/g, ''))}
                 maxLength={15}
-                className="font-mono tabular-nums"
+                className="tabular-nums"
               />
+              {ficheIceInvalid && (
+                <p className="text-destructive text-xs">
+                  L'ICE marocain doit contenir exactement 15 chiffres (
+                  {trimmedIce.length}/15).
+                </p>
+              )}
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="edit-adresse">Adresse</Label>
@@ -792,6 +848,7 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
                   max={365}
                   value={delai}
                   onChange={(e) => setDelai(e.target.value)}
+                  className="tabular-nums"
                 />
               </div>
               <div className="flex flex-col gap-1.5">
@@ -803,6 +860,7 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
                   min={0}
                   value={plafond}
                   onChange={(e) => setPlafond(e.target.value)}
+                  className="tabular-nums"
                 />
               </div>
             </div>
@@ -817,29 +875,40 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
             {ficheError && (
               <p className="text-destructive text-xs">{ficheError}</p>
             )}
-            <Button type="submit" size="sm" disabled={savingFiche}>
-              {savingFiche ? 'Enregistrement…' : 'Enregistrer les modifications'}
+            <Button
+              type="submit"
+              size="sm"
+              disabled={savingFiche || ficheIceInvalid}
+              disabledReason={
+                ficheIceInvalid
+                  ? "L'ICE doit contenir exactement 15 chiffres"
+                  : undefined
+              }
+            >
+              {savingFiche
+                ? 'Enregistrement…'
+                : 'Enregistrer les modifications'}
             </Button>
           </form>
 
-          <div className="bg-card flex flex-col gap-3 rounded-xl p-5 shadow-[var(--shadow-border)]">
-            <h3 className="text-sm font-semibold">Contacts entreprise</h3>
+          <div className="flex flex-col gap-3 rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[0_8px_24px_-12px_rgba(30,45,107,0.08)]">
+            <h3 className="font-serif text-base font-semibold text-[#141C2F]">
+              Contacts entreprise
+            </h3>
             {company.contacts.length === 0 ? (
-              <p className="text-muted-foreground text-xs">
-                Aucun contact renseigné.
-              </p>
+              <p className="text-xs text-[#535C6E]">Aucun contact renseigné.</p>
             ) : (
               <div className="flex flex-col gap-2">
                 {company.contacts.map((c) => (
                   <div
                     key={c.id}
-                    className="flex items-center justify-between rounded-lg border px-3 py-2 text-xs"
+                    className="flex items-center justify-between rounded-xl border border-[#E6E0D4] bg-[#FAF8F4]/50 px-3 py-2 text-xs"
                   >
                     <div>
-                      <p className="font-semibold">
+                      <p className="font-semibold text-[#141C2F]">
                         {c.nom} {c.role ? `· ${c.role}` : ''}
                       </p>
-                      <p className="text-muted-foreground">
+                      <p className="text-[#535C6E] tabular-nums">
                         {[c.telephone, c.email].filter(Boolean).join(' · ') ||
                           '—'}
                       </p>
@@ -847,6 +916,7 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
                     <Button
                       size="icon-sm"
                       variant="ghost"
+                      aria-label={`Supprimer le contact ${c.nom}`}
                       onClick={() => void handleRemoveContact(c.id)}
                     >
                       <Trash2 className="size-3.5" />
@@ -858,7 +928,7 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
 
             <form
               onSubmit={(e) => void handleAddContact(e)}
-              className="mt-2 grid grid-cols-2 gap-2 border-t pt-3"
+              className="mt-2 grid grid-cols-2 gap-2 border-t border-[#E6E0D4] pt-3"
             >
               <Input
                 placeholder="Nom du contact"
@@ -875,6 +945,7 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
                 placeholder="Téléphone"
                 value={contactTel}
                 onChange={(e) => setContactTel(e.target.value)}
+                className="tabular-nums"
               />
               <Input
                 placeholder="Email"
@@ -888,6 +959,13 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
                 variant="outline"
                 className="col-span-2"
                 disabled={addingContact || !contactNom.trim()}
+                disabledReason={
+                  addingContact
+                    ? undefined
+                    : !contactNom.trim()
+                      ? 'Saisissez le nom du contact'
+                      : undefined
+                }
               >
                 <UserPlus className="size-3.5" />
                 Ajouter un contact
@@ -897,105 +975,92 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
         </div>
       )}
 
-      {/* Dialogue Règlement B2B */}
-      <Dialog open={payOpen} onOpenChange={(next) => !next && setPayOpen(false)}>
-        <DialogContent className="sm:max-w-md">
-          <form
-            onSubmit={(e) => void handleRecordPayment(e)}
-            className="flex flex-col gap-3.5"
+      {/* Modale Règlement B2B (FormModal Palace) */}
+      <FormModal
+        open={payOpen}
+        onOpenChange={(next) => {
+          if (!next && !paying) setPayOpen(false);
+        }}
+        title="Enregistrer un règlement B2B"
+        description={company.raisonSociale}
+        size="md"
+        onSubmit={(e) => void handleRecordPayment(e)}
+        submitLabel="Valider le règlement"
+        submitting={paying}
+        submittingLabel="Enregistrement…"
+        submitDisabled={paySubmitDisabled}
+        submitDisabledReason={paySubmitDisabledReason}
+        error={payError}
+      >
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="b2b-folio">Folio à régler</Label>
+          <Select
+            value={payFolioId}
+            onValueChange={(v) => {
+              if (!v) return;
+              setPayFolioId(v);
+              const found = unpaidFolios.find((f) => String(f.id) === v);
+              if (found) setPayMontant(found.soldeDu);
+            }}
           >
-            <DialogHeader>
-              <DialogTitle>Enregistrer un règlement B2B</DialogTitle>
-            </DialogHeader>
+            <SelectTrigger id="b2b-folio">
+              <SelectValue placeholder="Sélectionner un folio…" />
+            </SelectTrigger>
+            <SelectContent>
+              {unpaidFolios.map((f) => (
+                <SelectItem key={f.id} value={String(f.id)}>
+                  Folio #{f.id} · Ch. {f.stay.room.numero} ({f.stay.guest.nom})
+                  — Solde {f.soldeDu} MAD
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="b2b-folio">Folio à régler</Label>
-              <Select
-                value={payFolioId}
-                onValueChange={(v) => {
-                  if (!v) return;
-                  setPayFolioId(v);
-                  const found = unpaidFolios.find((f) => String(f.id) === v);
-                  if (found) setPayMontant(found.soldeDu);
-                }}
-              >
-                <SelectTrigger id="b2b-folio">
-                  <SelectValue placeholder="Sélectionner un folio…" />
-                </SelectTrigger>
-                <SelectContent>
-                  {unpaidFolios.map((f) => (
-                    <SelectItem key={f.id} value={String(f.id)}>
-                      Folio #{f.id} · Ch. {f.stay.room.numero} (
-                      {f.stay.guest.nom}) — Solde {f.soldeDu} MAD
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="b2b-moyen">Mode de règlement</Label>
+            <Select
+              value={payMoyen}
+              onValueChange={(v) => v && setPayMoyen(v as MoyenPaiement)}
+            >
+              <SelectTrigger id="b2b-moyen">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {MOYEN_B2B.map((m) => (
+                  <SelectItem key={m.value} value={m.value}>
+                    {m.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="b2b-montant">Montant (MAD)</Label>
+            <Input
+              id="b2b-montant"
+              type="number"
+              step="0.01"
+              min="0.01"
+              value={payMontant}
+              onChange={(e) => setPayMontant(e.target.value)}
+              className="tabular-nums"
+              required
+            />
+          </div>
+        </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="b2b-moyen">Mode de règlement</Label>
-                <Select
-                  value={payMoyen}
-                  onValueChange={(v) => v && setPayMoyen(v as MoyenPaiement)}
-                >
-                  <SelectTrigger id="b2b-moyen">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {MOYEN_B2B.map((m) => (
-                      <SelectItem key={m.value} value={m.value}>
-                        {m.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="b2b-montant">Montant (MAD)</Label>
-                <Input
-                  id="b2b-montant"
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  value={payMontant}
-                  onChange={(e) => setPayMontant(e.target.value)}
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="b2b-ref">Référence (N° chèque / virement)</Label>
-              <Input
-                id="b2b-ref"
-                value={payRef}
-                onChange={(e) => setPayRef(e.target.value)}
-                placeholder="Ex. Chèque Attijari #458921"
-              />
-            </div>
-
-            {payError && <p className="text-destructive text-xs">{payError}</p>}
-
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setPayOpen(false)}
-              >
-                Annuler
-              </Button>
-              <Button
-                type="submit"
-                disabled={paying || !payFolioId || Number(payMontant) <= 0}
-              >
-                {paying ? 'Enregistrement…' : 'Valider le règlement'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="b2b-ref">Référence (N° chèque / virement)</Label>
+          <Input
+            id="b2b-ref"
+            value={payRef}
+            onChange={(e) => setPayRef(e.target.value)}
+            placeholder="Ex. Chèque Attijari #458921"
+          />
+        </div>
+      </FormModal>
 
       {/* Modale d'impression CGI Art. 145 */}
       {printingInvoice && (

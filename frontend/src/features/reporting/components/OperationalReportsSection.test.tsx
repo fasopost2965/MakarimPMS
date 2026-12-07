@@ -16,7 +16,7 @@ import {
   getRestaurantPrep,
 } from '../api';
 
-describe('OperationalReportsSection (Lot B4)', () => {
+describe('OperationalReportsSection', () => {
   it('affiche Main Courante, Contrôle Caisse, Préparation Restaurant et déclenche Export DGI', async () => {
     vi.mocked(getMainCourante).mockResolvedValue({
       date: '2026-12-06',
@@ -133,5 +133,17 @@ describe('OperationalReportsSection (Lot B4)', () => {
       screen.getByRole('button', { name: /Export Comptable DGI/i }),
     );
     expect(exportDgiJournal).toHaveBeenCalledWith('2026-12-01', '2026-12-06');
+  });
+
+  it('désactive le bouton Export Comptable DGI avec une raison explicite si les dates manquent', () => {
+    render(
+      <OperationalReportsSection dateDebut="" dateFin="" refreshTick={0} />,
+    );
+    const btn = screen.getByRole('button', { name: /Export Comptable DGI/i });
+    expect(btn).toBeDisabled();
+    expect(btn).toHaveAttribute(
+      'data-disabled-reason',
+      expect.stringContaining('Sélectionnez une période'),
+    );
   });
 });

@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Building2,
   CalendarRange,
+  Check,
+  Eye,
   Globe2,
   Percent,
   BedDouble,
+  Search,
   ShieldCheck,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -131,25 +134,72 @@ export function ParametersPage({
 }: {
   onBrandingUpdated?: (branding: Branding) => void;
 } = {}) {
-  return (
-    <div className="flex h-full flex-col gap-4 overflow-auto p-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold tracking-tight">Paramètres</h1>
-        <Badge variant="warning">Écriture réservée à l'Administrateur</Badge>
-      </div>
+  const [activeSection, setActiveSection] = useState<string>(SUBNAV_ITEMS[0].id);
 
-      <div className="grid grid-cols-[220px_minmax(0,1fr)] items-start gap-6">
-        <nav className="bg-card sticky top-0 flex flex-col gap-0.5 rounded-lg border p-2">
-          {SUBNAV_ITEMS.map(({ id, label, icon: Icon }) => (
-            <a
-              key={id}
-              href={`#${id}`}
-              className="text-muted-foreground hover:bg-muted hover:text-primary flex items-center gap-2 rounded-md px-2.5 py-2 text-[12.5px] font-medium no-underline transition-colors"
-            >
-              <Icon className="size-3.5 shrink-0" />
-              {label}
-            </a>
-          ))}
+  return (
+    <div className="flex h-full flex-col gap-6 overflow-auto bg-[#FAF8F4] p-6 text-[#141C2F]">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E6E0D4] pb-4">
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-2">
+            <span className="h-0.5 w-6 rounded-full bg-[#C29B59]" />
+            <span className="text-[11px] font-semibold tracking-[0.16em] text-[#C29B59] uppercase">
+              Administration &amp; Gouvernance
+            </span>
+          </div>
+          <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#141C2F]">
+            Paramètres de l&apos;établissement
+          </h1>
+          <p className="text-xs text-[#535C6E]">
+            Identité légale, fiscalité marocaine, tarification saisonnière,
+            canaux OTA et matrice d&apos;habilitations.
+          </p>
+        </div>
+        <Badge
+          variant="warning"
+          className="border border-[#C29B59]/40 bg-[#FAF8F4] px-3 py-1 text-xs font-medium text-[#1E2D6B]"
+        >
+          <ShieldCheck className="mr-1.5 size-3.5 text-[#C29B59]" />
+          Écriture réservée à l&apos;Administrateur
+        </Badge>
+      </header>
+
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[236px_minmax(0,1fr)]">
+        <nav
+          aria-label="Sections des paramètres"
+          className="sticky top-0 flex flex-col gap-1 rounded-xl border border-[#E6E0D4] bg-white p-2 shadow-xs"
+        >
+          <span className="px-2.5 pt-1 pb-1.5 text-[10px] font-semibold tracking-[0.14em] text-[#535C6E] uppercase">
+            Sections
+          </span>
+          {SUBNAV_ITEMS.map(({ id, label, icon: Icon }) => {
+            const isActive = activeSection === id;
+            return (
+              <a
+                key={id}
+                href={`#${id}`}
+                aria-current={isActive ? 'location' : undefined}
+                onClick={() => setActiveSection(id)}
+                className={`relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium no-underline transition-colors ${
+                  isActive
+                    ? 'bg-[#1E2D6B]/8 font-semibold text-[#1E2D6B]'
+                    : 'text-[#535C6E] hover:bg-[#FAF8F4] hover:text-[#141C2F]'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`absolute top-1.5 bottom-1.5 left-0 w-1 rounded-r-full transition-colors ${
+                    isActive ? 'bg-[#C29B59]' : 'bg-transparent'
+                  }`}
+                />
+                <Icon
+                  className={`size-4 shrink-0 ${
+                    isActive ? 'text-[#1E2D6B]' : 'text-[#535C6E]'
+                  }`}
+                />
+                <span>{label}</span>
+              </a>
+            );
+          })}
         </nav>
 
         <div className="flex min-w-0 flex-col gap-6">
@@ -166,13 +216,19 @@ export function ParametersPage({
             <ChannelManagerSection />
           </section>
           <section id="chambres" className="scroll-mt-4">
-            <div className="bg-card overflow-hidden rounded-lg border">
-              <div className="border-b px-4.5 py-3.5">
-                <span className="text-muted-foreground text-xs font-bold tracking-wide uppercase">
-                  Chambres &amp; types
-                </span>
+            <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
+              <div className="flex items-center justify-between border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
+                <div>
+                  <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+                    Chambres &amp; types
+                  </h2>
+                  <p className="text-xs text-[#535C6E]">
+                    Inventaire des chambres par étage et catégories tarifaires
+                    de base
+                  </p>
+                </div>
               </div>
-              <div className="p-4.5">
+              <div className="p-5">
                 <RoomsSection />
               </div>
             </div>
@@ -219,8 +275,30 @@ function HotelIdentitySection({
   }, []);
 
   if (loading)
-    return <p className="text-muted-foreground text-sm">Chargement…</p>;
-  if (loadError) return <p className="text-destructive text-sm">{loadError}</p>;
+    return (
+      <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
+        <div className="border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
+          <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+            Identité de l&apos;hôtel
+          </h2>
+          <p className="text-xs text-[#535C6E]">
+            Fiche légale, fiscale et personnalisation visuelle
+          </p>
+        </div>
+        <p className="px-5 py-4 text-sm text-[#535C6E]">Chargement…</p>
+      </div>
+    );
+  if (loadError)
+    return (
+      <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
+        <div className="border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
+          <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+            Identité de l&apos;hôtel
+          </h2>
+        </div>
+        <p className="text-destructive px-5 py-4 text-sm">{loadError}</p>
+      </div>
+    );
   if (!config) return null;
 
   async function handleBgFileChange(file: File | null) {
@@ -347,14 +425,17 @@ function HotelIdentitySection({
   }
 
   return (
-    <div className="bg-card overflow-hidden rounded-lg border">
-      <div className="border-b px-4.5 py-3.5">
-        <span className="text-muted-foreground text-xs font-bold tracking-wide uppercase">
-          Identité de l'hôtel — fiche légale &amp; fiscale
-        </span>
+    <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
+      <div className="border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
+        <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+          Identité de l&apos;hôtel
+        </h2>
+        <p className="text-xs text-[#535C6E]">
+          Fiche légale, fiscale (DGI) et personnalisation visuelle
+        </p>
       </div>
 
-      <form className="flex flex-col gap-3.5 p-4.5" onSubmit={handleSubmit}>
+      <form className="flex flex-col gap-4 p-5" onSubmit={handleSubmit}>
         <div className="grid grid-cols-2 gap-3">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="raisonSociale">Raison sociale</Label>
@@ -537,7 +618,7 @@ function HotelIdentitySection({
           </div>
         </div>
 
-        <div className="flex flex-col gap-1.5 border-t pt-3.5">
+        <div className="flex flex-col gap-1.5 border-t border-[#E6E0D4] pt-4">
           <Label htmlFor="logo">Logo de l'hôtel</Label>
           {config.logoUrl && !logoFile && (
             <img
@@ -556,7 +637,7 @@ function HotelIdentitySection({
           {logoError && <p className="text-destructive text-sm">{logoError}</p>}
         </div>
 
-        <div className="flex flex-col gap-3 border-t pt-3.5">
+        <div className="flex flex-col gap-3 border-t border-[#E6E0D4] pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <Label htmlFor="loginBackgroundFile">
@@ -657,7 +738,7 @@ function HotelIdentitySection({
           </div>
         </div>
 
-        <div className="grid grid-cols-[1fr_auto] items-end gap-2.5 border-t pt-3.5">
+        <div className="grid grid-cols-[1fr_auto] items-end gap-2.5 border-t border-[#E6E0D4] pt-4">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="motif">
               Motif (≥ 10 caractères, obligatoire — modification tracée dans
@@ -745,22 +826,33 @@ function TaxRatesSection() {
     }
   }
 
+  const saveDisabledReason = saving
+    ? undefined
+    : tauxDraft === editingRate?.taux
+      ? "Modifiez le taux avant d'enregistrer"
+      : motif.length < 10
+        ? 'Saisissez un motif d’au moins 10 caractères'
+        : undefined;
+
   return (
-    <div className="bg-card overflow-hidden rounded-lg border">
-      <div className="border-b px-4.5 py-3.5">
-        <span className="text-muted-foreground text-xs font-bold tracking-wide uppercase">
-          Taux &amp; taxes — TVA et taxe de séjour
-        </span>
+    <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
+      <div className="border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
+        <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+          Taux &amp; taxes
+        </h2>
+        <p className="text-xs text-[#535C6E]">
+          TVA, taxe de séjour (TS) et taxe de promotion touristique (TPT)
+        </p>
       </div>
 
       {loading ? (
-        <p className="text-muted-foreground px-4.5 py-3 text-sm">Chargement…</p>
+        <p className="px-5 py-4 text-sm text-[#535C6E]">Chargement…</p>
       ) : loadError ? (
-        <p className="text-destructive px-4.5 py-3 text-sm">{loadError}</p>
+        <p className="text-destructive px-5 py-4 text-sm">{loadError}</p>
       ) : (
         <>
           <div className="overflow-x-auto">
-            <div className="bg-muted/60 text-muted-foreground grid min-w-[620px] grid-cols-[170px_90px_1fr_110px_90px] gap-2 px-4.5 py-2 text-[11px] font-bold">
+            <div className="grid min-w-[620px] grid-cols-[180px_130px_1fr_110px_110px] gap-2 bg-[#FAF8F4]/60 px-5 py-2.5 text-[11px] font-semibold tracking-wide text-[#535C6E] uppercase">
               <span>Type</span>
               <span>Taux</span>
               <span>Applicable à</span>
@@ -770,37 +862,42 @@ function TaxRatesSection() {
             {rates.map((rate) => (
               <div
                 key={rate.id}
-                className={`grid min-w-[620px] grid-cols-[170px_90px_1fr_110px_90px] items-center gap-2 border-t px-4.5 py-2.5 text-sm ${editingId === rate.id ? 'bg-primary/5' : ''}`}
+                className={`grid min-w-[620px] grid-cols-[180px_130px_1fr_110px_110px] items-center gap-2 border-t border-[#E6E0D4] px-5 py-2.5 text-sm ${editingId === rate.id ? 'bg-[#1E2D6B]/5' : ''}`}
               >
-                <span>{TAX_TYPE_LABEL[rate.type] ?? rate.type}</span>
-                <span className="font-medium">
+                <span className="font-medium text-[#141C2F]">
+                  {TAX_TYPE_LABEL[rate.type] ?? rate.type}
+                </span>
+                <span className="font-semibold text-[#1E2D6B] tabular-nums">
                   {rate.taux}
                   {TAX_TYPE_UNIT[rate.type] ?? ''}
                 </span>
-                <span className="text-muted-foreground truncate text-xs">
+                <span className="truncate text-xs text-[#535C6E]">
                   {rate.applicableA ?? '—'}
                 </span>
-                <span className="text-muted-foreground text-xs whitespace-nowrap">
+                <span className="text-xs whitespace-nowrap text-[#535C6E] tabular-nums">
                   {new Date(rate.actifDepuis).toLocaleDateString('fr-FR')}
                 </span>
-                <button
-                  type="button"
-                  className="text-primary text-right text-xs font-semibold hover:underline"
-                  onClick={() => startEditing(rate)}
-                >
-                  Modifier{editingId === rate.id ? ' ▾' : ''}
-                </button>
+                <div className="flex justify-end">
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() => startEditing(rate)}
+                  >
+                    Modifier{editingId === rate.id ? ' ▾' : ''}
+                  </Button>
+                </div>
               </div>
             ))}
           </div>
 
           {editingRate && (
-            <div className="bg-muted/40 flex flex-col gap-2.5 border-t p-4.5">
-              <span className="text-muted-foreground text-[11px] font-bold tracking-wide uppercase">
+            <div className="flex flex-col gap-3 border-t border-[#E6E0D4] bg-[#FAF8F4]/60 p-5">
+              <span className="text-[11px] font-semibold tracking-wide text-[#1E2D6B] uppercase">
                 Modifier —{' '}
                 {TAX_TYPE_LABEL[editingRate.type] ?? editingRate.type}
               </span>
-              <div className="grid grid-cols-[140px_1fr_auto] items-end gap-2.5">
+              <div className="grid grid-cols-[140px_1fr_auto_auto] items-end gap-2.5">
                 <div className="flex flex-col gap-1">
                   <Label htmlFor="tauxDraft" className="text-xs font-normal">
                     Nouveau taux
@@ -809,6 +906,7 @@ function TaxRatesSection() {
                     id="tauxDraft"
                     value={tauxDraft}
                     onChange={(e) => setTauxDraft(e.target.value)}
+                    className="tabular-nums"
                   />
                 </div>
                 <div className="flex flex-col gap-1">
@@ -823,12 +921,22 @@ function TaxRatesSection() {
                   />
                 </div>
                 <Button
+                  type="button"
                   size="sm"
+                  variant="outline"
+                  onClick={() => setEditingId(null)}
+                >
+                  Annuler
+                </Button>
+                <Button
+                  size="sm"
+                  variant="default"
                   disabled={
                     saving ||
                     tauxDraft === editingRate.taux ||
                     motif.length < 10
                   }
+                  disabledReason={saveDisabledReason}
                   onClick={() => void handleSave()}
                 >
                   {saving ? 'Enregistrement…' : 'Enregistrer'}
@@ -837,7 +945,7 @@ function TaxRatesSection() {
               {rowError && (
                 <p className="text-destructive text-sm">{rowError}</p>
               )}
-              <p className="text-muted-foreground text-[11px]">
+              <p className="text-[11px] text-[#535C6E]">
                 Le type de taxe est immuable — seul le taux se modifie. Non
                 rétroactif : les lignes de folio déjà calculées gardent leur
                 taux figé.
@@ -978,6 +1086,34 @@ function SeasonRatesSection() {
     createPrixNuit &&
     createMotif.length >= 10;
 
+  const createDisabledReason = submitting
+    ? undefined
+    : !createRoomTypeId
+      ? 'Sélectionnez un type de chambre'
+      : !createLibelle.trim()
+        ? 'Renseignez le libellé de la période'
+        : !createDateDebut || !createDateFin
+          ? 'Renseignez les dates de début et de fin'
+          : createDateFin < createDateDebut
+            ? 'La date de fin doit être postérieure ou égale au début'
+            : !createPrixNuit
+              ? 'Renseignez le prix par nuit'
+              : createMotif.length < 10
+                ? 'Saisissez un motif d’au moins 10 caractères'
+                : undefined;
+
+  const editDisabledReason = savingEdit
+    ? undefined
+    : editMotif.length < 10
+      ? 'Saisissez un motif d’au moins 10 caractères'
+      : undefined;
+
+  const deleteDisabledReason = deleting
+    ? undefined
+    : deleteMotif.length < 10
+      ? 'Saisissez un motif d’au moins 10 caractères'
+      : undefined;
+
   async function handleCreate(input: CreateSeasonRateInput) {
     setFormError(null);
     setSubmitting(true);
@@ -1000,21 +1136,25 @@ function SeasonRatesSection() {
     roomTypes.find((rt) => rt.id === id)?.nom ?? `Type #${id}`;
 
   return (
-    <div className="bg-card overflow-hidden rounded-lg border">
-      <div className="border-b px-4.5 py-3.5">
-        <span className="text-muted-foreground text-xs font-bold tracking-wide uppercase">
-          Grille tarifaire saisonnière — par type de chambre
-        </span>
+    <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
+      <div className="border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
+        <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+          Grille tarifaire
+        </h2>
+        <p className="text-xs text-[#535C6E]">
+          Périodes saisonnières et tarifs par nuitée selon la catégorie de
+          chambre
+        </p>
       </div>
 
       {loading ? (
-        <p className="text-muted-foreground px-4.5 py-3 text-sm">Chargement…</p>
+        <p className="px-5 py-4 text-sm text-[#535C6E]">Chargement…</p>
       ) : loadError ? (
-        <p className="text-destructive px-4.5 py-3 text-sm">{loadError}</p>
+        <p className="text-destructive px-5 py-4 text-sm">{loadError}</p>
       ) : (
         <>
           <div className="overflow-x-auto">
-            <div className="bg-muted/60 text-muted-foreground grid min-w-[720px] grid-cols-[130px_1fr_110px_110px_100px_140px] gap-2 px-4.5 py-2 text-[11px] font-bold">
+            <div className="grid min-w-[740px] grid-cols-[130px_1fr_105px_105px_110px_175px] gap-2 bg-[#FAF8F4]/60 px-5 py-2.5 text-[11px] font-semibold tracking-wide text-[#535C6E] uppercase">
               <span>Type</span>
               <span>Libellé</span>
               <span>Début</span>
@@ -1023,39 +1163,45 @@ function SeasonRatesSection() {
               <span className="text-right">Action</span>
             </div>
             {seasonRates.length === 0 ? (
-              <p className="text-muted-foreground px-4.5 py-3 text-sm">
+              <p className="px-5 py-4 text-sm text-[#535C6E]">
                 Aucun tarif saisonnier.
               </p>
             ) : (
               seasonRates.map((rate) => (
                 <div
                   key={rate.id}
-                  className={`grid min-w-[720px] grid-cols-[130px_1fr_110px_110px_100px_140px] items-center gap-2 border-t px-4.5 py-2.5 text-sm ${editingId === rate.id || deletingId === rate.id ? 'bg-primary/5' : ''}`}
+                  className={`grid min-w-[740px] grid-cols-[130px_1fr_105px_105px_110px_175px] items-center gap-2 border-t border-[#E6E0D4] px-5 py-2.5 text-sm ${editingId === rate.id || deletingId === rate.id ? 'bg-[#1E2D6B]/5' : ''}`}
                 >
-                  <span>{roomTypeName(rate.roomTypeId)}</span>
-                  <span className="truncate">{rate.libelle}</span>
-                  <span className="text-muted-foreground text-xs">
+                  <span className="font-medium text-[#141C2F]">
+                    {roomTypeName(rate.roomTypeId)}
+                  </span>
+                  <span className="truncate text-[#141C2F]">{rate.libelle}</span>
+                  <span className="text-xs text-[#535C6E] tabular-nums">
                     {rate.dateDebut.slice(0, 10)}
                   </span>
-                  <span className="text-muted-foreground text-xs">
+                  <span className="text-xs text-[#535C6E] tabular-nums">
                     {rate.dateFin.slice(0, 10)}
                   </span>
-                  <span className="font-medium">{rate.prixNuit} MAD</span>
-                  <div className="flex justify-end gap-3 text-xs font-semibold">
-                    <button
+                  <span className="font-semibold text-[#1E2D6B] tabular-nums">
+                    {rate.prixNuit} MAD
+                  </span>
+                  <div className="flex justify-end gap-1.5">
+                    <Button
                       type="button"
-                      className="text-primary hover:underline"
+                      size="xs"
+                      variant="outline"
                       onClick={() => startEditing(rate)}
                     >
                       Modifier{editingId === rate.id ? ' ▾' : ''}
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
-                      className="text-destructive hover:underline"
+                      size="xs"
+                      variant="destructive"
                       onClick={() => startDeleting(rate)}
                     >
                       Supprimer{deletingId === rate.id ? ' ▾' : ''}
-                    </button>
+                    </Button>
                   </div>
                 </div>
               ))
@@ -1063,14 +1209,12 @@ function SeasonRatesSection() {
           </div>
 
           {actionError && (
-            <p className="text-destructive px-4.5 pt-3 text-sm">
-              {actionError}
-            </p>
+            <p className="text-destructive px-5 pt-3 text-sm">{actionError}</p>
           )}
 
           {editingId !== null ? (
-            <div className="bg-muted/40 flex flex-col gap-2.5 border-t p-4.5">
-              <span className="text-muted-foreground text-[11px] font-bold tracking-wide uppercase">
+            <div className="flex flex-col gap-3 border-t border-[#E6E0D4] bg-[#FAF8F4]/60 p-5">
+              <span className="text-[11px] font-semibold tracking-wide text-[#1E2D6B] uppercase">
                 Modifier la période
               </span>
               <div className="flex flex-wrap gap-2.5">
@@ -1109,10 +1253,11 @@ function SeasonRatesSection() {
                     onChange={(e) =>
                       setEditDraft({ ...editDraft, prixNuit: e.target.value })
                     }
+                    className="tabular-nums"
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-[1fr_auto] items-end gap-2.5">
+              <div className="grid grid-cols-[1fr_auto_auto] items-end gap-2.5">
                 <div className="flex flex-col gap-1">
                   <Label
                     htmlFor="editSeasonMotif"
@@ -1128,21 +1273,31 @@ function SeasonRatesSection() {
                   />
                 </div>
                 <Button
+                  type="button"
                   size="sm"
+                  variant="outline"
+                  onClick={() => setEditingId(null)}
+                >
+                  Annuler
+                </Button>
+                <Button
+                  size="sm"
+                  variant="default"
                   disabled={savingEdit || editMotif.length < 10}
+                  disabledReason={editDisabledReason}
                   onClick={() => void handleSaveEdit()}
                 >
                   {savingEdit ? 'Enregistrement…' : 'Enregistrer'}
                 </Button>
               </div>
-              <p className="text-muted-foreground text-[11px]">
+              <p className="text-[11px] text-[#535C6E]">
                 Refusée si la nouvelle période chevauche une autre période
                 existante du même type de chambre.
               </p>
             </div>
           ) : deletingId !== null ? (
-            <div className="bg-muted/40 flex flex-col gap-2.5 border-t p-4.5">
-              <span className="text-destructive text-[11px] font-bold tracking-wide uppercase">
+            <div className="flex flex-col gap-3 border-t border-[#E6E0D4] bg-[#FAF8F4]/60 p-5">
+              <span className="text-destructive text-[11px] font-semibold tracking-wide uppercase">
                 Confirmer la suppression de la période
               </span>
               <div className="grid grid-cols-[1fr_auto_auto] items-end gap-2.5">
@@ -1172,6 +1327,7 @@ function SeasonRatesSection() {
                   size="sm"
                   variant="destructive"
                   disabled={deleting || deleteMotif.length < 10}
+                  disabledReason={deleteDisabledReason}
                   onClick={() => void handleConfirmDelete()}
                 >
                   {deleting ? 'Suppression…' : 'Supprimer'}
@@ -1179,8 +1335,8 @@ function SeasonRatesSection() {
               </div>
             </div>
           ) : (
-            <div className="bg-muted/40 flex flex-col gap-2.5 border-t p-4.5">
-              <span className="text-muted-foreground text-[11px] font-bold tracking-wide uppercase">
+            <div className="flex flex-col gap-3 border-t border-[#E6E0D4] bg-[#FAF8F4]/60 p-5">
+              <span className="text-[11px] font-semibold tracking-wide text-[#535C6E] uppercase">
                 Nouvelle période tarifaire
               </span>
               <div className="flex flex-wrap gap-2.5">
@@ -1249,6 +1405,7 @@ function SeasonRatesSection() {
                     step="0.01"
                     value={createPrixNuit}
                     onChange={(e) => setCreatePrixNuit(e.target.value)}
+                    className="tabular-nums"
                   />
                 </div>
               </div>
@@ -1269,8 +1426,9 @@ function SeasonRatesSection() {
                 </div>
                 <Button
                   size="sm"
-                  variant="outline"
+                  variant="default"
                   disabled={submitting || !canCreate}
+                  disabledReason={createDisabledReason}
                   onClick={() =>
                     void handleCreate({
                       roomTypeId: Number(createRoomTypeId),
@@ -1288,7 +1446,7 @@ function SeasonRatesSection() {
               {formError && (
                 <p className="text-destructive text-sm">{formError}</p>
               )}
-              <p className="text-muted-foreground text-[11px]">
+              <p className="text-[11px] text-[#535C6E]">
                 Refusée si elle chevauche une période existante du même type de
                 chambre.
               </p>
@@ -1378,6 +1536,22 @@ function ChannelManagerSection() {
   const canCreate =
     createExternalId && createRoomTypeId && createMotif.length >= 10;
 
+  const createDisabledReason = submitting
+    ? undefined
+    : !createExternalId.trim()
+      ? "Renseignez l'ID externe du canal"
+      : !createRoomTypeId
+        ? 'Sélectionnez un type de chambre local'
+        : createMotif.length < 10
+          ? 'Saisissez un motif d’au moins 10 caractères'
+          : undefined;
+
+  const deleteDisabledReason = deleting
+    ? undefined
+    : deleteMotif.length < 10
+      ? 'Saisissez un motif d’au moins 10 caractères'
+      : undefined;
+
   async function handleCreate(input: CreateChannelRoomTypeMappingInput) {
     setFormError(null);
     setSubmitting(true);
@@ -1394,21 +1568,25 @@ function ChannelManagerSection() {
   }
 
   return (
-    <div className="bg-card overflow-hidden rounded-lg border">
-      <div className="border-b px-4.5 py-3.5">
-        <span className="text-muted-foreground text-xs font-bold tracking-wide uppercase">
-          Canaux OTA — correspondance des types de chambre
-        </span>
+    <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
+      <div className="border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
+        <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+          Canaux OTA
+        </h2>
+        <p className="text-xs text-[#535C6E]">
+          Correspondance entre les identifiants externes OTA et les catégories
+          locales
+        </p>
       </div>
 
       {loading ? (
-        <p className="text-muted-foreground px-4.5 py-3 text-sm">Chargement…</p>
+        <p className="px-5 py-4 text-sm text-[#535C6E]">Chargement…</p>
       ) : loadError ? (
-        <p className="text-destructive px-4.5 py-3 text-sm">{loadError}</p>
+        <p className="text-destructive px-5 py-4 text-sm">{loadError}</p>
       ) : (
         <>
           <div className="overflow-x-auto">
-            <div className="bg-muted/60 text-muted-foreground grid min-w-[620px] grid-cols-[140px_1fr_150px_110px_90px] gap-2 px-4.5 py-2 text-[11px] font-bold">
+            <div className="grid min-w-[620px] grid-cols-[140px_1fr_150px_110px_110px] gap-2 bg-[#FAF8F4]/60 px-5 py-2.5 text-[11px] font-semibold tracking-wide text-[#535C6E] uppercase">
               <span>Canal</span>
               <span>ID externe</span>
               <span>Type local</span>
@@ -1416,14 +1594,14 @@ function ChannelManagerSection() {
               <span className="text-right">Action</span>
             </div>
             {mappings.length === 0 ? (
-              <p className="text-muted-foreground px-4.5 py-3 text-sm">
+              <p className="px-5 py-4 text-sm text-[#535C6E]">
                 Aucun mapping configuré.
               </p>
             ) : (
               mappings.map((mapping) => (
                 <div
                   key={mapping.id}
-                  className={`grid min-w-[620px] grid-cols-[140px_1fr_150px_110px_90px] items-center gap-2 border-t px-4.5 py-2.5 text-sm ${deletingId === mapping.id ? 'bg-primary/5' : ''}`}
+                  className={`grid min-w-[620px] grid-cols-[140px_1fr_150px_110px_110px] items-center gap-2 border-t border-[#E6E0D4] px-5 py-2.5 text-sm ${deletingId === mapping.id ? 'bg-[#1E2D6B]/5' : ''}`}
                 >
                   <Badge
                     variant={CANAL_OTA_BADGE_VARIANT[mapping.canal]}
@@ -1431,34 +1609,37 @@ function ChannelManagerSection() {
                   >
                     {CANAL_OTA_LABEL[mapping.canal]}
                   </Badge>
-                  <span className="truncate">{mapping.externalRoomTypeId}</span>
-                  <span className="text-muted-foreground text-xs">
+                  <span className="truncate font-medium text-[#141C2F]">
+                    {mapping.externalRoomTypeId}
+                  </span>
+                  <span className="text-xs text-[#535C6E]">
                     {mapping.roomType.nom}
                   </span>
-                  <span className="text-muted-foreground text-xs whitespace-nowrap">
+                  <span className="text-xs whitespace-nowrap text-[#535C6E] tabular-nums">
                     {new Date(mapping.createdAt).toLocaleDateString('fr-FR')}
                   </span>
-                  <button
-                    type="button"
-                    className="text-destructive text-right text-xs font-semibold hover:underline"
-                    onClick={() => startDeleting(mapping)}
-                  >
-                    Retirer{deletingId === mapping.id ? ' ▾' : ''}
-                  </button>
+                  <div className="flex justify-end">
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="destructive"
+                      onClick={() => startDeleting(mapping)}
+                    >
+                      Retirer{deletingId === mapping.id ? ' ▾' : ''}
+                    </Button>
+                  </div>
                 </div>
               ))
             )}
           </div>
 
           {actionError && (
-            <p className="text-destructive px-4.5 pt-3 text-sm">
-              {actionError}
-            </p>
+            <p className="text-destructive px-5 pt-3 text-sm">{actionError}</p>
           )}
 
           {deletingId !== null ? (
-            <div className="bg-muted/40 flex flex-col gap-2.5 border-t p-4.5">
-              <span className="text-destructive text-[11px] font-bold tracking-wide uppercase">
+            <div className="flex flex-col gap-3 border-t border-[#E6E0D4] bg-[#FAF8F4]/60 p-5">
+              <span className="text-destructive text-[11px] font-semibold tracking-wide uppercase">
                 Confirmer le retrait
               </span>
               <div className="grid grid-cols-[1fr_auto_auto] items-end gap-2.5">
@@ -1488,6 +1669,7 @@ function ChannelManagerSection() {
                   size="sm"
                   variant="destructive"
                   disabled={deleting || deleteMotif.length < 10}
+                  disabledReason={deleteDisabledReason}
                   onClick={() => void handleConfirmDelete()}
                 >
                   {deleting ? 'Retrait…' : 'Retirer'}
@@ -1495,8 +1677,8 @@ function ChannelManagerSection() {
               </div>
             </div>
           ) : (
-            <div className="bg-muted/40 flex flex-col gap-2.5 border-t p-4.5">
-              <span className="text-muted-foreground text-[11px] font-bold tracking-wide uppercase">
+            <div className="flex flex-col gap-3 border-t border-[#E6E0D4] bg-[#FAF8F4]/60 p-5">
+              <span className="text-[11px] font-semibold tracking-wide text-[#535C6E] uppercase">
                 Nouvelle correspondance
               </span>
               <div className="flex flex-wrap gap-2.5">
@@ -1585,8 +1767,9 @@ function ChannelManagerSection() {
                 </div>
                 <Button
                   size="sm"
-                  variant="outline"
+                  variant="default"
                   disabled={submitting || !canCreate}
+                  disabledReason={createDisabledReason}
                   onClick={() =>
                     void handleCreate({
                       canal: createCanal,
@@ -1602,9 +1785,9 @@ function ChannelManagerSection() {
               {formError && (
                 <p className="text-destructive text-sm">{formError}</p>
               )}
-              <p className="text-muted-foreground text-[11px]">
-                Walk-in et Direct n'ont jamais de correspondance OTA — aucun
-                webhook entrant pour ces deux canaux.
+              <p className="text-[11px] text-[#535C6E]">
+                Walk-in et Direct n&apos;ont jamais de correspondance OTA —
+                aucun webhook entrant pour ces deux canaux.
               </p>
             </div>
           )}
@@ -1623,12 +1806,46 @@ const NIVEAU_LABEL: Record<NiveauAcces, string> = {
   total: 'Total (validation/suppression)',
 };
 
-const NIVEAU_DOT_CLASS: Record<NiveauAcces, string> = {
-  none: 'border-border border',
-  read: 'bg-info',
-  write: 'bg-primary',
-  total: 'bg-warning',
-};
+function RbacAccessBadge({ niveau }: { niveau: NiveauAcces }) {
+  if (niveau === 'none') {
+    return (
+      <span
+        aria-label={NIVEAU_LABEL.none}
+        className="inline-flex size-6 items-center justify-center rounded-full border border-[#E6E0D4] bg-[#FAF8F4] text-[10px] text-[#535C6E]/50"
+      >
+        —
+      </span>
+    );
+  }
+  if (niveau === 'read') {
+    return (
+      <span
+        aria-label={NIVEAU_LABEL.read}
+        className="inline-flex size-6 items-center justify-center rounded-full border border-[#1E2D6B]/30 bg-[#1E2D6B]/10 text-[#1E2D6B]"
+      >
+        <Eye className="size-3.5" />
+      </span>
+    );
+  }
+  if (niveau === 'write') {
+    return (
+      <span
+        aria-label={NIVEAU_LABEL.write}
+        className="inline-flex size-6 items-center justify-center rounded-full bg-[#1E2D6B] text-white shadow-xs"
+      >
+        <Check className="size-3.5" />
+      </span>
+    );
+  }
+  return (
+    <span
+      aria-label={NIVEAU_LABEL.total}
+      className="inline-flex size-6 items-center justify-center rounded-full bg-[#C29B59] text-white shadow-xs ring-2 ring-[#C29B59]/25"
+    >
+      <ShieldCheck className="size-3.5" />
+    </span>
+  );
+}
 
 function niveauAcces(actions: string[]): NiveauAcces {
   if (actions.length === 0) return 'none';
@@ -1649,6 +1866,7 @@ function RbacMatrixSection() {
   const [matrix, setMatrix] = useState<RbacMatrix | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [moduleFilter, setModuleFilter] = useState('');
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -1661,76 +1879,117 @@ function RbacMatrixSection() {
       .finally(() => setLoading(false));
   }, []);
 
+  const filteredModules = useMemo(() => {
+    if (!matrix) return [];
+    const q = moduleFilter.trim().toLowerCase();
+    if (!q) return matrix.modules;
+    return matrix.modules.filter((m) => m.toLowerCase().includes(q));
+  }, [matrix, moduleFilter]);
+
   return (
-    <div className="bg-card overflow-hidden rounded-lg border">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4.5 py-3.5">
-        <span className="text-muted-foreground text-xs font-bold tracking-wide uppercase">
-          Rôles &amp; permissions — matrice d'accès par module
-        </span>
-        <div className="flex flex-wrap items-center gap-3.5 text-[11px]">
+    <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
+        <div>
+          <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+            Rôles &amp; permissions
+          </h2>
+          <p className="text-xs text-[#535C6E]">
+            Matrice d&apos;accès par module (lecture seule)
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#535C6E]">
           {(Object.keys(NIVEAU_LABEL) as NiveauAcces[]).map((niveau) => (
             <span key={niveau} className="flex items-center gap-1.5">
-              <span
-                className={`size-2.5 rounded-full ${NIVEAU_DOT_CLASS[niveau]}`}
-              />
-              {NIVEAU_LABEL[niveau]}
+              <RbacAccessBadge niveau={niveau} />
+              <span>{NIVEAU_LABEL[niveau]}</span>
             </span>
           ))}
         </div>
       </div>
 
       {loading && (
-        <p className="text-muted-foreground p-4.5 text-sm">Chargement…</p>
+        <p className="px-5 py-4 text-sm text-[#535C6E]">Chargement…</p>
       )}
-      {error && <p className="text-destructive p-4.5 text-sm">{error}</p>}
+      {error && <p className="text-destructive px-5 py-4 text-sm">{error}</p>}
 
       {matrix && (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] border-collapse text-xs">
-            <thead>
-              <tr>
-                <th className="bg-muted/60 text-muted-foreground sticky left-0 border-b px-4 py-2.5 text-left font-bold tracking-wide uppercase">
-                  Module
-                </th>
-                {matrix.roles.map((role) => (
-                  <th
-                    key={role.id}
-                    className="bg-muted/60 text-muted-foreground border-b border-l px-2 py-2.5 text-center font-bold tracking-wide uppercase"
-                  >
-                    {role.nom}
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6E0D4] bg-white px-5 py-3">
+            <div className="relative w-full max-w-xs">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[#535C6E]" />
+              <Input
+                value={moduleFilter}
+                onChange={(e) => setModuleFilter(e.target.value)}
+                placeholder="Filtrer un module…"
+                aria-label="Filtrer les modules"
+                className="pl-8 text-xs"
+              />
+            </div>
+            <span className="text-xs font-medium text-[#535C6E] tabular-nums">
+              {filteredModules.length} / {matrix.modules.length} module(s) ·{' '}
+              {matrix.roles.length} rôle(s)
+            </span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] border-collapse text-xs">
+              <thead>
+                <tr>
+                  <th className="sticky left-0 border-b border-[#E6E0D4] bg-[#FAF8F4] px-5 py-2.5 text-left font-semibold tracking-wide text-[#535C6E] uppercase">
+                    Module
                   </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {matrix.modules.map((module) => (
-                <tr key={module}>
-                  <td className="bg-card sticky left-0 border-b px-4 py-2.5 font-medium">
-                    {module}
-                  </td>
-                  {matrix.roles.map((role) => {
-                    const niveau = niveauAcces(
-                      role.actionsParModule[module] ?? [],
-                    );
-                    return (
-                      <td
-                        key={role.id}
-                        className="border-b border-l px-2 py-2.5 text-center"
-                        title={NIVEAU_LABEL[niveau]}
-                      >
-                        <span
-                          className={`inline-block size-2.5 rounded-full ${NIVEAU_DOT_CLASS[niveau]}`}
-                        />
-                      </td>
-                    );
-                  })}
+                  {matrix.roles.map((role) => (
+                    <th
+                      key={role.id}
+                      className="border-b border-l border-[#E6E0D4] bg-[#FAF8F4] px-2.5 py-2.5 text-center font-semibold tracking-wide text-[#1E2D6B] uppercase"
+                    >
+                      {role.nom}
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {filteredModules.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={matrix.roles.length + 1}
+                      className="px-5 py-6 text-center text-sm text-[#535C6E]"
+                    >
+                      Aucun module ne correspond à « {moduleFilter} ».
+                    </td>
+                  </tr>
+                ) : (
+                  filteredModules.map((module) => (
+                    <tr
+                      key={module}
+                      className="transition-colors hover:bg-[#FAF8F4]/70"
+                    >
+                      <td className="sticky left-0 border-b border-[#E6E0D4] bg-white px-5 py-2.5 font-medium text-[#141C2F]">
+                        {module}
+                      </td>
+                      {matrix.roles.map((role) => {
+                        const niveau = niveauAcces(
+                          role.actionsParModule[module] ?? [],
+                        );
+                        return (
+                          <td
+                            key={role.id}
+                            className="border-b border-l border-[#E6E0D4] px-2.5 py-2 text-center"
+                            title={`${role.nom} · ${module} : ${NIVEAU_LABEL[niveau]}`}
+                          >
+                            <RbacAccessBadge niveau={niveau} />
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
-      <p className="text-muted-foreground border-t px-4.5 py-3 text-[11px]">
+      <p className="border-t border-[#E6E0D4] bg-[#FAF8F4]/50 px-5 py-3 text-[11px] text-[#535C6E]">
         Lecture seule — reflet direct des droits configurés par la direction
         système.
       </p>
