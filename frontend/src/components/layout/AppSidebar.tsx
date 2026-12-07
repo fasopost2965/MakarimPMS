@@ -79,7 +79,9 @@ export function AppSidebar({
   const visibleItems =
     permissions === null
       ? []
-      : NAV_ITEMS.filter((item) => permissions.includes(item.permission));
+      : NAV_ITEMS.filter(
+          (item) => !item.permission || permissions.includes(item.permission),
+        );
 
   // Le tiroir mobile ignore volontairement `collapsed` (concept desktop
   // uniquement) — voir commentaire sur la prop `mobileOpen` ci-dessus.

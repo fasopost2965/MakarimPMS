@@ -9,11 +9,19 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { AuthenticatedOnly } from '../../common/decorators/authenticated-only.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
+import type { AuthenticatedUser } from '../../common/types/authenticated-user';
+import {
+  AgentActivityDirectorQueryDto,
+  AgentActivityMeQueryDto,
+} from './dto/agent-activity-query.dto';
 import { FinancialSummaryQueryDto } from './dto/financial-summary-query.dto';
 import { PoliceRegisterQueryDto } from './dto/police-register-query.dto';
 import { TaxesReportQueryDto } from './dto/taxes-report-query.dto';
 import { YieldForecastQueryDto } from './dto/yield-forecast-query.dto';
+import { AgentActivityService } from './agent-activity.service';
 import { FinancialReportingService } from './financial-reporting.service';
 import { PoliceReportService } from './police-report.service';
 import { YieldManagementService } from './yield-management.service';
@@ -24,6 +32,7 @@ import { ReportingQueue } from './queues/reporting.queue';
 @Controller('reporting')
 export class ReportingController {
   constructor(
+    private readonly agentActivityService: AgentActivityService,
     private readonly financialReportingService: FinancialReportingService,
     private readonly policeReportService: PoliceReportService,
     private readonly yieldManagementService: YieldManagementService,
@@ -235,6 +244,48 @@ export class ReportingController {
     return this.financialReportingService.exportDgiJournal(
       query.dateDebut,
       query.dateFin,
+    );
+  }
+
+  // Vue personnelle « Mon Activité » : accessible à tout agent authentifié,
+  // strictement bornée côté serveur à user.sub (jamais de userId depuis la requête).
+  @AuthenticatedOnly()
+  @ApiOperation({
+    summary:
+      "Activité et performance personnelle de l'agent connecté sur une période",
+  })
+  @Get('agent-activity/me')
+  myAgentActivity(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: AgentActivityMeQueryDto,
+  ) {
+    return this.agentActivityService.getAgentActivity(
+      user.sub,
+      query.from,
+      query.to,
+    );
+  }
+
+  @RequirePermission('reporting', 'read')
+  @ApiOperation({
+    summary: 'Liste des agents actifs pour le sélecteur Direction',
+  })
+  @Get('agents')
+  listAgents() {
+    return this.agentActivityService.listActiveAgents();
+  }
+
+  @RequirePermission('reporting', 'read')
+  @ApiOperation({
+    summary:
+      'Rapport détaillé de performance par agent (vue Direction) + liste des agents actifs',
+  })
+  @Get('agent-activity')
+  directorAgentActivity(@Query() query: AgentActivityDirectorQueryDto) {
+    return this.agentActivityService.getDirectorAgentActivity(
+      query.userId,
+      query.from,
+      query.to,
     );
   }
 }

@@ -1,4 +1,5 @@
 import { apiRequest, apiRequestBlob } from '@/lib/api-client';
+import type { DirectorAgentActivityResponse } from '@/features/agent-activity/types';
 import type {
   CashierControlReport,
   FinancialSummary,
@@ -88,5 +89,20 @@ export function exportDgiJournal(dateDebut: string, dateFin: string) {
   return apiRequestBlob(
     `/reporting/export-dgi?dateDebut=${dateDebut}&dateFin=${dateFin}`,
     `export-comptable-dgi-${dateDebut}_${dateFin}.csv`,
+  );
+}
+
+export function getDirectorAgentActivity(
+  userId?: number,
+  from?: string,
+  to?: string,
+) {
+  const qs = new URLSearchParams();
+  if (userId !== undefined) qs.set('userId', String(userId));
+  if (from) qs.set('from', from);
+  if (to) qs.set('to', to);
+  const query = qs.toString();
+  return apiRequest<DirectorAgentActivityResponse>(
+    `/reporting/agent-activity${query ? `?${query}` : ''}`,
   );
 }

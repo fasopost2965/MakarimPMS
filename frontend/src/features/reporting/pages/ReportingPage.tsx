@@ -12,6 +12,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Sparkles,
+  UserCheck,
   Wallet,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -29,6 +30,7 @@ import {
   getYieldForecast,
 } from '../api';
 import { DailyDirectorReportView } from '../components/DailyDirectorReportView';
+import { DirectorAgentActivityTab } from '../components/DirectorAgentActivityTab';
 import { OperationalReportsSection } from '../components/OperationalReportsSection';
 import { ReportingChartsSection } from '../components/ReportingChartsSection';
 import { YieldForecastTable } from '../components/YieldForecastTable';
@@ -40,7 +42,12 @@ import type {
 } from '../types';
 
 type SummaryKey = keyof Omit<FinancialSummary, 'periode'>;
-type DirectorTabId = 'daily' | 'analytics' | 'operations' | 'fiscal';
+type DirectorTabId =
+  | 'daily'
+  | 'analytics'
+  | 'operations'
+  | 'fiscal'
+  | 'agents';
 type PeriodPresetId = '7d' | '30d' | 'month' | 'year';
 
 const DIRECTOR_TABS: Array<{
@@ -72,6 +79,12 @@ const DIRECTOR_TABS: Array<{
     label: 'Fiscalité & Registre de Police',
     shortHint: 'Taxes DGI & fiches police',
     icon: ShieldCheck,
+  },
+  {
+    id: 'agents',
+    label: 'Performance par Agent',
+    shortHint: 'Recettes & activité équipe',
+    icon: UserCheck,
   },
 ];
 
@@ -406,11 +419,11 @@ export function ReportingPage() {
         </div>
       </header>
 
-      {/* Navigation 4 onglets Directeur — Makarim Palace */}
+      {/* Navigation 5 onglets Directeur — Makarim Palace */}
       <nav
         role="tablist"
         aria-label="Vues Reporting Directeur"
-        className="grid grid-cols-1 gap-2 rounded-2xl border border-[#E6E0D4] bg-white p-2 shadow-[var(--shadow-card)] sm:grid-cols-2 lg:grid-cols-4 print:hidden"
+        className="grid grid-cols-1 gap-2 rounded-2xl border border-[#E6E0D4] bg-white p-2 shadow-[var(--shadow-card)] sm:grid-cols-2 lg:grid-cols-5 print:hidden"
       >
         {DIRECTOR_TABS.map((item) => {
           const Icon = item.icon;
@@ -818,6 +831,22 @@ export function ReportingPage() {
               consultation soumise au même RBAC que l&apos;écran.
             </p>
           </section>
+        </div>
+      )}
+
+      {/* TAB 5 — Performance par Agent */}
+      {activeTab === 'agents' && (
+        <div
+          role="tabpanel"
+          aria-label="Performance par Agent"
+          className="flex flex-col gap-5"
+        >
+          {periodSelectorBar}
+          <DirectorAgentActivityTab
+            dateDebut={dateDebut}
+            dateFin={dateFin}
+            refreshTick={refreshTick}
+          />
         </div>
       )}
     </div>

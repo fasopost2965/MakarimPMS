@@ -116,9 +116,18 @@ const NightAuditPage = lazy(() =>
     default: m.NightAuditPage,
   })),
 );
+const AgentActivityPage = lazy(() =>
+  import('@/features/agent-activity/pages/AgentActivityPage').then((m) => ({
+    default: m.AgentActivityPage,
+  })),
+);
 import { AppSidebar } from '@/components/layout/AppSidebar';
 import { AppTopbar } from '@/components/layout/AppTopbar';
 import { NAV_ITEMS } from '@/components/layout/nav-items';
+import {
+  FloatingWindowsHost,
+  useFloatingWindows,
+} from '@/components/floating';
 import { logoutRequest, onAuthFailure } from '@/lib/api-client';
 import {
   clearLoggedInHint,
@@ -145,7 +154,8 @@ export type Tab =
   | 'audit'
   | 'document-ocr'
   | 'billing'
-  | 'night-audit';
+  | 'night-audit'
+  | 'my-activity';
 type AuthScreen = 'login' | 'forgot-password';
 
 // Coquille applicative : sidebar repliable (navigation principale) + topbar
@@ -179,6 +189,12 @@ function App() {
   // CH-011 — permissions effectives de l'utilisateur courant, `null` tant
   // qu'elles n'ont pas encore été chargées (voir AppSidebar).
   const [permissions, setPermissions] = useState<string[] | null>(null);
+  const [currentUser, setCurrentUser] = useState<{
+    nom: string;
+    role: string;
+  } | null>(null);
+  const floating = useFloatingWindows();
+  const { closeAll: closeAllFloating } = floating;
   // Design Marine & Or — identité visuelle publique (nom + logo), chargée
   // une seule fois indépendamment de l'authentification (route @Public(),
   // consommée aussi bien par LoginPage que par le shell applicatif). `null`
@@ -218,8 +234,10 @@ function App() {
       setIsAuthenticated(false);
       setAuthScreen('login');
       setPermissions(null);
+      setCurrentUser(null);
+      closeAllFloating();
     });
-  }, []);
+  }, [closeAllFloating]);
 
   // CH-011 — recharge les permissions à chaque (re)connexion. Pas de
   // rafraîchissement périodique : un retrait de permission en cours de
@@ -237,8 +255,19 @@ function App() {
         // après un F5 échouerait à tort en 403.
         setCsrfToken(user.csrfToken);
         setPermissions(user.permissions);
+        const nomFromEmail = user.email
+          .split('@')[0]
+          .replace(/[._-]+/g, ' ')
+          .replace(/\b\w/g, (c) => c.toUpperCase());
+        setCurrentUser({
+          nom: (user as { nom?: string }).nom ?? nomFromEmail,
+          role: user.roleName,
+        });
       })
-      .catch(() => setPermissions([]));
+      .catch(() => {
+        setPermissions([]);
+        setCurrentUser(null);
+      });
   }, [isAuthenticated]);
 
   // Si l'onglet actif devient invisible (permissions chargées, ex. rôle
@@ -256,11 +285,11 @@ function App() {
     if (permissions !== null) {
       const activeItem = NAV_ITEMS.find((item) => item.tab === tab);
       const activeVisible = activeItem
-        ? permissions.includes(activeItem.permission)
+        ? !activeItem.permission || permissions.includes(activeItem.permission)
         : false;
       if (!activeVisible) {
-        const firstVisible = NAV_ITEMS.find((item) =>
-          permissions.includes(item.permission),
+        const firstVisible = NAV_ITEMS.find(
+          (item) => !item.permission || permissions.includes(item.permission),
         );
         if (firstVisible) setTab(firstVisible.tab);
       }
@@ -278,6 +307,8 @@ function App() {
     setAuthScreen('login');
     setLogoutGuardOpen(false);
     setPermissions(null);
+    setCurrentUser(null);
+    floating.closeAll();
   }
 
   // BR-RH-004 (ADR-007) : une déconnexion pendant un service de pointage
@@ -338,6 +369,8 @@ function App() {
           onOpenMobileNav={() => setMobileNavOpen(true)}
           onNavigate={setTab}
           permissions={permissions}
+          onOpenFloating={floating.openWindow}
+          openFloatingIds={floating.windows.map((w) => w.id)}
         />
         <div className="flex-1 overflow-auto">
           {/* CH-031 — une erreur de rendu dans l'onglet actif ne doit plus
@@ -364,6 +397,15 @@ function App() {
                     <DashboardPage
                       onNavigate={setTab}
                       permissions={permissions}
+                      userName={currentUser?.nom}
+                      userRole={currentUser?.role}
+                      onOpenFloating={floating.openWindow}
+                    />
+                  )}
+                  {tab === 'my-activity' && (
+                    <AgentActivityPage
+                      userName={currentUser?.nom}
+                      userRole={currentUser?.role}
                     />
                   )}
                   {tab === 'reservations' && (
@@ -408,6 +450,22 @@ function App() {
           </ErrorBoundary>
         </div>
       </div>
+      <FloatingWindowsHost
+        windows={floating.windows}
+        permissions={permissions}
+        userName={currentUser?.nom}
+        userRole={currentUser?.role}
+        onFocus={floating.focusWindow}
+        onMove={floating.moveWindow}
+        onMinimize={floating.minimizeWindow}
+        onRestore={floating.restoreWindow}
+        onToggleExpand={floating.toggleExpandWindow}
+        onIntegrate={(id, targetTab) => {
+          floating.closeWindow(id);
+          setTab(targetTab);
+        }}
+        onClose={floating.closeWindow}
+      />
       <Toaster />
       <LogoutGuardDialog
         open={logoutGuardOpen}

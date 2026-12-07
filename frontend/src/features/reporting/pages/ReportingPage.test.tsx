@@ -13,12 +13,17 @@ vi.mock('../api', () => ({
   getCashierControl: vi.fn().mockResolvedValue(null),
   getRestaurantPrep: vi.fn().mockResolvedValue(null),
   exportDgiJournal: vi.fn(),
+  getDirectorAgentActivity: vi.fn().mockResolvedValue({
+    agents: [],
+    report: null,
+  }),
 }));
 
 import { ReportingPage } from './ReportingPage';
 import {
   exportDgiJournal,
   getCashierControl,
+  getDirectorAgentActivity,
   getFinancialSummary,
   getMainCourante,
   getPoliceRegister,
@@ -84,6 +89,10 @@ beforeEach(() => {
       diner: 0,
     },
     chambres: [],
+  });
+  vi.mocked(getDirectorAgentActivity).mockResolvedValue({
+    agents: [],
+    report: null,
   });
 });
 
@@ -400,6 +409,127 @@ describe('ReportingPage — Parcours Reporting Directeur (4 onglets)', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: /Année en cours/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('basculer automatiquement le tableau Yield en vue mensuelle au-delà de 31 jours et permet le drill-down journalier paginé', async () => {
+    const previsions = Array.from({ length: 45 }, (_, idx) => {
+      const month = idx < 31 ? '01' : '02';
+      const day = String(idx < 31 ? idx + 1 : idx - 30).padStart(2, '0');
+      return {
+        date: `2026-${month}-${day}`,
+        chambresOccupees: 5,
+        totalChambres: 10,
+        tauxOccupation: 50,
+        prixActuel: '1000.00',
+        recommandation: 'MAINTIEN' as const,
+        ajustementSuggerePct: 0,
+        prixSuggere: '1000.00',
+      };
+    });
+    vi.mocked(getYieldForecast).mockResolvedValue({
+      periode: { dateDebut: '2026-01-01', dateFin: '2026-02-14' },
+      typesChambre: [
+        {
+          roomTypeId: 1,
+          nom: 'Deluxe',
+          totalChambres: 10,
+          tauxOccupationMoyen: 50,
+          previsions,
+        },
+      ],
+    });
+
+    render(<ReportingPage />);
+    fireEvent.click(
+      screen.getByRole('tab', { name: /Pilotage Analytique/i }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Janvier 2026')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Février 2026')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Par mois/i }),
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    // Drill-down sur Janvier 2026 (31 lignes -> paginé à 25/page)
+    fireEvent.click(screen.getByText('Janvier 2026'));
+    await waitFor(() => {
+      expect(screen.getByText('Page 1 / 2')).toBeInTheDocument();
+    });
+    expect(screen.getByText('2026-01-01')).toBeInTheDocument();
+  });
+
+  it('affiche le 5e onglet Performance par Agent avec KPIs et ventilation', async () => {
+    vi.mocked(getDirectorAgentActivity).mockResolvedValue({
+      agents: [
+        {
+          id: 7,
+          nom: 'Nadia Benali',
+          email: 'nadia@makarim.ma',
+          role: 'Réceptionniste',
+        },
+      ],
+      report: {
+        agent: {
+          id: 7,
+          nom: 'Nadia Benali',
+          email: 'nadia@makarim.ma',
+          role: 'Réceptionniste',
+        },
+        periode: { from: '2026-12-01', to: '2026-12-07' },
+        kpis: {
+          totalEncaisse: 5400,
+          nombreEncaissements: 4,
+          reservationsCreees: 3,
+          caReservationsEstime: 6800,
+          checkinsEffectues: 2,
+          notesRestaurant: 1,
+          montantRestaurant: 320,
+          totalActions: 6,
+        },
+        ventilationPaiements: [
+          { mode: 'ESPECES', count: 2, total: 2400 },
+          { mode: 'CARTE', count: 2, total: 3000 },
+        ],
+        reservationsRecentes: [
+          {
+            id: 101,
+            reference: 'RES-2026-0101',
+            guestName: 'Youssef El Idrissi',
+            roomNumber: '204',
+            dateArrivee: '2026-12-05',
+            dateDepart: '2026-12-08',
+            statut: 'CONFIRMEE',
+            montantTotal: 2700,
+          },
+        ],
+        activiteRecente: [
+          {
+            id: '1',
+            action: 'CREATE_RESTAURANT_CHARGE',
+            targetEntity: 'FolioLine',
+            targetId: 12,
+            motif: 'Tajine et thé à la menthe',
+            createdAt: '2026-12-06T13:15:00.000Z',
+          },
+        ],
+      },
+    });
+
+    render(<ReportingPage />);
+    fireEvent.click(
+      screen.getByRole('tab', { name: /Performance par Agent/i }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('5400.00 MAD')).toBeInTheDocument();
+    });
+    expect(screen.getByText('RES-2026-0101')).toBeInTheDocument();
+    expect(screen.getByText('Youssef El Idrissi')).toBeInTheDocument();
+    expect(
+      screen.getByText('Note restaurant enregistrée'),
     ).toBeInTheDocument();
   });
 });

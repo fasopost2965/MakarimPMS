@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -69,66 +69,139 @@ beforeEach(() => {
   vi.mocked(listDepartsDuJour).mockReset().mockResolvedValue([]);
 });
 
-describe('DashboardPage — personnalisation par permissions', () => {
-  it('conserve la sémantique des KPI existants', async () => {
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('DashboardPage — accueil personnalisé Palace 5*', () => {
+  it('affiche « Bonjour, Amine » avant 18h avec le badge de rôle', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(2026, 6, 15, 10, 30, 0));
+
+    render(
+      <DashboardPage
+        onNavigate={vi.fn()}
+        permissions={['dashboard:read']}
+        userName="Amine Bennani"
+        userRole="Directeur général"
+      />,
+    );
+
+    const heading = screen.getByRole('heading', { level: 1 });
+    expect(heading).toHaveTextContent('Bonjour, Amine');
+    expect(screen.getByText('Directeur général')).toBeVisible();
+    await screen.findByText("Taux d'occupation");
+  });
+
+  it('affiche « Bonsoir, Nadia » à partir de 18h', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(2026, 6, 15, 19, 15, 0));
+
+    render(
+      <DashboardPage
+        onNavigate={vi.fn()}
+        permissions={['dashboard:read']}
+        userName="Nadia El Fassi"
+        userRole="Réceptionniste"
+      />,
+    );
+
+    const heading = screen.getByRole('heading', { level: 1 });
+    expect(heading).toHaveTextContent('Bonsoir, Nadia');
+    expect(screen.getByText('Réceptionniste')).toBeVisible();
+    await screen.findByText("Taux d'occupation");
+  });
+
+  it('affiche simplement « Bonjour » si userName n’est pas fourni (rétrocompatibilité)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(2026, 6, 15, 9, 0, 0));
+
+    render(<DashboardPage permissions={['dashboard:read']} />);
+
+    const heading = screen.getByRole('heading', { level: 1 });
+    expect(heading).toHaveTextContent(/^Bonjour$/);
+    await screen.findByText("Taux d'occupation");
+  });
+
+  it('expose les actions rapides filtrées par permissions et le détachement en fenêtre flottante', async () => {
+    const onNavigate = vi.fn();
+    const onOpenFloating = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <DashboardPage
+        onNavigate={onNavigate}
+        onOpenFloating={onOpenFloating}
+        permissions={[
+          'dashboard:read',
+          'reservations:read',
+          'checkin:read',
+          'restaurant:write',
+        ]}
+        userName="Amine"
+      />,
+    );
+
+    await screen.findByText("Taux d'occupation");
+
+    await user.click(
+      screen.getByRole('button', { name: 'Nouvelle réservation' }),
+    );
+    expect(onNavigate).toHaveBeenCalledWith('reservations');
+
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Ouvrir Mini-POS Restaurant en fenêtre flottante',
+      }),
+    );
+    expect(onOpenFloating).toHaveBeenCalledWith('restaurant');
+
+    await user.click(screen.getByRole('button', { name: 'Mon activité' }));
+    expect(onOpenFloating).toHaveBeenCalledWith('my-activity');
+
+    expect(
+      screen.queryByRole('button', { name: 'Housekeeping' }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe('DashboardPage — KPI, Actions prioritaires et états', () => {
+  it('affiche les 4 KPI avec montants en font-mono tabular-nums', async () => {
     render(
       <DashboardPage onNavigate={vi.fn()} permissions={['dashboard:read']} />,
     );
 
     expect(await screen.findByText("Taux d'occupation")).toBeVisible();
     expect(screen.getByText('75%')).toBeVisible();
-    expect(screen.getByText("Arrivées aujourd'hui")).toBeVisible();
-    expect(screen.getByText("Départs aujourd'hui")).toBeVisible();
-    expect(screen.getByText('Chambres à nettoyer')).toBeVisible();
+    expect(
+      screen.getByText('15 / 20 chambres occupées · maintenance incluse'),
+    ).toBeVisible();
+    expect(screen.getByText('Arrivées du jour')).toBeVisible();
+    expect(screen.getByText('Départs du jour')).toBeVisible();
     expect(screen.getByText("Encaissé aujourd'hui")).toBeVisible();
-    expect(screen.getByText('1250.00 MAD')).toBeVisible();
-    expect(screen.getByText('Chambres actuellement occupées')).toBeVisible();
-    expect(screen.getByText('En attente de nettoyage')).toBeVisible();
-    expect(screen.queryByText(/Statut OCCUPEE/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Statut A_NETTOYER/)).not.toBeInTheDocument();
+
+    const montant = screen.getByText('1250.00 MAD');
+    expect(montant.className).toContain('font-mono');
+    expect(montant.className).toContain('tabular-nums');
+    expect(screen.getByText('2 chambres à nettoyer')).toBeVisible();
   });
 
-  it("ne monte aucun module d'Accès rapides sans la permission correspondante", async () => {
-    render(
+  it('affiche des squelettes pendant le chargement, jamais un « Chargement… » brut', () => {
+    vi.mocked(getDashboardResume).mockReturnValue(new Promise(() => {}));
+    const { container } = render(
       <DashboardPage onNavigate={vi.fn()} permissions={['dashboard:read']} />,
     );
 
-    await screen.findByText("Taux d'occupation");
     expect(
-      screen.queryByRole('button', { name: /Réservations/ }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /Séjours \/ Check-in/ }),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText('Accès rapides')).not.toBeInTheDocument();
+      container.querySelectorAll('[data-slot="kpi-card-skeleton"]').length,
+    ).toBe(4);
+    expect(screen.queryByText(/Chargement…/)).not.toBeInTheDocument();
   });
 
-  it('affiche uniquement les modules Accès rapides couverts par les permissions', async () => {
-    render(
-      <DashboardPage
-        onNavigate={vi.fn()}
-        permissions={['dashboard:read', 'reservations:read']}
-      />,
-    );
-
-    expect(
-      await screen.findByRole('button', { name: /Réservations/ }),
-    ).toBeVisible();
-    expect(
-      screen.queryByRole('button', { name: /Séjours \/ Check-in/ }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /Maintenance/ }),
-    ).not.toBeInTheDocument();
-  });
-
-  // DESIGN-010 — la tuile "Facturation" ouvre désormais le vrai module
-  // Billing Center (`billing`, permission `billing:read`) au lieu de
-  // `checkin`. Réception (billing:read absent aujourd'hui, RBAC gelé) ne
-  // doit plus voir cette tuile.
-  it('affiche la tuile Facturation seulement avec billing:read, et navigue vers l’onglet billing', async () => {
+  it('navigue vers Facturation au clic sur la carte Encaissé si billing:read est accordée', async () => {
     const onNavigate = vi.fn();
     const user = userEvent.setup();
+
     render(
       <DashboardPage
         onNavigate={onNavigate}
@@ -136,39 +209,47 @@ describe('DashboardPage — personnalisation par permissions', () => {
       />,
     );
 
-    const tile = await screen.findByRole('button', { name: /Facturation/ });
-    await user.click(tile);
+    await screen.findByText("Encaissé aujourd'hui");
+    await user.click(
+      screen.getByText('Suivi caisse & facturation du jour'),
+    );
     expect(onNavigate).toHaveBeenCalledWith('billing');
   });
 
-  it('masque la tuile Facturation sans billing:read (ex. Réception, checkin:read seul)', async () => {
-    render(
-      <DashboardPage
-        onNavigate={vi.fn()}
-        permissions={['dashboard:read', 'checkin:read']}
-      />,
-    );
-
-    await screen.findByText("Taux d'occupation");
-    expect(
-      screen.queryByRole('button', { name: /Facturation/ }),
-    ).not.toBeInTheDocument();
-  });
-
-  it('navigue vers le bon onglet au clic sur une tuile Accès rapides', async () => {
+  it('affiche les Actions prioritaires du jour et navigue en 1 clic', async () => {
     const onNavigate = vi.fn();
     const user = userEvent.setup();
+    vi.mocked(listTickets).mockResolvedValue([ticket({ priorite: 'URGENTE' })]);
+    vi.mocked(listRooms).mockResolvedValue([
+      room({ id: 1, numero: '204', statut: 'A_NETTOYER' }),
+    ]);
+
     render(
       <DashboardPage
         onNavigate={onNavigate}
-        permissions={['dashboard:read', 'reservations:read']}
+        permissions={[
+          'dashboard:read',
+          'checkin:read',
+          'housekeeping:read',
+          'maintenance:read',
+        ]}
       />,
     );
 
-    await user.click(
-      await screen.findByRole('button', { name: /Réservations/ }),
-    );
-    expect(onNavigate).toHaveBeenCalledWith('reservations');
+    expect(
+      await screen.findByText('Actions prioritaires du jour'),
+    ).toBeVisible();
+    expect(
+      await screen.findByText('Interventions urgentes à traiter'),
+    ).toBeVisible();
+    expect(
+      screen.getByText('Arrivées en attente de check-in'),
+    ).toBeVisible();
+    expect(screen.getByText('Départs à clôturer')).toBeVisible();
+    expect(screen.getByText('Chambres à remettre en état')).toBeVisible();
+
+    await user.click(screen.getByText('Interventions urgentes à traiter'));
+    expect(onNavigate).toHaveBeenCalledWith('maintenance');
   });
 
   it("conserve l'affichage même si le résumé échoue, et permet de relancer", async () => {
@@ -189,68 +270,10 @@ describe('DashboardPage — personnalisation par permissions', () => {
       await screen.findByText('Impossible de charger les indicateurs'),
     ).toBeVisible();
     expect(screen.getByText('Service indisponible')).toBeVisible();
-    // La zone "À traiter" (maintenance) reste indépendante de l'échec du
-    // résumé — même principe que les anciens widgets qu'elle remplace.
-    expect(await screen.findByText(/Climatisation en panne/)).toBeVisible();
 
     await user.click(screen.getByRole('button', { name: 'Réessayer' }));
     await waitFor(() => expect(getDashboardResume).toHaveBeenCalledTimes(2));
     expect(await screen.findByText("Taux d'occupation")).toBeVisible();
-  });
-});
-
-// DESIGN-005 — intégration du Prototype D3 validé : header compact, Accès
-// rapides, grille opérationnelle Chambres / À traiter / Aujourd'hui.
-describe('DashboardPage — DESIGN-005 (intégration D3)', () => {
-  it('affiche une zone supérieure titrée « Dashboard / Vue opérationnelle »', async () => {
-    render(
-      <DashboardPage onNavigate={vi.fn()} permissions={['dashboard:read']} />,
-    );
-    expect(
-      screen.getByRole('heading', { name: 'Dashboard', level: 1 }),
-    ).toBeVisible();
-    expect(screen.getByText('Vue opérationnelle')).toBeVisible();
-    await screen.findByText("Taux d'occupation");
-  });
-
-  it('affiche des squelettes pendant le chargement, jamais un « Chargement… » brut', () => {
-    vi.mocked(getDashboardResume).mockReturnValue(new Promise(() => {}));
-    const { container } = render(
-      <DashboardPage onNavigate={vi.fn()} permissions={['dashboard:read']} />,
-    );
-
-    expect(
-      container.querySelectorAll('[data-slot="kpi-card-skeleton"]').length,
-    ).toBeGreaterThan(0);
-    expect(screen.queryByText(/Chargement…/)).not.toBeInTheDocument();
-  });
-
-  it("qualifie explicitement le taux d'occupation du jour (dénominateur = toutes les chambres)", async () => {
-    render(
-      <DashboardPage onNavigate={vi.fn()} permissions={['dashboard:read']} />,
-    );
-    expect(
-      await screen.findByText('Sur les 20 chambres, maintenance incluse'),
-    ).toBeVisible();
-  });
-
-  it('affiche le montant encaissé en font-mono tabular-nums, sans reformatage', async () => {
-    render(
-      <DashboardPage onNavigate={vi.fn()} permissions={['dashboard:read']} />,
-    );
-    const montant = await screen.findByText('1250.00 MAD');
-    expect(montant.className).toContain('font-mono');
-    expect(montant.className).toContain('tabular-nums');
-  });
-
-  it('ne charge la prévision d’occupation que si reporting:read est accordée', async () => {
-    render(
-      <DashboardPage onNavigate={vi.fn()} permissions={['dashboard:read']} />,
-    );
-    await screen.findByText("Taux d'occupation");
-    expect(
-      screen.queryByText(/Occupation — 7 prochains jours/),
-    ).not.toBeInTheDocument();
   });
 
   it('permet de rafraîchir les indicateurs à la demande', async () => {
@@ -266,54 +289,13 @@ describe('DashboardPage — DESIGN-005 (intégration D3)', () => {
     await waitFor(() => expect(getDashboardResume).toHaveBeenCalledTimes(2));
   });
 
-  it('affiche un badge d’alerte urgente quand un ticket de maintenance urgent existe', async () => {
+  it('affiche le badge urgent et la grille État des chambres / onglet À traiter', async () => {
+    const user = userEvent.setup();
     vi.mocked(listTickets).mockResolvedValue([ticket({ priorite: 'URGENTE' })]);
-    render(
-      <DashboardPage
-        onNavigate={vi.fn()}
-        permissions={['dashboard:read', 'maintenance:read']}
-      />,
-    );
-    expect(await screen.findByText('1 urgent')).toBeVisible();
-  });
-
-  it("n'affiche aucun badge d'alerte sans ticket urgent", async () => {
-    vi.mocked(listTickets).mockResolvedValue([]);
-    render(
-      <DashboardPage
-        onNavigate={vi.fn()}
-        permissions={['dashboard:read', 'maintenance:read']}
-      />,
-    );
-    await screen.findByText("Taux d'occupation");
-    expect(screen.queryByText(/urgent/)).not.toBeInTheDocument();
-  });
-
-  it('affiche la grille État des chambres avec les chambres réelles (housekeeping:read)', async () => {
     vi.mocked(listRooms).mockResolvedValue([
       room({ id: 1, numero: '204', statut: 'A_NETTOYER' }),
     ]);
-    render(
-      <DashboardPage
-        onNavigate={vi.fn()}
-        permissions={['dashboard:read', 'housekeeping:read']}
-      />,
-    );
-    expect(await screen.findByText('État des chambres')).toBeVisible();
-    expect(screen.getAllByText('204').length).toBeGreaterThan(0);
-  });
 
-  it("n'affiche pas la grille de chambres sans housekeeping:read", async () => {
-    render(
-      <DashboardPage onNavigate={vi.fn()} permissions={['dashboard:read']} />,
-    );
-    await screen.findByText("Taux d'occupation");
-    expect(screen.queryByText('État des chambres')).not.toBeInTheDocument();
-  });
-
-  it('énonce en toutes lettres l’absence de ménage ou d’intervention plutôt qu’un simple 0', async () => {
-    vi.mocked(listRooms).mockResolvedValue([]);
-    vi.mocked(listTickets).mockResolvedValue([]);
     render(
       <DashboardPage
         onNavigate={vi.fn()}
@@ -324,13 +306,16 @@ describe('DashboardPage — DESIGN-005 (intégration D3)', () => {
         ]}
       />,
     );
-    expect(
-      await screen.findByText('Toutes les chambres sont traitées.'),
-    ).toBeVisible();
-    expect(screen.getByText('Aucune intervention ouverte.')).toBeVisible();
+
+    expect(await screen.findByText('1 urgent')).toBeVisible();
+    expect(await screen.findByText('État des chambres')).toBeVisible();
+    expect(screen.getAllByText('204').length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole('button', { name: /À traiter/ }));
+    expect(await screen.findByText(/Climatisation en panne/)).toBeVisible();
   });
 
-  it('affiche les arrivées/départs nominatifs du jour (checkin:read)', async () => {
+  it('affiche les arrivées nominatives du jour (checkin:read)', async () => {
     vi.mocked(arrivalsToday).mockResolvedValue([
       {
         id: 1,
@@ -352,14 +337,25 @@ describe('DashboardPage — DESIGN-005 (intégration D3)', () => {
         updatedAt: new Date().toISOString(),
       },
     ] as never);
+
     render(
       <DashboardPage
         onNavigate={vi.fn()}
         permissions={['dashboard:read', 'checkin:read']}
       />,
     );
-    expect(await screen.findByText("Aujourd'hui")).toBeVisible();
-    expect(screen.getByText('Karim Amrani')).toBeVisible();
+
+    expect(await screen.findByText('Karim Amrani')).toBeVisible();
     expect(screen.getByText('Ch. 208')).toBeVisible();
+  });
+
+  it('ne charge la prévision d’occupation que si reporting:read est accordée', async () => {
+    render(
+      <DashboardPage onNavigate={vi.fn()} permissions={['dashboard:read']} />,
+    );
+    await screen.findByText("Taux d'occupation");
+    expect(
+      screen.queryByText(/Occupation — 7 prochains jours/),
+    ).not.toBeInTheDocument();
   });
 });

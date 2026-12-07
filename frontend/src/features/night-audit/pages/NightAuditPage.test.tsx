@@ -16,8 +16,8 @@ vi.mock('../api', () => ({
 }));
 
 import { NightAuditPage } from './NightAuditPage';
-import { getCurrent } from '../api';
-import type { NightAuditCurrent } from '../types';
+import { getCurrent, getHistory } from '../api';
+import type { NightAuditCurrent, NightAuditHistoryEntry } from '../types';
 
 const businessDay: NightAuditCurrent['businessDay'] = {
   id: 1,
@@ -388,5 +388,129 @@ describe('NightAuditPage (ARCH-011A)', () => {
 
     const submit = await screen.findByRole('button', { name: /Clôturer$/ });
     expect(submit).toBeDisabled();
+  });
+
+  it('affiche le stepper 4 étapes, les 4 KPI et traduit les codes techniques en français', async () => {
+    vi.mocked(getCurrent).mockResolvedValue(
+      makeCurrent({
+        run: {
+          id: 10,
+          businessDayId: 1,
+          businessDay,
+          status: 'EXCEPTIONS',
+          startedAt: '2026-08-15T20:00:00.000Z',
+          startedByUserId: 1,
+          completedAt: null,
+          failedAt: null,
+          error: null,
+          reportVersion: null,
+          reportSnapshot: null,
+          steps: [],
+          exceptions: [
+            {
+              id: 1,
+              runId: 10,
+              code: 'ARRIVALS_UNRESOLVED',
+              severity: 'BLOCKER',
+              entityType: 'Reservation',
+              entityId: 5,
+              status: 'OPEN',
+              message: 'Réservation #5 attendue aujourd’hui.',
+              detectedAt: '2026-08-15T20:00:00.000Z',
+              resolvedAt: null,
+              acknowledgedAt: null,
+              acknowledgedByUserId: null,
+              acknowledgementReason: null,
+            },
+            {
+              id: 2,
+              runId: 10,
+              code: 'POLICE_RECORD_MISSING',
+              severity: 'WARNING',
+              entityType: 'Stay',
+              entityId: 7,
+              status: 'OPEN',
+              message: 'Fiche de police manquante pour le séjour #7.',
+              detectedAt: '2026-08-15T20:00:00.000Z',
+              resolvedAt: null,
+              acknowledgedAt: null,
+              acknowledgedByUserId: null,
+              acknowledgementReason: null,
+            },
+          ],
+        },
+      }),
+    );
+    vi.mocked(getHistory).mockResolvedValue([]);
+
+    render(
+      <NightAuditPage permissions={['night-audit:read', 'night-audit:run']} />,
+    );
+
+    expect(
+      await screen.findByText('Clôture de Nuit · Night Audit'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Date comptable active')).toBeInTheDocument();
+    expect(screen.getByText('Pré-contrôles')).toBeInTheDocument();
+    expect(screen.getByText('Traitement des exceptions')).toBeInTheDocument();
+    expect(screen.getByText('Passage de nuit')).toBeInTheDocument();
+    expect(screen.getByText('Journée clôturée')).toBeInTheDocument();
+
+    // Codes traduits en français (aucun code brut anglais)
+    expect(screen.getByText('Arrivée non résolue')).toBeInTheDocument();
+    expect(screen.getByText('Fiche de police manquante')).toBeInTheDocument();
+    expect(screen.getByText('Ouvert')).toBeInTheDocument();
+    expect(screen.queryByText('ARRIVALS_UNRESOLVED')).not.toBeInTheDocument();
+    expect(screen.queryByText('POLICE_RECORD_MISSING')).not.toBeInTheDocument();
+  });
+
+  it('pagine l’historique des clôtures par 25 lignes par page', async () => {
+    const mockHistory: NightAuditHistoryEntry[] = Array.from(
+      { length: 30 },
+      (_, i) => ({
+        id: i + 1,
+        date: `2026-07-${String(30 - i).padStart(2, '0')}`,
+        status: 'CLOSED',
+        openedAt: '2026-07-01T00:00:00.000Z',
+        openedByUserId: 1,
+        closedAt: '2026-07-02T01:00:00.000Z',
+        closedByUserId: 1,
+        source: 'NIGHT_AUDIT',
+        nightAuditRuns: [
+          {
+            id: 100 + i,
+            status: 'COMPLETED',
+            completedAt: '2026-07-02T01:00:00.000Z',
+            reportVersion: 1,
+          },
+        ],
+      }),
+    );
+
+    vi.mocked(getCurrent).mockResolvedValue(makeCurrent());
+    vi.mocked(getHistory).mockResolvedValue(mockHistory);
+    const user = userEvent.setup();
+
+    render(<NightAuditPage permissions={['night-audit:read']} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('2026-08-15')).toBeInTheDocument();
+    });
+
+    await user.click(
+      screen.getByRole('tab', { name: /Historique des clôtures/i }),
+    );
+
+    expect(
+      await screen.findByText(/30 journée\(s\) archivée\(s\) · Page 1 sur 2/),
+    ).toBeInTheDocument();
+    expect(screen.getByText('2026-07-30')).toBeInTheDocument();
+    expect(screen.queryByText('2026-07-01')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Suivant/i }));
+    expect(
+      await screen.findByText(/30 journée\(s\) archivée\(s\) · Page 2 sur 2/),
+    ).toBeInTheDocument();
+    expect(screen.getByText('2026-07-01')).toBeInTheDocument();
   });
 });

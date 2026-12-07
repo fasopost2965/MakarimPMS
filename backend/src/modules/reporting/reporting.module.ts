@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { ReportingController } from './reporting.controller';
+import { AgentActivityService } from './agent-activity.service';
 import { FinancialReportingService } from './financial-reporting.service';
 import { PoliceReportService } from './police-report.service';
 import { YieldManagementService } from './yield-management.service';
@@ -25,6 +26,7 @@ import { REPORTING_QUEUE } from './queues/reporting-job.types';
   ],
   controllers: [ReportingController],
   providers: [
+    AgentActivityService,
     FinancialReportingService,
     PoliceReportService,
     YieldManagementService,

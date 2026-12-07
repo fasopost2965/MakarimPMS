@@ -16,35 +16,59 @@ import { CANAL_LABEL } from '../reservation-presentation';
 import type { Reservation, Room } from '../types';
 import type { CreateReservationSelection } from './CreateReservationDialog';
 
-// DESIGN-007 — vue Planning validée sur Prototype C2 : présentation resserrée
-// à 7 jours + navigation ←/Aujourd'hui/→ (mission §5). La mécanique
-// (sélection de plage à la souris, glisser-déposer, revalidation serveur de
-// disponibilité côté ReservationsCalendarPage) est reprise EXACTEMENT de
-// l'ancien PlanningGrid — extraite ici telle quelle, aucune réécriture de
-// logique métier.
-const VISIBLE_DAYS = 7;
-const ROW_HEIGHT = 52;
-const LABEL_COL_WIDTH = 154;
+export type PlanningWindowDays = 7 | 14 | 30;
+
+const WINDOW_OPTIONS: PlanningWindowDays[] = [7, 14, 30];
+const ROW_HEIGHT = 54;
+const LABEL_COL_WIDTH = 164;
 
 const CANAL_BAR_CLASS: Record<Reservation['canal'], string> = {
-  DIRECT: 'border-[#1E2D6B]/30 bg-[#1E2D6B] text-white shadow-xs',
-  WALK_IN: 'border-[#1B6B63]/30 bg-[#1B6B63] text-white shadow-xs',
-  BOOKING_COM: 'border-[#1C6EA4]/30 bg-[#1C6EA4] text-white shadow-xs',
-  EXPEDIA: 'border-[#C29B59]/40 bg-[#C29B59] text-[#141C2F] shadow-xs',
-  AIRBNB: 'border-[#B83227]/30 bg-[#B83227] text-white shadow-xs',
+  DIRECT: 'border-[#1E2D6B]/40 bg-[#1E2D6B] text-white shadow-xs',
+  WALK_IN: 'border-[#1B6B63]/40 bg-[#1B6B63] text-white shadow-xs',
+  BOOKING_COM: 'border-[#1C6EA4]/40 bg-[#1C6EA4] text-white shadow-xs',
+  EXPEDIA: 'border-[#C29B59]/60 bg-[#C29B59] text-[#141C2F] shadow-xs',
+  AIRBNB: 'border-[#B83227]/40 bg-[#B83227] text-white shadow-xs',
+};
+
+const STATUS_DOT_CLASS: Record<Reservation['statut'], string> = {
+  CONFIRMEE: 'bg-emerald-300',
+  TRANSFORMEE_EN_SEJOUR: 'bg-[#E6D2A8]',
+  ANNULEE: 'bg-rose-300',
+  NO_SHOW: 'bg-amber-300',
 };
 
 const ROOM_MICRO_STATUT: Record<
   Room['statut'],
   { label: string; className: string }
 > = {
-  LIBRE_PROPRE: { label: 'PROPRE', className: 'text-emerald-700' },
-  OCCUPEE: { label: 'OCCUPÉE', className: 'text-slate-700' },
-  RESERVEE: { label: 'RÉSERVÉE', className: 'text-sky-700' },
-  DEPART_PREVU: { label: 'DÉPART', className: 'text-indigo-700' },
-  A_NETTOYER: { label: 'SALE', className: 'text-amber-700' },
-  EN_NETTOYAGE: { label: 'MÉNAGE', className: 'text-violet-700' },
-  EN_MAINTENANCE: { label: 'PANNE', className: 'text-rose-700' },
+  LIBRE_PROPRE: {
+    label: 'PROPRE',
+    className: 'bg-[#E8F5EE] text-[#154A34]',
+  },
+  OCCUPEE: {
+    label: 'OCCUPÉE',
+    className: 'bg-[#EAEFF9] text-[#1E2D6B]',
+  },
+  RESERVEE: {
+    label: 'RÉSERVÉE',
+    className: 'bg-[#E9F3FC] text-[#144369]',
+  },
+  DEPART_PREVU: {
+    label: 'DÉPART',
+    className: 'bg-[#ECEFFE] text-[#1E2D6B]',
+  },
+  A_NETTOYER: {
+    label: 'SALE',
+    className: 'bg-[#FEF4E1] text-[#7D4508]',
+  },
+  EN_NETTOYAGE: {
+    label: 'MÉNAGE',
+    className: 'bg-[#F1ECFE] text-[#4C2EA3]',
+  },
+  EN_MAINTENANCE: {
+    label: 'PANNE',
+    className: 'bg-[#FDECEB] text-[#8F241D]',
+  },
 };
 
 interface Selecting {
@@ -58,6 +82,10 @@ interface Props {
   reservations: Reservation[];
   canWrite: boolean;
   canDelete: boolean;
+  windowStart?: Date;
+  windowDays?: PlanningWindowDays;
+  onWindowStartChange?: (next: Date) => void;
+  onWindowDaysChange?: (days: PlanningWindowDays) => void;
   onView: (reservation: Reservation) => void;
   onCancel: (reservation: Reservation) => void;
   onDrop: (
@@ -73,31 +101,58 @@ export function ReservationsPlanningView({
   reservations,
   canWrite,
   canDelete,
+  windowStart: controlledStart,
+  windowDays: controlledDays,
+  onWindowStartChange,
+  onWindowDaysChange,
   onView,
   onCancel,
   onDrop,
   onCreateSelection,
 }: Props) {
-  const [windowStart, setWindowStart] = useState(() => startOfDay(new Date()));
+  const [internalStart, setInternalStart] = useState(() =>
+    startOfDay(new Date()),
+  );
+  const [internalDays, setInternalDays] = useState<PlanningWindowDays>(7);
   const [selecting, setSelecting] = useState<Selecting | null>(null);
   const selectingRef = useRef<Selecting | null>(null);
   const roomsRef = useRef<Room[]>(rooms);
   const daysRef = useRef<Date[]>([]);
 
-  const days = getDateRange(windowStart, VISIBLE_DAYS);
+  const windowStart = controlledStart ?? internalStart;
+  const windowDays = controlledDays ?? internalDays;
+
+  const updateWindowStart = (next: Date) => {
+    if (onWindowStartChange) {
+      onWindowStartChange(next);
+    } else {
+      setInternalStart(next);
+    }
+  };
+
+  const updateWindowDays = (next: PlanningWindowDays) => {
+    if (onWindowDaysChange) {
+      onWindowDaysChange(next);
+    } else {
+      setInternalDays(next);
+    }
+  };
+
+  const days = getDateRange(windowStart, windowDays);
   useEffect(() => {
     roomsRef.current = rooms;
   }, [rooms]);
   useEffect(() => {
     daysRef.current = days;
   }, [days]);
-  const windowEnd = addDays(windowStart, VISIBLE_DAYS);
+
+  const windowEnd = addDays(windowStart, windowDays);
   const visibleReservations = reservations.filter(
     (reservation) =>
       new Date(reservation.dateArrivee) < windowEnd &&
       new Date(reservation.dateDepart) > windowStart,
   );
-  const periodLabel = `${toISODate(windowStart)} → ${toISODate(addDays(windowStart, VISIBLE_DAYS - 1))}`;
+  const periodLabel = `${toISODate(windowStart)} → ${toISODate(addDays(windowStart, windowDays - 1))}`;
 
   const beginSelection = useCallback((roomId: number, dayIndex: number) => {
     const initial = { roomId, startIdx: dayIndex, endIdx: dayIndex };
@@ -125,47 +180,81 @@ export function ReservationsPlanningView({
   }, []);
 
   return (
-    <Card className="overflow-hidden">
-      <CardContent className="gap-3 p-3">
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="icon-lg"
-            aria-label="Période précédente"
-            onClick={() =>
-              setWindowStart((date) => addDays(date, -VISIBLE_DAYS))
-            }
+    <Card className="min-w-0 overflow-hidden rounded-2xl border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
+      <CardContent className="flex min-w-0 flex-col gap-3 p-3.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              className="border-[#E6E0D4] bg-white hover:bg-[#FAF8F4]"
+              aria-label="Période précédente"
+              onClick={() =>
+                updateWindowStart(addDays(windowStart, -windowDays))
+              }
+            >
+              <ChevronLeft className="size-4" />
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="border-[#E6E0D4] bg-white text-xs font-semibold text-[#1E2D6B] hover:bg-[#FAF8F4]"
+              onClick={() => updateWindowStart(startOfDay(new Date()))}
+            >
+              Aujourd&apos;hui
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              className="border-[#E6E0D4] bg-white hover:bg-[#FAF8F4]"
+              aria-label="Période suivante"
+              onClick={() =>
+                updateWindowStart(addDays(windowStart, windowDays))
+              }
+            >
+              <ChevronRight className="size-4" />
+            </Button>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Durée de la fenêtre du planning"
+            className="flex items-center gap-1 rounded-xl border border-[#E6E0D4] bg-[#FAF8F4] p-0.5"
           >
-            <ChevronLeft />
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => setWindowStart(startOfDay(new Date()))}
-          >
-            Aujourd'hui
-          </Button>
-          <Button
-            variant="outline"
-            size="icon-lg"
-            aria-label="Période suivante"
-            onClick={() =>
-              setWindowStart((date) => addDays(date, VISIBLE_DAYS))
-            }
-          >
-            <ChevronRight />
-          </Button>
-          <span className="text-muted-foreground ml-2 hidden text-sm font-semibold sm:inline">
+            {WINDOW_OPTIONS.map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                aria-pressed={windowDays === opt}
+                onClick={() => updateWindowDays(opt)}
+                className={cn(
+                  'cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors',
+                  windowDays === opt
+                    ? 'bg-[#1E2D6B] text-white shadow-xs'
+                    : 'text-[#535C6E] hover:text-[#141C2F]',
+                )}
+              >
+                {opt} jours
+              </button>
+            ))}
+          </div>
+
+          <span className="font-mono text-xs font-semibold text-[#535C6E] tabular-nums">
             {periodLabel}
           </span>
+
           {canWrite && (
-            <span className="text-muted-foreground ml-auto hidden text-xs md:inline">
-              Glissez sur une zone vide pour créer · déplacez uniquement les
-              réservations confirmées
+            <span className="ml-auto hidden text-xs text-[#535C6E] xl:inline">
+              Glissez sur une zone vide pour créer · déplacez les réservations
+              confirmées
             </span>
           )}
         </div>
 
-        <div className="max-h-[60vh] min-h-0 overflow-auto rounded-lg border select-none">
+        <div className="max-h-[60vh] min-h-0 w-full overflow-auto rounded-xl border border-[#E6E0D4] select-none">
           <PlanningGrid
             rooms={rooms}
             reservations={visibleReservations}
@@ -215,13 +304,16 @@ function PlanningGrid({
   onView: (reservation: Reservation) => void;
   onCancel: (reservation: Reservation) => void;
 }) {
-  const columns = `${LABEL_COL_WIDTH}px repeat(${VISIBLE_DAYS}, minmax(90px, 1fr))`;
+  const minCellWidth = days.length > 14 ? 64 : days.length > 7 ? 80 : 104;
+  const columns = `${LABEL_COL_WIDTH}px repeat(${days.length}, minmax(${minCellWidth}px, 1fr))`;
+  const minGridWidth = LABEL_COL_WIDTH + days.length * minCellWidth;
+
   return (
     <div
-      className="grid min-w-[720px]"
-      style={{ gridTemplateColumns: columns }}
+      className="grid"
+      style={{ gridTemplateColumns: columns, minWidth: `${minGridWidth}px` }}
     >
-      <div className="sticky top-0 left-0 z-30 flex items-center border-r border-b bg-surface-2 px-3 text-xs font-bold tracking-wide uppercase">
+      <div className="sticky top-0 left-0 z-30 flex items-center border-r border-b border-[#E6E0D4] bg-[#F6F2EA] px-3 text-xs font-bold tracking-wide text-[#1E2D6B] uppercase">
         Chambre
       </div>
       {days.map((day) => {
@@ -231,18 +323,18 @@ function PlanningGrid({
           <div
             key={toISODate(day)}
             className={cn(
-              'sticky top-0 z-20 border-b border-l px-1 py-2 text-center text-xs font-semibold capitalize',
+              'sticky top-0 z-20 border-b border-l border-[#E6E0D4] px-1 py-2 text-center text-xs font-semibold capitalize',
               today
                 ? 'bg-[#EAEFF9] text-[#1E2D6B]'
                 : weekend
-                  ? 'bg-[#F7EFE0]/70 text-[#7D5E29]'
-                  : 'bg-[#F6F2EA] text-[#535C6E]',
+                  ? 'bg-[#F7EFE0]/80 text-[#7D5E29]'
+                  : 'bg-[#FAF8F4] text-[#535C6E]',
             )}
           >
             {formatDayLabel(day)}
             {today && (
-              <span className="mt-1 block text-[10px] font-bold uppercase">
-                Aujourd'hui
+              <span className="mt-0.5 block text-[10px] font-bold tracking-wider uppercase">
+                Aujourd&apos;hui
               </span>
             )}
           </div>
@@ -268,22 +360,28 @@ function PlanningGrid({
               placement: { startIndex: number; span: number };
             } => item.placement !== null,
           );
+        const micro = ROOM_MICRO_STATUT[room.statut];
         return (
           <div key={room.id} className="contents">
             <div
-              className="sticky left-0 z-10 flex items-center justify-between gap-2 border-r border-b bg-surface px-3"
+              className="sticky left-0 z-10 flex items-center justify-between gap-2 border-r border-b border-[#E6E0D4] bg-[#FAF8F4] px-3"
               style={{ height: ROW_HEIGHT }}
             >
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <p className="text-sm font-bold tabular-nums">{room.numero}</p>
+                  <p className="text-sm font-bold text-[#141C2F] tabular-nums">
+                    {room.numero}
+                  </p>
                   <span
-                    className={`text-[10px] font-bold tracking-wide uppercase ${ROOM_MICRO_STATUT[room.statut].className}`}
+                    className={cn(
+                      'rounded px-1.5 py-0.5 text-[9.5px] font-bold tracking-wide uppercase',
+                      micro.className,
+                    )}
                   >
-                    {ROOM_MICRO_STATUT[room.statut].label}
+                    {micro.label}
                   </span>
                 </div>
-                <p className="text-muted-foreground truncate text-xs">
+                <p className="truncate text-xs text-[#535C6E]">
                   {room.roomType.nom}
                 </p>
               </div>
@@ -299,15 +397,13 @@ function PlanningGrid({
               );
               const today = isSameDay(day, new Date());
               return (
-                // Les cellules portent le geste spatial souris existant
-                // (sélection de plage + drop). Le mobile utilise l'agenda.
                 // eslint-disable-next-line jsx-a11y/no-static-element-interactions
                 <div
                   key={toISODate(day)}
                   className={cn(
-                    'relative border-b border-l transition-colors duration-[var(--duration-fast)]',
-                    today && 'bg-primary/3',
-                    canWrite && !reservationHere && 'hover:bg-primary-soft/60',
+                    'relative border-b border-l border-[#E6E0D4]/80 bg-white transition-colors duration-[var(--duration-fast)]',
+                    today && 'bg-[#EAEFF9]/30',
+                    canWrite && !reservationHere && 'hover:bg-[#F7EFE0]/50',
                   )}
                   style={{ height: ROW_HEIGHT }}
                   onMouseDown={() =>
@@ -326,14 +422,14 @@ function PlanningGrid({
                   onDragOver={(event) => {
                     if (canWrite) {
                       event.preventDefault();
-                      event.currentTarget.classList.add('bg-primary-soft');
+                      event.currentTarget.classList.add('bg-[#EAEFF9]');
                     }
                   }}
                   onDragLeave={(event) =>
-                    event.currentTarget.classList.remove('bg-primary-soft')
+                    event.currentTarget.classList.remove('bg-[#EAEFF9]')
                   }
                   onDrop={(event) => {
-                    event.currentTarget.classList.remove('bg-primary-soft');
+                    event.currentTarget.classList.remove('bg-[#EAEFF9]');
                     if (!canWrite) return;
                     event.preventDefault();
                     const id = Number(event.dataTransfer.getData('text/plain'));
@@ -345,7 +441,7 @@ function PlanningGrid({
                       Math.min(selecting.startIdx, selecting.endIdx) &&
                     dayIndex <=
                       Math.max(selecting.startIdx, selecting.endIdx) && (
-                      <div className="absolute inset-1 rounded bg-primary/20 ring-1 ring-primary/40" />
+                      <div className="absolute inset-1 rounded-lg bg-[#1E2D6B]/15 ring-1 ring-[#1E2D6B]/40" />
                     )}
                   {visible && (
                     <ReservationBar
@@ -407,21 +503,30 @@ function ReservationBar({
         }
       }}
       className={cn(
-        'absolute inset-y-1 left-1 z-10 flex min-w-0 items-center justify-between gap-1 overflow-hidden rounded-md border px-2 text-xs font-semibold shadow-sm transition-[box-shadow,transform] duration-[var(--duration-fast)] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none hover:-translate-y-px hover:shadow-[var(--shadow-card-hover)]',
+        'absolute inset-y-1.5 left-1 z-10 flex min-w-0 items-center justify-between gap-1.5 overflow-hidden rounded-lg border px-2.5 text-xs font-semibold shadow-xs transition-[box-shadow,transform] duration-[var(--duration-fast)] focus-visible:ring-3 focus-visible:ring-[#C29B59]/60 focus-visible:outline-none hover:-translate-y-px hover:shadow-[var(--shadow-card-hover)]',
         CANAL_BAR_CLASS[reservation.canal],
         canMove ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer',
         disablePointerEvents && 'pointer-events-none',
       )}
       style={{ width: `calc(${span * 100}% - 6px)` }}
-      title={`${reservation.guest.nom} ${reservation.guest.prenom} · ${CANAL_LABEL[reservation.canal]} · ${reservation.dateArrivee.slice(0, 10)} → ${reservation.dateDepart.slice(0, 10)}`}
+      title={`${reservation.guest.nom} ${reservation.guest.prenom} · Réf #${reservation.id} · ${CANAL_LABEL[reservation.canal]} · ${reservation.dateArrivee.slice(0, 10)} → ${reservation.dateDepart.slice(0, 10)}`}
     >
-      <span className="truncate">
-        {reservation.guest.nom} {reservation.guest.prenom}
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span
+          aria-hidden="true"
+          className={cn(
+            'size-1.5 shrink-0 rounded-full',
+            STATUS_DOT_CLASS[reservation.statut],
+          )}
+        />
+        <span className="truncate">
+          {reservation.guest.nom} {reservation.guest.prenom}
+        </span>
       </span>
       {canCancel && (
         <button
           type="button"
-          className="flex size-8 shrink-0 items-center justify-center rounded-full text-current hover:bg-surface/50"
+          className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-current hover:bg-black/15"
           onClick={(event) => {
             event.stopPropagation();
             onCancel();

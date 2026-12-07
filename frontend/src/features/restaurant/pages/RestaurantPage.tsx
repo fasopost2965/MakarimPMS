@@ -41,11 +41,11 @@ interface MiniPosPreset {
 }
 
 const MINI_POS_PRESETS: readonly MiniPosPreset[] = [
-  { id: 'petit-dejeuner', label: 'Petit-déjeuner', amount: '90' },
-  { id: 'dejeuner', label: 'Déjeuner menu', amount: '180' },
+  { id: 'petit-dejeuner', label: 'Petit-déjeuner Palace', amount: '90' },
+  { id: 'dejeuner', label: 'Déjeuner / Tajine', amount: '180' },
   { id: 'diner', label: 'Dîner Palace', amount: '260' },
-  { id: 'cafe-the', label: 'Café / Thé', amount: '35' },
-  { id: 'boisson', label: 'Eau / Boisson', amount: '25' },
+  { id: 'cafe-the', label: 'Thé à la menthe / Café', amount: '35' },
+  { id: 'boisson', label: 'Jus frais / Eau', amount: '25' },
   { id: 'room-service', label: 'Room Service', amount: '150' },
 ];
 
@@ -840,7 +840,7 @@ function AddChargeForm({ open, stay, onClose, onDone }: AddChargeFormProps) {
           id="commentaire"
           value={commentaire}
           onChange={(e) => setCommentaire(e.target.value)}
-          placeholder="Ex. Table terrasse, sans alcool…"
+          placeholder="Ex. Table terrasse, sans sucre, allergie noix…"
         />
       </div>
 
