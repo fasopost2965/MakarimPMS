@@ -139,7 +139,7 @@ export function FormModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className={cn(
-          'flex max-h-[88vh] flex-col gap-0 overflow-hidden border border-[#E6E0D4] bg-white p-0 shadow-[0_20px_50px_-14px_rgba(30,45,107,0.22)]',
+          'z-50 flex max-h-[88vh] flex-col gap-0 overflow-hidden border border-[#E6E0D4] bg-white p-0 shadow-[0_20px_50px_-14px_rgba(30,45,107,0.22)]',
           SIZE_CLASSES[size],
           className,
         )}

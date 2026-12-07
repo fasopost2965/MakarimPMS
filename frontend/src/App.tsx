@@ -1,4 +1,11 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useState,
+  type ComponentType,
+} from 'react';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Toaster } from '@/components/ui/toast';
 import { LogoutGuardDialog } from '@/features/hr/components/LogoutGuardDialog';
@@ -20,7 +27,11 @@ import defaultLogoUrl from '@/assets/brand/logo-makarim-mark.png';
 // découper.
 const ReservationsCalendarPage = lazy(() =>
   import('@/features/reservations/pages/ReservationsCalendarPage').then(
-    (m) => ({ default: m.ReservationsCalendarPage }),
+    (m) => ({
+      default: m.ReservationsCalendarPage as ComponentType<
+        WithNavigationIntent<{ permissions: string[] }>
+      >,
+    }),
   ),
 );
 const GroupsPage = lazy(() =>
@@ -35,7 +46,11 @@ const CheckinPage = lazy(() =>
 );
 const HousekeepingPage = lazy(() =>
   import('@/features/housekeeping/pages/HousekeepingPage').then((m) => ({
-    default: m.HousekeepingPage,
+    default: m.HousekeepingPage as ComponentType<
+      WithNavigationIntent<
+        Parameters<typeof m.HousekeepingPage>[0]
+      >
+    >,
   })),
 );
 const DashboardPage = lazy(() =>
@@ -107,7 +122,9 @@ const DocumentOcrPage = lazy(() =>
 // registre transversal.
 const BillingPage = lazy(() =>
   import('@/features/billing/pages/BillingPage').then((m) => ({
-    default: m.BillingPage,
+    default: m.BillingPage as ComponentType<
+      WithNavigationIntent<{ permissions: string[] | null }>
+    >,
   })),
 );
 // ARCH-011A — Business Date + Night Audit.
@@ -123,7 +140,16 @@ const AgentActivityPage = lazy(() =>
 );
 import { AppSidebar } from '@/components/layout/AppSidebar';
 import { AppTopbar } from '@/components/layout/AppTopbar';
+import { AppFooter } from '@/components/layout/AppFooter';
+import type { NavigationIntent } from '@/components/layout/GlobalSearch';
 import { NAV_ITEMS } from '@/components/layout/nav-items';
+
+export type { NavigationIntent };
+
+type WithNavigationIntent<P = Record<string, never>> = P & {
+  navigationIntent?: NavigationIntent | null;
+  onClearNavigationIntent?: () => void;
+};
 import {
   FloatingWindowsHost,
   useFloatingWindows,
@@ -165,6 +191,15 @@ type AuthScreen = 'login' | 'forgot-password';
 // tant qu'il n'y a pas d'URL profonde à adresser.
 function App() {
   const [tab, setTab] = useState<Tab>('dashboard');
+  const [navigationIntent, setNavigationIntent] =
+    useState<NavigationIntent | null>(null);
+  const handleNavigateIntent = useCallback((intent: NavigationIntent) => {
+    setTab(intent.tab);
+    setNavigationIntent(intent);
+  }, []);
+  const clearNavigationIntent = useCallback(() => {
+    setNavigationIntent(null);
+  }, []);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   // CH-034 — tiroir de navigation mobile (docs/audits/PHASE_11_FRONTEND_QUALITE.md
   // §4.7), distinct de `sidebarCollapsed` (mode icônes seules, desktop
@@ -235,6 +270,7 @@ function App() {
       setAuthScreen('login');
       setPermissions(null);
       setCurrentUser(null);
+      setNavigationIntent(null);
       closeAllFloating();
     });
   }, [closeAllFloating]);
@@ -308,6 +344,7 @@ function App() {
     setLogoutGuardOpen(false);
     setPermissions(null);
     setCurrentUser(null);
+    setNavigationIntent(null);
     floating.closeAll();
   }
 
@@ -368,86 +405,116 @@ function App() {
           onLogout={handleLogout}
           onOpenMobileNav={() => setMobileNavOpen(true)}
           onNavigate={setTab}
+          onNavigateIntent={handleNavigateIntent}
           permissions={permissions}
           onOpenFloating={floating.openWindow}
           openFloatingIds={floating.windows.map((w) => w.id)}
         />
         <div className="flex-1 overflow-auto">
-          {/* CH-031 — une erreur de rendu dans l'onglet actif ne doit plus
-              jamais faire tomber toute l'application (docs/audits/
-              PHASE_11_FRONTEND_QUALITE.md §4.5). resetKey=tab : changer
-              d'onglet réarme automatiquement la limite, même sans passer
-              par le bouton « Revenir au tableau de bord ». */}
-          <ErrorBoundary resetKey={tab} onReset={() => setTab('dashboard')}>
-            {/* CH-030 — état de chargement explicite pendant le
-                téléchargement du chunk de l'onglet (EXIGENCES_UX.md :
-                jamais un écran blanc), même patron textuel que les états
-                `loading` déjà en place dans chaque écran (ex.
-                HousekeepingPage). */}
-            <Suspense
-              fallback={
-                <p className="text-muted-foreground p-6 text-sm">Chargement…</p>
-              }
-            >
-              {permissions === null ? (
-                <p className="text-muted-foreground p-6 text-sm">Chargement…</p>
-              ) : (
-                <>
-                  {tab === 'dashboard' && (
-                    <DashboardPage
-                      onNavigate={setTab}
-                      permissions={permissions}
-                      userName={currentUser?.nom}
-                      userRole={currentUser?.role}
-                      onOpenFloating={floating.openWindow}
-                    />
+          <div className="flex min-h-full flex-col">
+            <div className="flex-1">
+              {/* CH-031 — une erreur de rendu dans l'onglet actif ne doit plus
+                  jamais faire tomber toute l'application (docs/audits/
+                  PHASE_11_FRONTEND_QUALITE.md §4.5). resetKey=tab : changer
+                  d'onglet réarme automatiquement la limite, même sans passer
+                  par le bouton « Revenir au tableau de bord ». */}
+              <ErrorBoundary resetKey={tab} onReset={() => setTab('dashboard')}>
+                {/* CH-030 — état de chargement explicite pendant le
+                    téléchargement du chunk de l'onglet (EXIGENCES_UX.md :
+                    jamais un écran blanc), même patron textuel que les états
+                    `loading` déjà en place dans chaque écran (ex.
+                    HousekeepingPage). */}
+                <Suspense
+                  fallback={
+                    <p className="text-muted-foreground p-6 text-sm">
+                      Chargement…
+                    </p>
+                  }
+                >
+                  {permissions === null ? (
+                    <p className="text-muted-foreground p-6 text-sm">
+                      Chargement…
+                    </p>
+                  ) : (
+                    <>
+                      {tab === 'dashboard' && (
+                        <DashboardPage
+                          onNavigate={setTab}
+                          permissions={permissions}
+                          userName={currentUser?.nom}
+                          userRole={currentUser?.role}
+                          onOpenFloating={floating.openWindow}
+                        />
+                      )}
+                      {tab === 'my-activity' && (
+                        <AgentActivityPage
+                          userName={currentUser?.nom}
+                          userRole={currentUser?.role}
+                        />
+                      )}
+                      {tab === 'reservations' && (
+                        <ReservationsCalendarPage
+                          permissions={permissions}
+                          navigationIntent={navigationIntent}
+                          onClearNavigationIntent={clearNavigationIntent}
+                        />
+                      )}
+                      {tab === 'groups' && <GroupsPage />}
+                      {tab === 'checkin' && (
+                        <CheckinPage
+                          permissions={permissions}
+                          onNavigate={setTab}
+                        />
+                      )}
+                      {tab === 'housekeeping' && (
+                        <HousekeepingPage
+                          permissions={permissions}
+                          onNavigate={setTab}
+                          navigationIntent={navigationIntent}
+                          onClearNavigationIntent={clearNavigationIntent}
+                        />
+                      )}
+                      {tab === 'maintenance' && <MaintenancePage />}
+                      {tab === 'restaurant' && <RestaurantPage />}
+                      {tab === 'guests' && (
+                        <GuestsPage
+                          navigationIntent={navigationIntent}
+                          onClearNavigationIntent={clearNavigationIntent}
+                        />
+                      )}
+                      {tab === 'companies' && (
+                        <CompaniesPage
+                          navigationIntent={navigationIntent}
+                          onClearNavigationIntent={clearNavigationIntent}
+                        />
+                      )}
+                      {tab === 'parameters' && (
+                        <ParametersPage onBrandingUpdated={setBranding} />
+                      )}
+                      {tab === 'hr' && <HrPage />}
+                      {tab === 'stock' && <StockPage />}
+                      {tab === 'purchase-orders' && <PurchaseOrdersPage />}
+                      {tab === 'reporting' && <ReportingPage />}
+                      {tab === 'notifications' && <NotificationsPage />}
+                      {tab === 'audit' && <AuditPage />}
+                      {tab === 'document-ocr' && <DocumentOcrPage />}
+                      {tab === 'billing' && (
+                        <BillingPage
+                          permissions={permissions}
+                          navigationIntent={navigationIntent}
+                          onClearNavigationIntent={clearNavigationIntent}
+                        />
+                      )}
+                      {tab === 'night-audit' && (
+                        <NightAuditPage permissions={permissions} />
+                      )}
+                    </>
                   )}
-                  {tab === 'my-activity' && (
-                    <AgentActivityPage
-                      userName={currentUser?.nom}
-                      userRole={currentUser?.role}
-                    />
-                  )}
-                  {tab === 'reservations' && (
-                    <ReservationsCalendarPage permissions={permissions} />
-                  )}
-                  {tab === 'groups' && <GroupsPage />}
-                  {tab === 'checkin' && (
-                    <CheckinPage
-                      permissions={permissions}
-                      onNavigate={setTab}
-                    />
-                  )}
-                  {tab === 'housekeeping' && (
-                    <HousekeepingPage
-                      permissions={permissions}
-                      onNavigate={setTab}
-                    />
-                  )}
-                  {tab === 'maintenance' && <MaintenancePage />}
-                  {tab === 'restaurant' && <RestaurantPage />}
-                  {tab === 'guests' && <GuestsPage />}
-                  {tab === 'companies' && <CompaniesPage />}
-                  {tab === 'parameters' && (
-                    <ParametersPage onBrandingUpdated={setBranding} />
-                  )}
-                  {tab === 'hr' && <HrPage />}
-                  {tab === 'stock' && <StockPage />}
-                  {tab === 'purchase-orders' && <PurchaseOrdersPage />}
-                  {tab === 'reporting' && <ReportingPage />}
-                  {tab === 'notifications' && <NotificationsPage />}
-                  {tab === 'audit' && <AuditPage />}
-                  {tab === 'document-ocr' && <DocumentOcrPage />}
-                  {tab === 'billing' && (
-                    <BillingPage permissions={permissions} />
-                  )}
-                  {tab === 'night-audit' && (
-                    <NightAuditPage permissions={permissions} />
-                  )}
-                </>
-              )}
-            </Suspense>
-          </ErrorBoundary>
+                </Suspense>
+              </ErrorBoundary>
+            </div>
+            <AppFooter />
+          </div>
         </div>
       </div>
       <FloatingWindowsHost

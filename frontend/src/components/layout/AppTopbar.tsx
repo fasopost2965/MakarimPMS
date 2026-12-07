@@ -9,7 +9,7 @@ import {
 } from '@/components/floating';
 import { NAV_CATEGORIES, NAV_ITEMS } from './nav-items';
 import { NotificationCenter } from './NotificationCenter';
-import { GlobalSearch } from './GlobalSearch';
+import { GlobalSearch, type NavigationIntent } from './GlobalSearch';
 import { TopbarClockShift } from './TopbarClockShift';
 import type { Tab } from '@/App';
 
@@ -20,6 +20,7 @@ interface Props {
   // (AppSidebar.tsx ignore cette prop au-delà de ce seuil).
   onOpenMobileNav: () => void;
   onNavigate: (tab: Tab) => void;
+  onNavigateIntent?: (intent: NavigationIntent) => void;
   permissions: string[] | null;
   onOpenFloating?: (id: FloatingModuleId) => void;
   openFloatingIds?: FloatingModuleId[];
@@ -30,6 +31,7 @@ export function AppTopbar({
   onLogout,
   onOpenMobileNav,
   onNavigate,
+  onNavigateIntent,
   permissions,
   onOpenFloating,
   openFloatingIds = [],
@@ -113,7 +115,11 @@ export function AppTopbar({
       </div>
       <div className="flex shrink-0 items-center gap-1 sm:gap-2">
         <TopbarClockShift />
-        <GlobalSearch permissions={permissions} onNavigate={onNavigate} />
+        <GlobalSearch
+          permissions={permissions}
+          onNavigate={onNavigate}
+          onNavigateIntent={onNavigateIntent}
+        />
 
         {onOpenFloating && permittedFloating.length > 0 && (
           <div className="relative">

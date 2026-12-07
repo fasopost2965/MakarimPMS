@@ -395,7 +395,9 @@ interface RoomFormProps {
 
 function RoomForm({ room, roomTypes, onClose, onDone }: RoomFormProps) {
   const [numero, setNumero] = useState(room?.numero ?? '');
-  const [etage, setEtage] = useState(room?.etage ? String(room.etage) : '');
+  const [etage, setEtage] = useState(
+    room?.etage != null ? String(room.etage) : '',
+  );
   const [roomTypeId, setRoomTypeId] = useState(
     room
       ? String(room.roomTypeId)
@@ -427,7 +429,7 @@ function RoomForm({ room, roomTypes, onClose, onDone }: RoomFormProps) {
       const payload = {
         numero: numero.trim(),
         roomTypeId: Number(roomTypeId),
-        etage: etage ? Number(etage) : undefined,
+        etage: etage.trim() !== '' ? Number(etage) : undefined,
         motif,
       };
       if (room) {
@@ -474,12 +476,14 @@ function RoomForm({ room, roomTypes, onClose, onDone }: RoomFormProps) {
         />
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="etage">Étage (optionnel)</Label>
+        <Label htmlFor="etage">Étage (1, 2, 3 ou libre)</Label>
         <Input
           id="etage"
           type="number"
+          min="0"
           value={etage}
           onChange={(e) => setEtage(e.target.value)}
+          placeholder="Ex. 1, 2 ou 3"
         />
       </div>
       <div className="flex flex-col gap-1.5">
@@ -487,8 +491,12 @@ function RoomForm({ room, roomTypes, onClose, onDone }: RoomFormProps) {
         <Select
           value={roomTypeId}
           onValueChange={(v) => v && setRoomTypeId(v)}
+          items={roomTypes.map((rt) => ({
+            value: String(rt.id),
+            label: `${rt.nom} (${Number(rt.prixBase).toFixed(2)} MAD)`,
+          }))}
         >
-          <SelectTrigger id="roomType">
+          <SelectTrigger id="roomType" className="w-full">
             <SelectValue placeholder="Sélectionner un type" />
           </SelectTrigger>
           <SelectContent>

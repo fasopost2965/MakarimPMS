@@ -169,4 +169,51 @@ describe('FloatingWindowsHost & useFloatingWindows', () => {
       document.querySelectorAll('[data-slot="floating-window"]').length,
     ).toBe(2);
   });
+
+  it('borne strictement le zIndex entre 30 et 39 (< z-50 des dialogs) et évite transform en mode agrandi', () => {
+    const onNavigate = vi.fn();
+    render(<TestHarness onNavigate={onNavigate} />);
+
+    fireEvent.click(screen.getByText('Open Restaurant'));
+    fireEvent.click(screen.getByText('Open Checkin'));
+
+    const restaurantWin = document.querySelector<HTMLElement>(
+      '[data-slot="floating-window"][data-module-id="restaurant"]',
+    )!;
+    const checkinWin = document.querySelector<HTMLElement>(
+      '[data-slot="floating-window"][data-module-id="checkin"]',
+    )!;
+
+    // 20 focus successifs : zIndex doit rester strictement dans [30, 39]
+    for (let i = 0; i < 20; i++) {
+      fireEvent.mouseDown(i % 2 === 0 ? restaurantWin : checkinWin);
+    }
+
+    const zRestaurant = Number(restaurantWin.style.zIndex);
+    const zCheckin = Number(checkinWin.style.zIndex);
+    expect(zRestaurant).toBeGreaterThanOrEqual(30);
+    expect(zRestaurant).toBeLessThanOrEqual(39);
+    expect(zCheckin).toBeGreaterThanOrEqual(30);
+    expect(zCheckin).toBeLessThanOrEqual(39);
+    expect(zCheckin).toBeGreaterThan(zRestaurant);
+
+    // Mode agrandi : pas de transform (évite de piéger les dialogs fixed), centrage left/right/marginInline
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Agrandir Check-in & séjours' }),
+    );
+    expect(checkinWin.style.transform).toBe('');
+    expect(checkinWin.style.top).toBe('7vh');
+    expect(checkinWin.style.left).toBe('0px');
+    expect(checkinWin.style.right).toBe('0px');
+    expect(checkinWin.style.marginInline).toBe('auto');
+
+    // Dock borné à z-[39]
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Réduire Restaurant & Room Service',
+      }),
+    );
+    const dock = document.querySelector('[data-slot="floating-dock"]');
+    expect(dock?.className).toContain('z-[39]');
+  });
 });

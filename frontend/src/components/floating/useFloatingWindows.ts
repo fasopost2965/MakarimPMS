@@ -12,13 +12,17 @@ export interface FloatingWindowState {
   zOrder: number;
 }
 
+const DEFAULT_WINDOW_WIDTH = 720;
+const MIN_VISIBLE_WIDTH = 240;
+const MIN_VISIBLE_HEADER = 56;
+
 function clampPosition(x: number, y: number): { x: number; y: number } {
   if (typeof window === 'undefined') return { x, y };
-  const maxX = Math.max(16, window.innerWidth - 180);
-  const maxY = Math.max(16, window.innerHeight - 64);
+  const maxX = Math.max(16, window.innerWidth - MIN_VISIBLE_WIDTH);
+  const maxY = Math.max(16, window.innerHeight - MIN_VISIBLE_HEADER);
   return {
-    x: Math.min(Math.max(8, x), maxX),
-    y: Math.min(Math.max(8, y), maxY),
+    x: Math.min(Math.max(16, x), maxX),
+    y: Math.min(Math.max(16, y), maxY),
   };
 }
 
@@ -30,9 +34,27 @@ function computeInitialPosition(existingCount: number): {
   if (typeof window === 'undefined') {
     return { x: 80 + offset, y: 80 + offset };
   }
-  const preferredX = Math.max(24, window.innerWidth - 650 - offset);
+  const preferredX = Math.max(
+    24,
+    window.innerWidth - DEFAULT_WINDOW_WIDTH - 24 - offset,
+  );
   const preferredY = 76 + offset;
   return clampPosition(preferredX, preferredY);
+}
+
+/**
+ * Normalise les rangs zOrder entre 1 et N (au plus MAX_FLOATING_WINDOWS = 3)
+ * afin que le z-index calculé reste strictement dans [30, 39] sans jamais
+ * dépasser ni s'inverser après de nombreux focus successifs.
+ */
+function normalizeZOrders(
+  list: FloatingWindowState[],
+): FloatingWindowState[] {
+  const sortedIds = [...list]
+    .sort((a, b) => a.zOrder - b.zOrder)
+    .map((w) => w.id);
+  const rankMap = new Map(sortedIds.map((id, idx) => [id, idx + 1]));
+  return list.map((w) => ({ ...w, zOrder: rankMap.get(w.id) ?? 1 }));
 }
 
 export function useFloatingWindows() {
@@ -44,8 +66,10 @@ export function useFloatingWindows() {
     setWindows((prev) => {
       const existing = prev.find((w) => w.id === id);
       if (existing) {
-        return prev.map((w) =>
-          w.id === id ? { ...w, minimized: false, zOrder: nextZ } : w,
+        return normalizeZOrders(
+          prev.map((w) =>
+            w.id === id ? { ...w, minimized: false, zOrder: nextZ } : w,
+          ),
         );
       }
 
@@ -68,7 +92,7 @@ export function useFloatingWindows() {
       }
 
       const pos = computeInitialPosition(nextList.length);
-      return [
+      return normalizeZOrders([
         ...nextList,
         {
           id,
@@ -78,12 +102,12 @@ export function useFloatingWindows() {
           y: pos.y,
           zOrder: nextZ,
         },
-      ];
+      ]);
     });
   }, []);
 
   const closeWindow = useCallback((id: FloatingModuleId) => {
-    setWindows((prev) => prev.filter((w) => w.id !== id));
+    setWindows((prev) => normalizeZOrders(prev.filter((w) => w.id !== id)));
   }, []);
 
   const minimizeWindow = useCallback((id: FloatingModuleId) => {
@@ -95,8 +119,10 @@ export function useFloatingWindows() {
   const restoreWindow = useCallback((id: FloatingModuleId) => {
     const nextZ = ++zCounterRef.current;
     setWindows((prev) =>
-      prev.map((w) =>
-        w.id === id ? { ...w, minimized: false, zOrder: nextZ } : w,
+      normalizeZOrders(
+        prev.map((w) =>
+          w.id === id ? { ...w, minimized: false, zOrder: nextZ } : w,
+        ),
       ),
     );
   }, []);
@@ -104,10 +130,12 @@ export function useFloatingWindows() {
   const toggleExpandWindow = useCallback((id: FloatingModuleId) => {
     const nextZ = ++zCounterRef.current;
     setWindows((prev) =>
-      prev.map((w) =>
-        w.id === id
-          ? { ...w, expanded: !w.expanded, minimized: false, zOrder: nextZ }
-          : w,
+      normalizeZOrders(
+        prev.map((w) =>
+          w.id === id
+            ? { ...w, expanded: !w.expanded, minimized: false, zOrder: nextZ }
+            : w,
+        ),
       ),
     );
   }, []);
@@ -115,7 +143,9 @@ export function useFloatingWindows() {
   const focusWindow = useCallback((id: FloatingModuleId) => {
     const nextZ = ++zCounterRef.current;
     setWindows((prev) =>
-      prev.map((w) => (w.id === id ? { ...w, zOrder: nextZ } : w)),
+      normalizeZOrders(
+        prev.map((w) => (w.id === id ? { ...w, zOrder: nextZ } : w)),
+      ),
     );
   }, []);
 

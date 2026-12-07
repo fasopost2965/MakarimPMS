@@ -188,12 +188,13 @@ describe('MaintenancePage — filtres et compteurs', () => {
     await screen.findByText('4 tickets sur 4');
     await chooseFilter(user, 'Statut', 'Résolus');
 
-    expect(
-      screen.getByLabelText('Urgente : 2 tickets ouverts'),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByLabelText('Haute : 1 tickets ouverts'),
-    ).toBeInTheDocument();
+    const strip = screen.getByLabelText('Indicateurs maintenance');
+    expect(strip).toHaveTextContent('Tickets ouverts');
+    expect(strip).toHaveTextContent('3');
+    expect(strip).toHaveTextContent('Urgents / Critiques');
+    expect(strip).toHaveTextContent('2');
+    expect(strip).toHaveTextContent('1 priorité haute en attente');
+    expect(strip).toHaveTextContent('Résolus');
     expect(screen.getByText('1 ticket sur 4')).toBeInTheDocument();
   });
 

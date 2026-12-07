@@ -1,25 +1,40 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Download, Plus, Trash2, Users } from 'lucide-react';
+import {
+  CheckCircle2,
+  Clock,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  IdCard,
+  MapPin,
+  Plus,
+  Save,
+  ShieldCheck,
+  Trash2,
+  UserCheck,
+  Users,
+} from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
   addCoOccupantPoliceRecord,
   deletePoliceRecord,
+  downloadPoliceRecordCsv,
   downloadPoliceRecordPdf,
   getPoliceRecord,
   getSelfCheckinPending,
   listPoliceRecords,
   upsertPoliceRecord,
 } from '../api';
+import {
+  isKnownCountry,
+  isKnownNationality,
+  OTHER_COUNTRIES,
+  OTHER_OPTION_VALUE,
+  PRIORITY_COUNTRIES,
+} from '../data/countries';
 import type { PoliceRecord, TypeOccupant, TypePiece } from '../types';
 
 const TYPE_PIECE_LABEL: Record<TypePiece, string> = {
@@ -29,10 +44,11 @@ const TYPE_PIECE_LABEL: Record<TypePiece, string> = {
   AUTRE: 'Autre',
 };
 
-// Signal de report OCR (CH-068, ScanIdentitePage) — chaque clic sur
-// « Reporter dans la fiche de police » crée un nouvel objet (identité
-// distincte à chaque report, même si les valeurs sont identiques au
-// précédent) pour que l'effet ci-dessous se redéclenche systématiquement.
+const PALACE_SELECT_CLASS =
+  'flex h-9 w-full rounded-md border border-[#D9D1C3] bg-white px-3 py-1 text-sm text-[#141C2F] shadow-xs transition-colors focus-visible:border-[#1E2D6B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C29B59]/40 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive';
+
+// Signal de report OCR — chaque clic sur « Reporter dans la fiche de police »
+// crée un nouvel objet pour redéclencher l'effet systématiquement.
 export interface OcrPrefill {
   numeroPiece: string | null;
   typePiece: TypePiece | null;
@@ -103,12 +119,90 @@ function formFromRecord(record: PoliceRecord): FormState {
   };
 }
 
-// CH-003 (docs/governance/REGISTRE_CHANTIERS.md) — permet la saisie réelle
-// du registre légal de police (obligation DGSN) depuis l'interface. Une
-// seule route POST fait à la fois création et mise à jour (contrainte
-// @unique(stayId) côté backend), donc ce composant n'a pas de distinction
-// explicite "créer" vs "modifier" au niveau de l'appel — seulement au niveau
-// de l'affichage (bouton, message).
+function NationalitySelect({
+  id,
+  value,
+  onChange,
+  invalid,
+  describedBy,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  invalid?: boolean;
+  describedBy?: string;
+}) {
+  const hasCustomLegacyValue = Boolean(value) && !isKnownNationality(value);
+  return (
+    <select
+      id={id}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      aria-invalid={invalid || undefined}
+      aria-describedby={describedBy}
+      className={PALACE_SELECT_CLASS}
+    >
+      <option value="">Sélectionner une nationalité…</option>
+      {hasCustomLegacyValue && <option value={value}>{value}</option>}
+      <optgroup label="Principaux pays">
+        {PRIORITY_COUNTRIES.map((entry) => (
+          <option key={entry.code} value={entry.nationality}>
+            {entry.nationality} ({entry.country})
+          </option>
+        ))}
+      </optgroup>
+      <optgroup label="Tous les pays">
+        {OTHER_COUNTRIES.map((entry) => (
+          <option key={entry.code} value={entry.nationality}>
+            {entry.nationality} ({entry.country})
+          </option>
+        ))}
+      </optgroup>
+      <option value={OTHER_OPTION_VALUE}>{OTHER_OPTION_VALUE}</option>
+    </select>
+  );
+}
+
+function CountrySelect({
+  id,
+  value,
+  onChange,
+  placeholder,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+}) {
+  const hasCustomLegacyValue = Boolean(value) && !isKnownCountry(value);
+  return (
+    <select
+      id={id}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className={PALACE_SELECT_CLASS}
+    >
+      <option value="">{placeholder}</option>
+      {hasCustomLegacyValue && <option value={value}>{value}</option>}
+      <optgroup label="Principaux pays">
+        {PRIORITY_COUNTRIES.map((entry) => (
+          <option key={entry.code} value={entry.country}>
+            {entry.country}
+          </option>
+        ))}
+      </optgroup>
+      <optgroup label="Tous les pays">
+        {OTHER_COUNTRIES.map((entry) => (
+          <option key={entry.code} value={entry.country}>
+            {entry.country}
+          </option>
+        ))}
+      </optgroup>
+      <option value={OTHER_OPTION_VALUE}>{OTHER_OPTION_VALUE}</option>
+    </select>
+  );
+}
+
 export function PoliceRecordForm({
   stayId,
   reservationId,
@@ -123,9 +217,9 @@ export function PoliceRecordForm({
   const [prefilledFromOcr, setPrefilledFromOcr] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [downloading, setDownloading] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [downloadingCsv, setDownloadingCsv] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
-  // Lot B3 — Co-occupants DGSN (1-to-N)
   const [coOccupants, setCoOccupants] = useState<PoliceRecord[]>([]);
   const [addingCoOcc, setAddingCoOcc] = useState(false);
   const [coOccSaving, setCoOccSaving] = useState(false);
@@ -181,9 +275,6 @@ export function PoliceRecordForm({
       }
 
       setRecord(null);
-      // Pré-remplissage F6 uniquement quand rien n'a encore été saisi côté
-      // réception, et seulement pour un séjour issu d'une réservation (un
-      // walk-in n'a jamais de lien self check-in).
       if (reservationId !== null) {
         const pending = await getSelfCheckinPending(reservationId);
         if (pending) {
@@ -217,10 +308,6 @@ export function PoliceRecordForm({
     void load();
   }, [load]);
 
-  // Un report OCR écrase toujours les champs correspondants (contrairement
-  // au pré-remplissage self check-in ci-dessus, déclenché passivement au
-  // chargement) — c'est une action explicite de l'utilisateur (clic sur
-  // « Reporter »), jamais automatique.
   useEffect(() => {
     if (!ocrPrefill) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -248,9 +335,6 @@ export function PoliceRecordForm({
     try {
       const saved = await upsertPoliceRecord(stayId, {
         numeroPiece: form.numeroPiece,
-        // validateForm() ci-dessus garantit déjà typePiece non vide (sinon
-        // early return) — TS ne peut pas suivre cette garantie à travers
-        // l'appel de fonction, d'où le cast plutôt qu'un vrai risque runtime.
         typePiece: form.typePiece as TypePiece,
         nationalite: form.nationalite,
         dateNaissance: form.dateNaissance,
@@ -272,14 +356,28 @@ export function PoliceRecordForm({
   }
 
   async function handleDownloadPdf(recordId?: number) {
-    setDownloading(true);
+    setDownloadingPdf(true);
     setError(null);
     try {
       await downloadPoliceRecordPdf(stayId, recordId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur de téléchargement');
+      setError(
+        err instanceof Error ? err.message : 'Erreur de téléchargement PDF',
+      );
     } finally {
-      setDownloading(false);
+      setDownloadingPdf(false);
+    }
+  }
+
+  async function handleDownloadCsv() {
+    setDownloadingCsv(true);
+    setError(null);
+    try {
+      await downloadPoliceRecordCsv(stayId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erreur d'export CSV");
+    } finally {
+      setDownloadingCsv(false);
     }
   }
 
@@ -340,367 +438,533 @@ export function PoliceRecordForm({
   }
 
   if (loading) {
-    return <p className="text-muted-foreground text-sm">Chargement…</p>;
+    return (
+      <div className="flex h-40 items-center justify-center rounded-2xl border border-[#E6E0D4] bg-white">
+        <p className="text-muted-foreground text-sm">
+          Chargement de la fiche de police…
+        </p>
+      </div>
+    );
   }
 
+  const formId = `police-record-form-${stayId}`;
+
   return (
-    <div className="flex flex-col gap-4">
-      {!record && (
-        <p className="text-warning text-sm">
-          Aucune fiche de police enregistrée pour ce séjour — obligation légale
-          DGSN.
-        </p>
-      )}
-      {prefilledFromSelfCheckin && (
-        <p className="text-muted-foreground text-xs">
-          Champs pré-remplis depuis les informations soumises par le client
-          (self check-in) — à vérifier avant enregistrement.
-        </p>
-      )}
-      {prefilledFromOcr && (
-        <p className="text-muted-foreground text-xs">
-          Champs mis à jour depuis la lecture OCR de la pièce — à vérifier avant
-          enregistrement.
-        </p>
-      )}
+    <div className="flex max-h-[75vh] flex-col overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-sm">
+      {/* En-tête fixe — Modèle Officiel DGSN Hôtel Makarim Tétouan */}
+      <div className="shrink-0 border-b-2 border-[#C29B59] bg-[#1E2D6B] px-5 py-3.5 text-white">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#C29B59]/50 bg-white/10">
+              <ShieldCheck className="h-5 w-5 text-[#F0DCAC]" />
+            </div>
+            <div>
+              <h3 className="font-serif text-base font-semibold leading-tight tracking-wide text-white">
+                Fiche Individuelle de Police
+              </h3>
+              <p className="text-[11px] font-medium tracking-wider text-[#F0DCAC] uppercase">
+                Hôtel Makarim Tétouan · Déclaration DGSN Maroc
+              </p>
+            </div>
+          </div>
 
-      <form className="flex flex-col gap-3" onSubmit={handleSubmit} noValidate>
-        <div className="grid grid-cols-2 gap-3">
-          <FormField
-            id="numeroPiece"
-            label="Numéro de pièce"
-            required
-            error={fieldErrors.numeroPiece}
-          >
-            <Input
-              id="numeroPiece"
-              value={form.numeroPiece}
-              onChange={(e) => updateField('numeroPiece', e.target.value)}
-              aria-invalid={Boolean(fieldErrors.numeroPiece)}
-              aria-describedby={
-                fieldErrors.numeroPiece ? 'numeroPiece-error' : undefined
-              }
-            />
-          </FormField>
-
-          <FormField
-            id="typePiece"
-            label="Type de pièce"
-            required
-            error={fieldErrors.typePiece}
-          >
-            <Select
-              value={form.typePiece}
-              onValueChange={(v) =>
-                updateField('typePiece', (v as TypePiece) ?? '')
-              }
-              items={Object.entries(TYPE_PIECE_LABEL).map(([value, label]) => ({
-                value,
-                label,
-              }))}
-            >
-              <SelectTrigger
-                id="typePiece"
-                className="w-full"
-                aria-invalid={Boolean(fieldErrors.typePiece)}
-                aria-describedby={
-                  fieldErrors.typePiece ? 'typePiece-error' : undefined
-                }
-              >
-                <SelectValue placeholder="Choisir un type" />
-              </SelectTrigger>
-              <SelectContent>
-                {Object.entries(TYPE_PIECE_LABEL).map(([value, label]) => (
-                  <SelectItem key={value} value={value}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </FormField>
-
-          <FormField
-            id="nationalite"
-            label="Nationalité"
-            required
-            error={fieldErrors.nationalite}
-          >
-            <Input
-              id="nationalite"
-              value={form.nationalite}
-              onChange={(e) => updateField('nationalite', e.target.value)}
-              aria-invalid={Boolean(fieldErrors.nationalite)}
-              aria-describedby={
-                fieldErrors.nationalite ? 'nationalite-error' : undefined
-              }
-            />
-          </FormField>
-
-          <FormField
-            id="dateNaissance"
-            label="Date de naissance"
-            required
-            error={fieldErrors.dateNaissance}
-          >
-            <Input
-              id="dateNaissance"
-              type="date"
-              value={form.dateNaissance}
-              onChange={(e) => updateField('dateNaissance', e.target.value)}
-              aria-invalid={Boolean(fieldErrors.dateNaissance)}
-              aria-describedby={
-                fieldErrors.dateNaissance ? 'dateNaissance-error' : undefined
-              }
-            />
-          </FormField>
-
-          <FormField id="paysProvenance" label="Pays de provenance">
-            <Input
-              id="paysProvenance"
-              value={form.paysProvenance}
-              onChange={(e) => updateField('paysProvenance', e.target.value)}
-            />
-          </FormField>
-
-          <FormField id="villeProvenance" label="Ville de provenance">
-            <Input
-              id="villeProvenance"
-              value={form.villeProvenance}
-              onChange={(e) => updateField('villeProvenance', e.target.value)}
-            />
-          </FormField>
-
-          <FormField id="paysDestination" label="Pays de destination">
-            <Input
-              id="paysDestination"
-              value={form.paysDestination}
-              onChange={(e) => updateField('paysDestination', e.target.value)}
-            />
-          </FormField>
-
-          <FormField id="villeDestination" label="Ville de destination">
-            <Input
-              id="villeDestination"
-              value={form.villeDestination}
-              onChange={(e) => updateField('villeDestination', e.target.value)}
-            />
-          </FormField>
-        </div>
-
-        {error && <p className="text-destructive text-sm">{error}</p>}
-
-        <div className="flex items-center gap-2">
-          <Button type="submit" disabled={saving}>
-            {saving
-              ? 'Enregistrement…'
-              : record
-                ? 'Mettre à jour la fiche'
-                : 'Enregistrer la fiche'}
-          </Button>
-          {record && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void handleDownloadPdf()}
-              disabled={downloading}
-            >
-              {downloading ? 'Génération…' : 'Télécharger le PDF'}
-            </Button>
-          )}
-        </div>
-      </form>
-
-      {/* Lot B3 — Co-occupants Police DGSN (1-to-N) */}
-      <div className="mt-2 border-t pt-4">
-        <div className="mb-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Users className="h-4 w-4 text-muted-foreground" />
-            <h4 className="text-sm font-semibold">
-              Co-occupants enregistrés ({coOccupants.length})
-            </h4>
+            <span className="rounded-md border border-white/20 bg-white/10 px-2.5 py-1 text-xs font-medium text-white tabular-nums">
+              Séjour #{stayId}
+            </span>
+            {record ? (
+              <Badge className="border-emerald-300/40 bg-emerald-500/20 text-emerald-100 hover:bg-emerald-500/25">
+                <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
+                Enregistrée
+              </Badge>
+            ) : (
+              <Badge className="border-amber-300/50 bg-amber-500/20 text-amber-100 hover:bg-amber-500/25">
+                <Clock className="mr-1 h-3.5 w-3.5" />À compléter
+              </Badge>
+            )}
           </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => setAddingCoOcc((v) => !v)}
-          >
-            <Plus className="mr-1 h-3.5 w-3.5" />
-            {addingCoOcc ? 'Annuler' : 'Ajouter un co-occupant'}
-          </Button>
         </div>
+      </div>
 
-        {coOccupants.length === 0 && !addingCoOcc && (
-          <p className="text-muted-foreground text-xs">
-            Aucun co-occupant déclaré pour cette chambre (conjoint, enfant, accompagnant).
-          </p>
+      {/* Corps scrollable */}
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
+        {!record && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-900">
+            Aucune fiche de police enregistrée pour ce séjour — déclaration
+            légale obligatoire auprès de la DGSN.
+          </div>
         )}
-
-        {coOccupants.length > 0 && (
-          <div className="mb-3 space-y-2">
-            {coOccupants.map((occ) => (
-              <div
-                key={occ.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-sm"
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium">
-                    {occ.nomComplet || `Occupant #${occ.id}`}
-                  </span>
-                  <Badge
-                    variant={
-                      occ.typeOccupant === 'ENFANT' ? 'secondary' : 'outline'
-                    }
-                  >
-                    {occ.typeOccupant === 'ENFANT' ? 'Enfant' : 'Adulte'}
-                  </Badge>
-                  <span className="text-muted-foreground font-mono text-xs">
-                    {TYPE_PIECE_LABEL[occ.typePiece]} : {occ.numeroPiece}
-                  </span>
-                  <span className="text-muted-foreground text-xs">
-                    ({occ.nationalite})
-                  </span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="h-7 px-2 text-xs"
-                    onClick={() => void handleDownloadPdf(occ.id)}
-                    title="Télécharger la fiche de police PDF"
-                  >
-                    <Download className="mr-1 h-3.5 w-3.5" />
-                    PDF
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="h-7 px-2 text-xs text-destructive hover:text-destructive"
-                    onClick={() => void handleDeleteCoOccupant(occ.id)}
-                    title="Supprimer ce co-occupant"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-              </div>
-            ))}
+        {prefilledFromSelfCheckin && (
+          <div className="rounded-lg border border-[#E6E0D4] bg-[#FAF8F4] px-3.5 py-2 text-xs text-[#5A6275]">
+            Champs pré-remplis depuis les informations soumises par le client
+            (pré-enregistrement) — à vérifier avant validation.
+          </div>
+        )}
+        {prefilledFromOcr && (
+          <div className="rounded-lg border border-[#E6E0D4] bg-[#FAF8F4] px-3.5 py-2 text-xs text-[#5A6275]">
+            Champs mis à jour depuis la lecture OCR de la pièce — à vérifier
+            avant enregistrement.
+          </div>
+        )}
+        {error && (
+          <div
+            role="alert"
+            className="rounded-lg border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-sm text-destructive"
+          >
+            {error}
           </div>
         )}
 
-        {addingCoOcc && (
-          <form
-            onSubmit={handleAddCoOccupant}
-            className="space-y-3 rounded-lg border bg-muted/20 p-3"
-          >
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Nouveau co-occupant (Registre DGSN)
-            </p>
-            <div className="grid grid-cols-2 gap-3">
-              <FormField id="coOccNom" label="Nom complet" required>
-                <Input
-                  id="coOccNom"
-                  placeholder="Ex. Nadia El Amrani"
-                  value={coOccForm.nomComplet}
-                  onChange={(e) =>
-                    setCoOccForm((f) => ({ ...f, nomComplet: e.target.value }))
-                  }
-                />
-              </FormField>
-              <FormField id="coOccTypeOcc" label="Catégorie" required>
-                <Select
-                  value={coOccForm.typeOccupant}
-                  onValueChange={(v) =>
-                    setCoOccForm((f) => ({
-                      ...f,
-                      typeOccupant: (v as TypeOccupant) || 'ADULTE',
-                    }))
-                  }
-                >
-                  <SelectTrigger id="coOccTypeOcc" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="ADULTE">Adulte</SelectItem>
-                    <SelectItem value="ENFANT">Enfant</SelectItem>
-                  </SelectContent>
-                </Select>
-              </FormField>
-              <FormField id="coOccTypePiece" label="Type de pièce" required>
-                <Select
-                  value={coOccForm.typePiece}
-                  onValueChange={(v) =>
-                    setCoOccForm((f) => ({
-                      ...f,
-                      typePiece: (v as TypePiece) || 'CIN',
-                    }))
-                  }
-                >
-                  <SelectTrigger id="coOccTypePiece" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {Object.entries(TYPE_PIECE_LABEL).map(([value, label]) => (
-                      <SelectItem key={value} value={value}>
-                        {label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </FormField>
-              <FormField id="coOccNumeroPiece" label="Numéro de pièce" required>
-                <Input
-                  id="coOccNumeroPiece"
-                  placeholder="Ex. L998877"
-                  value={coOccForm.numeroPiece}
-                  onChange={(e) =>
-                    setCoOccForm((f) => ({ ...f, numeroPiece: e.target.value }))
-                  }
-                />
-              </FormField>
-              <FormField id="coOccNationalite" label="Nationalité" required>
-                <Input
-                  id="coOccNationalite"
-                  value={coOccForm.nationalite}
-                  onChange={(e) =>
-                    setCoOccForm((f) => ({ ...f, nationalite: e.target.value }))
-                  }
-                />
-              </FormField>
+        <form
+          id={formId}
+          className="space-y-5"
+          onSubmit={handleSubmit}
+          noValidate
+        >
+          {/* Section 1 : Identité & État civil */}
+          <section className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-[#FAF8F4]/50">
+            <div className="flex items-center justify-between border-b border-[#E6E0D4] bg-[#FAF8F4] px-4 py-2.5">
+              <div className="flex items-center gap-2">
+                <UserCheck className="h-4 w-4 text-[#C29B59]" />
+                <h4 className="font-serif text-sm font-semibold text-[#1E2D6B]">
+                  1. Identité &amp; État civil
+                </h4>
+              </div>
+              <Badge
+                variant="outline"
+                className="border-[#C29B59]/50 bg-white text-[11px] font-medium text-[#1E2D6B]"
+              >
+                Client principal
+                {record?.nomComplet ? ` · ${record.nomComplet}` : ''}
+              </Badge>
+            </div>
+            <div className="grid grid-cols-1 gap-3.5 p-4 sm:grid-cols-2">
               <FormField
-                id="coOccDateNaissance"
+                id="nationalite"
+                label="Nationalité"
+                required
+                error={fieldErrors.nationalite}
+              >
+                <NationalitySelect
+                  id="nationalite"
+                  value={form.nationalite}
+                  onChange={(val) => updateField('nationalite', val)}
+                  invalid={Boolean(fieldErrors.nationalite)}
+                  describedBy={
+                    fieldErrors.nationalite ? 'nationalite-error' : undefined
+                  }
+                />
+              </FormField>
+
+              <FormField
+                id="dateNaissance"
                 label="Date de naissance"
                 required
+                error={fieldErrors.dateNaissance}
               >
                 <Input
-                  id="coOccDateNaissance"
+                  id="dateNaissance"
                   type="date"
-                  value={coOccForm.dateNaissance}
-                  onChange={(e) =>
-                    setCoOccForm((f) => ({
-                      ...f,
-                      dateNaissance: e.target.value,
-                    }))
+                  className="border-[#D9D1C3] bg-white tabular-nums"
+                  value={form.dateNaissance}
+                  onChange={(e) => updateField('dateNaissance', e.target.value)}
+                  aria-invalid={Boolean(fieldErrors.dateNaissance)}
+                  aria-describedby={
+                    fieldErrors.dateNaissance
+                      ? 'dateNaissance-error'
+                      : undefined
                   }
                 />
               </FormField>
             </div>
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => setAddingCoOcc(false)}
-              >
-                Annuler
-              </Button>
-              <Button type="submit" size="sm" disabled={coOccSaving}>
-                {coOccSaving ? 'Enregistrement…' : 'Enregistrer le co-occupant'}
-              </Button>
+          </section>
+
+          {/* Section 2 : Pièce d'identité officielle */}
+          <section className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-[#FAF8F4]/50">
+            <div className="flex items-center gap-2 border-b border-[#E6E0D4] bg-[#FAF8F4] px-4 py-2.5">
+              <IdCard className="h-4 w-4 text-[#C29B59]" />
+              <h4 className="font-serif text-sm font-semibold text-[#1E2D6B]">
+                2. Pièce d&apos;identité officielle
+              </h4>
             </div>
-          </form>
-        )}
+            <div className="grid grid-cols-1 gap-3.5 p-4 sm:grid-cols-2">
+              <FormField
+                id="typePiece"
+                label="Type de pièce"
+                required
+                error={fieldErrors.typePiece}
+              >
+                <select
+                  id="typePiece"
+                  value={form.typePiece}
+                  onChange={(e) =>
+                    updateField('typePiece', e.target.value as TypePiece | '')
+                  }
+                  aria-invalid={Boolean(fieldErrors.typePiece) || undefined}
+                  aria-describedby={
+                    fieldErrors.typePiece ? 'typePiece-error' : undefined
+                  }
+                  className={PALACE_SELECT_CLASS}
+                >
+                  <option value="">Choisir un type…</option>
+                  {(Object.entries(TYPE_PIECE_LABEL) as [TypePiece, string][]).map(
+                    ([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ),
+                  )}
+                </select>
+              </FormField>
+
+              <FormField
+                id="numeroPiece"
+                label="Numéro de pièce"
+                required
+                error={fieldErrors.numeroPiece}
+              >
+                <Input
+                  id="numeroPiece"
+                  placeholder="Ex. L123456 ou AB987654"
+                  className="border-[#D9D1C3] bg-white font-mono"
+                  value={form.numeroPiece}
+                  onChange={(e) => updateField('numeroPiece', e.target.value)}
+                  aria-invalid={Boolean(fieldErrors.numeroPiece)}
+                  aria-describedby={
+                    fieldErrors.numeroPiece ? 'numeroPiece-error' : undefined
+                  }
+                />
+              </FormField>
+            </div>
+          </section>
+
+          {/* Section 3 : Itinéraire — Provenance & Destination */}
+          <section className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-[#FAF8F4]/50">
+            <div className="flex items-center gap-2 border-b border-[#E6E0D4] bg-[#FAF8F4] px-4 py-2.5">
+              <MapPin className="h-4 w-4 text-[#C29B59]" />
+              <h4 className="font-serif text-sm font-semibold text-[#1E2D6B]">
+                3. Itinéraire — Provenance &amp; Destination
+              </h4>
+            </div>
+            <div className="grid grid-cols-1 gap-3.5 p-4 sm:grid-cols-2">
+              <FormField id="paysProvenance" label="Pays de provenance">
+                <CountrySelect
+                  id="paysProvenance"
+                  value={form.paysProvenance}
+                  onChange={(val) => updateField('paysProvenance', val)}
+                  placeholder="Sélectionner un pays…"
+                />
+              </FormField>
+
+              <FormField id="villeProvenance" label="Ville de provenance">
+                <Input
+                  id="villeProvenance"
+                  placeholder="Ex. Casablanca, Paris, Madrid"
+                  className="border-[#D9D1C3] bg-white"
+                  value={form.villeProvenance}
+                  onChange={(e) =>
+                    updateField('villeProvenance', e.target.value)
+                  }
+                />
+              </FormField>
+
+              <FormField id="paysDestination" label="Pays de destination">
+                <CountrySelect
+                  id="paysDestination"
+                  value={form.paysDestination}
+                  onChange={(val) => updateField('paysDestination', val)}
+                  placeholder="Sélectionner un pays…"
+                />
+              </FormField>
+
+              <FormField id="villeDestination" label="Ville de destination">
+                <Input
+                  id="villeDestination"
+                  placeholder="Ex. Tétouan, Tanger, Marrakech"
+                  className="border-[#D9D1C3] bg-white"
+                  value={form.villeDestination}
+                  onChange={(e) =>
+                    updateField('villeDestination', e.target.value)
+                  }
+                />
+              </FormField>
+            </div>
+          </section>
+        </form>
+
+        {/* Section 4 : Co-occupants de la chambre (1-to-N) */}
+        <section className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-[#FAF8F4]/50">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6E0D4] bg-[#FAF8F4] px-4 py-2.5">
+            <div className="flex items-center gap-2">
+              <Users className="h-4 w-4 text-[#C29B59]" />
+              <h4 className="font-serif text-sm font-semibold text-[#1E2D6B]">
+                4. Co-occupants de la chambre ({coOccupants.length})
+              </h4>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="border-[#C29B59]/60 bg-white text-[#1E2D6B] hover:bg-[#FAF8F4]"
+              onClick={() => setAddingCoOcc((v) => !v)}
+            >
+              <Plus className="mr-1 h-3.5 w-3.5" />
+              {addingCoOcc ? 'Annuler' : 'Ajouter un co-occupant'}
+            </Button>
+          </div>
+
+          <div className="space-y-3 p-4">
+            {coOccupants.length === 0 && !addingCoOcc && (
+              <p className="text-muted-foreground text-xs">
+                Aucun co-occupant déclaré pour cette chambre (conjoint, enfant,
+                accompagnant).
+              </p>
+            )}
+
+            {coOccupants.length > 0 && (
+              <div className="space-y-2">
+                {coOccupants.map((occ) => (
+                  <div
+                    key={occ.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E6E0D4] bg-white px-3 py-2 text-sm"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium text-[#141C2F]">
+                        {occ.nomComplet || 'Co-occupant'}
+                      </span>
+                      <Badge
+                        variant={
+                          occ.typeOccupant === 'ENFANT'
+                            ? 'secondary'
+                            : 'outline'
+                        }
+                      >
+                        {occ.typeOccupant === 'ENFANT' ? 'Enfant' : 'Adulte'}
+                      </Badge>
+                      <span className="text-muted-foreground font-mono text-xs">
+                        {TYPE_PIECE_LABEL[occ.typePiece]} : {occ.numeroPiece}
+                      </span>
+                      <span className="text-muted-foreground text-xs">
+                        ({occ.nationalite})
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-xs text-[#1E2D6B]"
+                        onClick={() => void handleDownloadPdf(occ.id)}
+                        title="Télécharger la fiche de police PDF"
+                      >
+                        <Download className="mr-1 h-3.5 w-3.5" />
+                        PDF
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-xs text-destructive hover:text-destructive"
+                        onClick={() => void handleDeleteCoOccupant(occ.id)}
+                        title="Supprimer ce co-occupant"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {addingCoOcc && (
+              <form
+                onSubmit={handleAddCoOccupant}
+                className="space-y-3 rounded-lg border border-[#E6E0D4] bg-white p-3.5"
+              >
+                <p className="text-xs font-semibold tracking-wide text-[#1E2D6B] uppercase">
+                  Nouveau co-occupant (Déclaration DGSN)
+                </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <FormField id="coOccNom" label="Nom complet" required>
+                    <Input
+                      id="coOccNom"
+                      placeholder="Ex. Nadia El Amrani"
+                      className="border-[#D9D1C3]"
+                      value={coOccForm.nomComplet}
+                      onChange={(e) =>
+                        setCoOccForm((f) => ({
+                          ...f,
+                          nomComplet: e.target.value,
+                        }))
+                      }
+                    />
+                  </FormField>
+                  <FormField id="coOccTypeOcc" label="Catégorie" required>
+                    <select
+                      id="coOccTypeOcc"
+                      value={coOccForm.typeOccupant}
+                      onChange={(e) =>
+                        setCoOccForm((f) => ({
+                          ...f,
+                          typeOccupant:
+                            (e.target.value as TypeOccupant) || 'ADULTE',
+                        }))
+                      }
+                      className={PALACE_SELECT_CLASS}
+                    >
+                      <option value="ADULTE">Adulte</option>
+                      <option value="ENFANT">Enfant</option>
+                    </select>
+                  </FormField>
+                  <FormField id="coOccTypePiece" label="Type de pièce" required>
+                    <select
+                      id="coOccTypePiece"
+                      value={coOccForm.typePiece}
+                      onChange={(e) =>
+                        setCoOccForm((f) => ({
+                          ...f,
+                          typePiece: (e.target.value as TypePiece) || 'CIN',
+                        }))
+                      }
+                      className={PALACE_SELECT_CLASS}
+                    >
+                      {(
+                        Object.entries(TYPE_PIECE_LABEL) as [
+                          TypePiece,
+                          string,
+                        ][]
+                      ).map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
+                  <FormField
+                    id="coOccNumeroPiece"
+                    label="Numéro de pièce"
+                    required
+                  >
+                    <Input
+                      id="coOccNumeroPiece"
+                      placeholder="Ex. L998877"
+                      className="border-[#D9D1C3] font-mono"
+                      value={coOccForm.numeroPiece}
+                      onChange={(e) =>
+                        setCoOccForm((f) => ({
+                          ...f,
+                          numeroPiece: e.target.value,
+                        }))
+                      }
+                    />
+                  </FormField>
+                  <FormField
+                    id="coOccNationalite"
+                    label="Nationalité"
+                    required
+                  >
+                    <NationalitySelect
+                      id="coOccNationalite"
+                      value={coOccForm.nationalite}
+                      onChange={(val) =>
+                        setCoOccForm((f) => ({ ...f, nationalite: val }))
+                      }
+                    />
+                  </FormField>
+                  <FormField
+                    id="coOccDateNaissance"
+                    label="Date de naissance"
+                    required
+                  >
+                    <Input
+                      id="coOccDateNaissance"
+                      type="date"
+                      className="border-[#D9D1C3] tabular-nums"
+                      value={coOccForm.dateNaissance}
+                      onChange={(e) =>
+                        setCoOccForm((f) => ({
+                          ...f,
+                          dateNaissance: e.target.value,
+                        }))
+                      }
+                    />
+                  </FormField>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setAddingCoOcc(false)}
+                  >
+                    Annuler
+                  </Button>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={coOccSaving}
+                    className="bg-[#1E2D6B] text-white hover:bg-[#162354]"
+                  >
+                    {coOccSaving
+                      ? 'Enregistrement…'
+                      : 'Enregistrer le co-occupant'}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </div>
+        </section>
+      </div>
+
+      {/* Pied de page sticky fixe en bas — Actions toujours visibles */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#E6E0D4] bg-[#FAF8F4] px-5 py-3">
+        <Button
+          type="submit"
+          form={formId}
+          disabled={saving}
+          className="bg-[#1E2D6B] text-white hover:bg-[#162354]"
+        >
+          <Save className="mr-1.5 h-4 w-4" />
+          {saving
+            ? 'Enregistrement…'
+            : record
+              ? 'Mettre à jour la fiche'
+              : 'Enregistrer la fiche'}
+        </Button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            className="border-[#C29B59] bg-white text-[#1E2D6B] hover:bg-[#FAF8F4]"
+            onClick={() => void handleDownloadPdf()}
+            disabled={!record || downloadingPdf}
+            title={
+              record
+                ? 'Télécharger la fiche individuelle officielle au format PDF'
+                : "Enregistrez d'abord la fiche pour générer le PDF"
+            }
+          >
+            <FileText className="mr-1.5 h-4 w-4 text-[#C29B59]" />
+            {downloadingPdf ? 'Génération…' : 'Télécharger PDF (officiel)'}
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            className="border-[#E6E0D4] bg-white text-[#1E2D6B] hover:bg-[#FAF8F4]"
+            onClick={() => void handleDownloadCsv()}
+            disabled={!record || downloadingCsv}
+            title={
+              record
+                ? 'Exporter la fiche et les co-occupants au format CSV (Excel)'
+                : "Enregistrez d'abord la fiche pour exporter le CSV"
+            }
+          >
+            <FileSpreadsheet className="mr-1.5 h-4 w-4 text-[#1E2D6B]" />
+            {downloadingCsv ? 'Export…' : 'Exporter CSV'}
+          </Button>
+        </div>
       </div>
     </div>
   );

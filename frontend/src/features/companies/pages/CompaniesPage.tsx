@@ -1,8 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Download, Plus, Search } from 'lucide-react';
+import {
+  AlertTriangle,
+  Building2,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Download,
+  Plus,
+  Search,
+  ShieldAlert,
+} from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { KpiCard, KpiCardSkeleton } from '@/components/ui/kpi-card';
 import {
   Table,
   TableBody,
@@ -21,6 +33,19 @@ import { CompanyFormDialog } from '../components/CompanyFormDialog';
 import { CompanyLedgerView } from '../components/CompanyLedgerView';
 
 type FilterCard = 'ALL' | 'OVERDUE' | 'OVER_LIMIT' | 'UNBILLED';
+
+const PAGE_SIZE = 25;
+
+export interface CompaniesNavigationIntent {
+  entityType?: string;
+  entityId?: number;
+  nonce?: number;
+}
+
+interface CompaniesPageProps {
+  navigationIntent?: CompaniesNavigationIntent | null;
+  onClearNavigationIntent?: () => void;
+}
 
 function formatMoney(v: string | number) {
   const n = Number(v);
@@ -71,12 +96,16 @@ function exportAgingCsv(rows: ReceivablesRow[]) {
   URL.revokeObjectURL(url);
 }
 
-// Lot B2 / Direction 1 Palace (B2B / ICE / City Ledger) :
+// City Ledger / B2B / ICE :
 // 5 cartes KPI filtrantes en tête + Balance Âgée (Non échu / 1-30 / 31-60 /
 // 61-90 / >90j) + Export CSV + vue Grand Livre / Facturation mensuelle consolidée.
-export function CompaniesPage() {
+export function CompaniesPage({
+  navigationIntent,
+  onClearNavigationIntent,
+}: CompaniesPageProps = {}) {
   const [query, setQuery] = useState('');
   const [filterCard, setFilterCard] = useState<FilterCard>('ALL');
+  const [page, setPage] = useState(1);
   const [data, setData] = useState<ReceivablesResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -86,6 +115,18 @@ export function CompaniesPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (
+      !navigationIntent ||
+      navigationIntent.entityType !== 'company' ||
+      typeof navigationIntent.entityId !== 'number'
+    ) {
+      return;
+    }
+    setSelectedCompanyId(navigationIntent.entityId);
+    onClearNavigationIntent?.();
+  }, [navigationIntent, onClearNavigationIntent]);
 
   const refetch = useCallback(async (q: string) => {
     setLoading(true);
@@ -120,6 +161,13 @@ export function CompaniesPage() {
     return rows;
   }, [data, filterCard]);
 
+  const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const paginatedRows = useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE;
+    return filteredRows.slice(start, start + PAGE_SIZE);
+  }, [filteredRows, currentPage]);
+
   async function handleCreate(input: CreateCompanyInput) {
     setCreateError(null);
     setCreating(true);
@@ -147,14 +195,17 @@ export function CompaniesPage() {
   const kpis = data?.kpis;
 
   return (
-    <div className="flex h-full flex-col gap-5 overflow-auto p-4 sm:p-6">
+    <div className="animate-makarim-in mx-auto flex h-full w-full max-w-[1440px] flex-col gap-5 overflow-auto p-5 sm:p-7">
       {/* En-tête Palace */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex flex-col gap-0.5">
-          <span className="text-[11px] font-semibold tracking-[0.14em] text-[#C29B59] uppercase">
-            City Ledger · Comptes débiteurs B2B
-          </span>
-          <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#141C2F]">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E6E0D4] pb-4">
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-2">
+            <span className="h-0.5 w-6 rounded-full bg-[#C29B59]" />
+            <span className="text-[11px] font-bold tracking-[0.14em] text-[#C29B59] uppercase">
+              City Ledger · Comptes débiteurs B2B
+            </span>
+          </div>
+          <h1 className="font-serif mt-0.5 text-2xl font-semibold tracking-tight text-[#141C2F] sm:text-3xl">
             Entreprises &amp; Balance Âgée
           </h1>
           <p className="text-xs text-[#535C6E] tabular-nums">
@@ -169,87 +220,112 @@ export function CompaniesPage() {
           <Plus className="size-4" />
           Nouveau compte
         </Button>
-      </div>
+      </header>
 
       {/* 5 cartes KPI filtrantes Palace */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <button
-          type="button"
-          onClick={() => setFilterCard('ALL')}
-          className={`flex flex-col gap-1.5 rounded-2xl border bg-white p-4 text-left transition-[border-color,background-color,box-shadow,transform] duration-150 ease-out active:scale-[0.98] ${
-            filterCard === 'ALL'
-              ? 'border-[#1E2D6B] bg-[#FAF8F4] shadow-[0_8px_20px_-10px_rgba(30,45,107,0.25)] ring-1 ring-[#1E2D6B]/15'
-              : 'border-[#E6E0D4] hover:border-[#C29B59]/70'
-          }`}
-        >
-          <span className="text-xs font-medium text-[#535C6E] tabular-nums">
-            Tous les comptes · {kpis?.totalComptes ?? 0}
-          </span>
-          <span className="text-lg font-bold text-[#141C2F] tabular-nums">
-            {formatMoneyAlways(kpis?.totalEncours ?? 0)}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setFilterCard('OVERDUE')}
-          className={`flex flex-col gap-1.5 rounded-2xl border bg-white p-4 text-left transition-[border-color,background-color,box-shadow,transform] duration-150 ease-out active:scale-[0.98] ${
-            filterCard === 'OVERDUE'
-              ? 'border-destructive bg-destructive/5 ring-destructive/20 ring-1'
-              : 'border-[#E6E0D4] hover:border-destructive/50'
-          }`}
-        >
-          <span className="text-destructive text-xs font-medium tabular-nums">
-            En retard · {kpis?.comptesEnRetard ?? 0}
-          </span>
-          <span className="text-destructive text-lg font-bold tabular-nums">
-            {formatMoneyAlways(kpis?.totalEnRetard ?? 0)}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setFilterCard('OVER_LIMIT')}
-          className={`flex flex-col gap-1.5 rounded-2xl border bg-white p-4 text-left transition-[border-color,background-color,box-shadow,transform] duration-150 ease-out active:scale-[0.98] ${
-            filterCard === 'OVER_LIMIT'
-              ? 'border-[#C29B59] bg-[#C29B59]/10 ring-1 ring-[#C29B59]/30'
-              : 'border-[#E6E0D4] hover:border-[#C29B59]/70'
-          }`}
-        >
-          <span className="text-xs font-medium text-[#9A7738] tabular-nums">
-            Plafond dépassé · {kpis?.comptesPlafondDepasse ?? 0}
-          </span>
-          <span className="text-lg font-bold text-[#141C2F] tabular-nums">
-            {kpis?.comptesPlafondDepasse ?? 0} compte(s)
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setFilterCard('UNBILLED')}
-          className={`flex flex-col gap-1.5 rounded-2xl border bg-white p-4 text-left transition-[border-color,background-color,box-shadow,transform] duration-150 ease-out active:scale-[0.98] ${
-            filterCard === 'UNBILLED'
-              ? 'border-[#1E2D6B] bg-[#FAF8F4] ring-1 ring-[#1E2D6B]/15'
-              : 'border-[#E6E0D4] hover:border-[#C29B59]/70'
-          }`}
-        >
-          <span className="text-xs font-medium text-[#535C6E]">
-            En cours non facturé
-          </span>
-          <span className="text-lg font-bold text-[#1E2D6B] tabular-nums">
-            {formatMoneyAlways(kpis?.enCoursNonFacture ?? 0)}
-          </span>
-        </button>
-
-        <div className="flex flex-col gap-1.5 rounded-2xl border border-[#E6E0D4] bg-white p-4">
-          <span className="text-xs font-medium text-[#535C6E]">
-            Encaissé ce mois
-          </span>
-          <span className="text-lg font-bold text-emerald-700 tabular-nums">
-            {formatMoneyAlways(kpis?.encaisseCeMois ?? 0)}
-          </span>
+      {loading && !data ? (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <KpiCardSkeleton />
+          <KpiCardSkeleton />
+          <KpiCardSkeleton />
+          <KpiCardSkeleton />
+          <KpiCardSkeleton />
         </div>
-      </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <KpiCard
+            label={`Tous les comptes · ${kpis?.totalComptes ?? 0}`}
+            value={
+              <span className="text-xl leading-7 text-[#141C2F]">
+                {formatMoneyAlways(kpis?.totalEncours ?? 0)}
+              </span>
+            }
+            icon={Building2}
+            tone="primary"
+            onClick={() => {
+              setFilterCard('ALL');
+              setPage(1);
+            }}
+            className={
+              filterCard === 'ALL'
+                ? 'border-[#1E2D6B] bg-[#FAF8F4] ring-1 ring-[#1E2D6B]/15'
+                : 'border-[#E6E0D4] hover:border-[#C29B59]/70'
+            }
+          />
+
+          <KpiCard
+            label={`En retard · ${kpis?.comptesEnRetard ?? 0}`}
+            value={
+              <span className="text-destructive text-xl leading-7">
+                {formatMoneyAlways(kpis?.totalEnRetard ?? 0)}
+              </span>
+            }
+            icon={AlertTriangle}
+            tone="danger"
+            onClick={() => {
+              setFilterCard('OVERDUE');
+              setPage(1);
+            }}
+            className={
+              filterCard === 'OVERDUE'
+                ? 'border-destructive bg-destructive/5 ring-destructive/20 ring-1'
+                : 'border-[#E6E0D4] hover:border-destructive/50'
+            }
+          />
+
+          <KpiCard
+            label={`Plafond dépassé · ${kpis?.comptesPlafondDepasse ?? 0}`}
+            value={
+              <span className="text-xl leading-7 text-[#141C2F]">
+                {kpis?.comptesPlafondDepasse ?? 0} compte(s)
+              </span>
+            }
+            icon={ShieldAlert}
+            tone="warning"
+            onClick={() => {
+              setFilterCard('OVER_LIMIT');
+              setPage(1);
+            }}
+            className={
+              filterCard === 'OVER_LIMIT'
+                ? 'border-[#C29B59] bg-[#C29B59]/10 ring-1 ring-[#C29B59]/30'
+                : 'border-[#E6E0D4] hover:border-[#C29B59]/70'
+            }
+          />
+
+          <KpiCard
+            label="En cours non facturé"
+            value={
+              <span className="text-xl leading-7 text-[#1E2D6B]">
+                {formatMoneyAlways(kpis?.enCoursNonFacture ?? 0)}
+              </span>
+            }
+            icon={Clock}
+            tone="primary"
+            onClick={() => {
+              setFilterCard('UNBILLED');
+              setPage(1);
+            }}
+            className={
+              filterCard === 'UNBILLED'
+                ? 'border-[#1E2D6B] bg-[#FAF8F4] ring-1 ring-[#1E2D6B]/15'
+                : 'border-[#E6E0D4] hover:border-[#C29B59]/70'
+            }
+          />
+
+          <KpiCard
+            label="Encaissé ce mois"
+            value={
+              <span className="text-xl leading-7 text-emerald-700">
+                {formatMoneyAlways(kpis?.encaisseCeMois ?? 0)}
+              </span>
+            }
+            icon={CheckCircle2}
+            tone="success"
+            className="border-[#E6E0D4]"
+          />
+        </div>
+      )}
 
       {loadError && (
         <p
@@ -261,13 +337,16 @@ export function CompaniesPage() {
       )}
 
       {/* Conteneur Balance Âgée */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[0_8px_24px_-12px_rgba(30,45,107,0.08)]">
+      <div className="flex flex-col gap-3 rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[var(--shadow-card)]">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="relative max-w-sm flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-[#535C6E]" />
             <Input
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1);
+              }}
               placeholder="Rechercher entreprise ou ICE…"
               className="border-[#E6E0D4] bg-[#FAF8F4]/50 pl-9 focus-visible:bg-white"
             />
@@ -299,23 +378,24 @@ export function CompaniesPage() {
             Aucun compte entreprise ne correspond au filtre sélectionné.
           </p>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-[#E6E0D4]">
-            <Table>
-              <TableHeader className="bg-[#FAF8F4]">
-                <TableRow className="border-[#E6E0D4]">
-                  <TableHead>Entreprise</TableHead>
-                  <TableHead>Délai</TableHead>
-                  <TableHead className="text-right">Non échu</TableHead>
-                  <TableHead className="text-right">1 à 30 j</TableHead>
-                  <TableHead className="text-right">31 à 60 j</TableHead>
-                  <TableHead className="text-right">61 à 90 j</TableHead>
-                  <TableHead className="text-right">&gt; 90 j</TableHead>
-                  <TableHead className="text-right">Solde dû</TableHead>
-                  <TableHead className="text-right">Dernier règlement</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredRows.map((row) => (
+          <>
+            <div className="max-h-[540px] overflow-auto rounded-xl border border-[#E6E0D4]">
+              <Table>
+                <TableHeader className="sticky top-0 z-10 bg-[#FAF8F4]">
+                  <TableRow className="border-[#E6E0D4]">
+                    <TableHead>Entreprise</TableHead>
+                    <TableHead>Délai</TableHead>
+                    <TableHead className="text-right">Non échu</TableHead>
+                    <TableHead className="text-right">1 à 30 j</TableHead>
+                    <TableHead className="text-right">31 à 60 j</TableHead>
+                    <TableHead className="text-right">61 à 90 j</TableHead>
+                    <TableHead className="text-right">&gt; 90 j</TableHead>
+                    <TableHead className="text-right">Solde dû</TableHead>
+                    <TableHead className="text-right">Dernier règlement</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {paginatedRows.map((row) => (
                   <TableRow
                     key={row.company.id}
                     onClick={() => setSelectedCompanyId(row.company.id)}
@@ -410,7 +490,38 @@ export function CompaniesPage() {
                 ))}
               </TableBody>
             </Table>
-          </div>
+            </div>
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between border-t border-[#E6E0D4] pt-3 text-xs text-[#535C6E]">
+                <span className="tabular-nums">
+                  Page {currentPage} / {totalPages} · {filteredRows.length}{' '}
+                  compte(s)
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={currentPage <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  >
+                    <ChevronLeft className="size-3.5" />
+                    Précédent
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={currentPage >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  >
+                    Suivant
+                    <ChevronRight className="size-3.5" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
         )}
       </div>
 

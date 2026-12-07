@@ -1,15 +1,37 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Building2, Package, Search, Wrench } from 'lucide-react';
-import { listRooms } from '@/features/reservations/api';
-import type { Room, StatutChambre } from '@/features/reservations/types';
+import {
+  Briefcase,
+  Building2,
+  CalendarRange,
+  Package,
+  Search,
+  UserRound,
+  Wrench,
+} from 'lucide-react';
+import { listReservations, listRooms } from '@/features/reservations/api';
+import type {
+  Reservation,
+  Room,
+  StatutChambre,
+} from '@/features/reservations/types';
 import { searchGuests } from '@/features/guests/api';
 import type { Guest } from '@/features/guests/types';
+import { searchCompanies } from '@/features/companies/api';
+import type { Company } from '@/features/companies/types';
 import { listTickets } from '@/features/maintenance/api';
 import type { MaintenanceTicket } from '@/features/maintenance/types';
 import { listStockItems } from '@/features/stock/api';
 import type { StockItem } from '@/features/stock/types';
 import type { Tab } from '@/App';
+
+export interface NavigationIntent {
+  tab: Tab;
+  entityType: 'guest' | 'reservation' | 'room' | 'company' | 'invoice';
+  entityId: number;
+  query?: string;
+  nonce: number;
+}
 
 const STATUT_LABEL: Record<StatutChambre, string> = {
   LIBRE_PROPRE: 'Libre & propre',
@@ -28,19 +50,26 @@ interface SearchResult {
   title: string;
   subtitle: string;
   tab: Tab;
+  entityType?: NavigationIntent['entityType'];
+  entityId?: number;
+  query?: string;
 }
 
 export function GlobalSearch({
   permissions,
   onNavigate,
+  onNavigateIntent,
 }: {
   permissions: string[] | null;
   onNavigate: (tab: Tab) => void;
+  onNavigateIntent?: (intent: NavigationIntent) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [rooms, setRooms] = useState<Room[]>([]);
+  const [reservations, setReservations] = useState<Reservation[]>([]);
   const [guests, setGuests] = useState<Guest[]>([]);
+  const [companies, setCompanies] = useState<Company[]>([]);
   const [tickets, setTickets] = useState<MaintenanceTicket[]>([]);
   const [stockItems, setStockItems] = useState<StockItem[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -67,6 +96,7 @@ export function GlobalSearch({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setQuery('');
     setGuests([]);
+    setCompanies([]);
     setSelectedIndex(0);
 
     const frame = requestAnimationFrame(() => {
@@ -81,6 +111,16 @@ export function GlobalSearch({
         .catch(() => {
           if (!cancelled) setRooms([]);
         });
+
+      if (typeof listReservations === 'function') {
+        void Promise.resolve(listReservations())
+          .then((data) => {
+            if (!cancelled) setReservations(Array.isArray(data) ? data : []);
+          })
+          .catch(() => {
+            if (!cancelled) setReservations([]);
+          });
+      }
     }
     if (can('maintenance:read')) {
       void listTickets()
@@ -109,20 +149,33 @@ export function GlobalSearch({
   }, [open]);
 
   useEffect(() => {
-    if (!open || !can('guests:read') || query.trim().length < 2) {
+    const trimmed = query.trim();
+    if (!open || trimmed.length < 2) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setGuests([]);
+      setCompanies([]);
       return;
     }
     let cancelled = false;
     const timer = setTimeout(() => {
-      void searchGuests(query.trim())
-        .then((r) => {
-          if (!cancelled) setGuests(r.slice(0, 5));
-        })
-        .catch(() => {
-          if (!cancelled) setGuests([]);
-        });
+      if (can('guests:read')) {
+        void searchGuests(trimmed)
+          .then((r) => {
+            if (!cancelled) setGuests(r.slice(0, 5));
+          })
+          .catch(() => {
+            if (!cancelled) setGuests([]);
+          });
+      }
+      if (can('companies:read')) {
+        void searchCompanies(trimmed)
+          .then((r) => {
+            if (!cancelled) setCompanies(r.slice(0, 5));
+          })
+          .catch(() => {
+            if (!cancelled) setCompanies([]);
+          });
+      }
     }, 250);
     return () => {
       cancelled = true;
@@ -137,7 +190,10 @@ export function GlobalSearch({
     const out: SearchResult[] = [];
 
     for (const room of rooms) {
-      if (room.numero.toLowerCase().includes(q)) {
+      if (
+        room.numero.toLowerCase().includes(q) ||
+        room.roomType.nom.toLowerCase().includes(q)
+      ) {
         out.push({
           key: `room-${room.id}`,
           group: 'Chambres',
@@ -145,17 +201,64 @@ export function GlobalSearch({
           title: `Chambre ${room.numero} · ${room.roomType.nom}`,
           subtitle: STATUT_LABEL[room.statut],
           tab: 'housekeeping',
+          entityType: 'room',
+          entityId: room.id,
+          query: room.numero,
         });
       }
     }
     for (const guest of guests) {
+      const fullName = `${guest.nom} ${guest.prenom}`.trim();
       out.push({
         key: `guest-${guest.id}`,
         group: 'Clients',
-        icon: Search,
-        title: `${guest.nom} ${guest.prenom}`,
+        icon: UserRound,
+        title: fullName,
         subtitle: guest.telephone ?? guest.email ?? '—',
         tab: 'guests',
+        entityType: 'guest',
+        entityId: guest.id,
+        query: fullName,
+      });
+    }
+    for (const res of reservations) {
+      const guestName = `${res.guest?.nom ?? ''} ${res.guest?.prenom ?? ''}`.trim();
+      const roomNum = res.room?.numero ?? '';
+      const idStr = `#${res.id}`;
+      if (
+        guestName.toLowerCase().includes(q) ||
+        roomNum.toLowerCase().includes(q) ||
+        idStr.includes(q)
+      ) {
+        const arrivee = res.dateArrivee?.slice(0, 10) ?? '';
+        const depart = res.dateDepart?.slice(0, 10) ?? '';
+        out.push({
+          key: `reservation-${res.id}`,
+          group: 'Réservations',
+          icon: CalendarRange,
+          title: `${guestName || `Réservation #${res.id}`} · Ch. ${roomNum || '—'}`,
+          subtitle:
+            arrivee && depart ? `Du ${arrivee} au ${depart}` : `Réservation #${res.id}`,
+          tab: 'reservations',
+          entityType: 'reservation',
+          entityId: res.id,
+          query: guestName || roomNum,
+        });
+      }
+    }
+    for (const company of companies) {
+      out.push({
+        key: `company-${company.id}`,
+        group: 'Entreprises',
+        icon: Briefcase,
+        title: company.raisonSociale,
+        subtitle: company.ice
+          ? `ICE ${company.ice}`
+          : (company.conditionsPaiement ?? 'Compte entreprise'),
+        tab: 'companies',
+        entityType: 'company',
+        entityId: company.id,
+        query: company.raisonSociale,
       });
     }
     for (const ticket of tickets) {
@@ -192,10 +295,20 @@ export function GlobalSearch({
       }
     }
     return out.slice(0, 20);
-  }, [query, rooms, guests, tickets, stockItems]);
+  }, [query, rooms, reservations, guests, companies, tickets, stockItems]);
 
   function activate(result: SearchResult) {
-    onNavigate(result.tab);
+    if (result.entityType && result.entityId !== undefined && onNavigateIntent) {
+      onNavigateIntent({
+        tab: result.tab,
+        entityType: result.entityType,
+        entityId: result.entityId,
+        query: result.query,
+        nonce: Date.now(),
+      });
+    } else {
+      onNavigate(result.tab);
+    }
     setOpen(false);
   }
 
@@ -270,7 +383,7 @@ export function GlobalSearch({
                     setSelectedIndex(0);
                   }}
                   onKeyDown={handleInputKeydown}
-                  placeholder="Chambre, client, ticket, article…"
+                  placeholder="Chambre, client, réservation, entreprise, ticket…"
                   className="flex-1 bg-transparent text-sm text-[#141C2F] outline-none placeholder:text-slate-400"
                 />
                 <kbd className="rounded border border-[#E6E0D4] bg-[#FAF8F4] px-1.5 py-0.5 font-mono text-[10px] text-[#1E2D6B]">
@@ -286,8 +399,8 @@ export function GlobalSearch({
                 )}
                 {query.trim().length === 0 && (
                   <p className="text-muted-foreground p-4 text-center text-xs">
-                    Tapez un numéro de chambre, un nom de client, un ticket ou
-                    un article…
+                    Tapez un numéro de chambre, un nom de client, une
+                    réservation, une entreprise, un ticket ou un article…
                   </p>
                 )}
                 {groups.map(([group, items]) => (

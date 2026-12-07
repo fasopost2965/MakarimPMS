@@ -1,7 +1,9 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
+  Clock,
   History,
   RotateCcw,
   Search,
@@ -11,6 +13,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { KpiCard, KpiCardSkeleton } from '@/components/ui/kpi-card';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -238,6 +241,7 @@ function actionBadgeClass(action: string): string {
 }
 
 const ALL = '__ALL__';
+const AUDIT_PAGE_SIZE = 25;
 
 function firstOfMonth() {
   const d = new Date();
@@ -259,10 +263,13 @@ export function AuditPage() {
   const [error, setError] = useState<string | null>(null);
   const [searched, setSearched] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
 
   async function handleSearch() {
     setLoading(true);
     setError(null);
+    setPage(1);
+    setExpandedId(null);
     try {
       setEntries(
         await searchAuditLogs({
@@ -296,7 +303,16 @@ export function AuditPage() {
     setEntries([]);
     setSearched(false);
     setError(null);
+    setPage(1);
+    setExpandedId(null);
   }
+
+  const totalPages = Math.max(1, Math.ceil(entries.length / AUDIT_PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const paginatedEntries = useMemo(() => {
+    const start = (currentPage - 1) * AUDIT_PAGE_SIZE;
+    return entries.slice(start, start + AUDIT_PAGE_SIZE);
+  }, [entries, currentPage]);
 
   const kpi = useMemo(() => {
     const utilisateurs = new Set(
@@ -323,9 +339,12 @@ export function AuditPage() {
       {/* En-tête Palace Playfair Display */}
       <header className="flex flex-wrap items-end justify-between gap-3 border-b border-[#E6E0D4] pb-4">
         <div>
-          <p className="text-[11px] font-bold tracking-[0.14em] text-[#C29B59] uppercase">
-            Conformité &amp; Gouvernance
-          </p>
+          <div className="flex items-center gap-2">
+            <span className="h-0.5 w-6 rounded-full bg-[#C29B59]" />
+            <p className="text-[11px] font-bold tracking-[0.14em] text-[#C29B59] uppercase">
+              Conformité &amp; Gouvernance
+            </p>
+          </div>
           <h1 className="font-serif mt-1 text-2xl font-semibold tracking-tight text-[#141C2F] sm:text-3xl">
             Journal de traçabilité &amp; Audit
           </h1>
@@ -336,76 +355,75 @@ export function AuditPage() {
         </div>
       </header>
 
-      {/* 4 KPI cards raffinées */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[var(--shadow-card)]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#535C6E]">
-              Événements journalisés
-            </span>
-            <span className="flex size-8 items-center justify-center rounded-lg bg-[#EAEFF9] text-[#1E2D6B]">
-              <History className="size-4" />
-            </span>
-          </div>
-          <p className="font-serif mt-3 text-3xl font-semibold text-[#141C2F] tabular-nums">
-            {kpi.total}
-          </p>
+      {/* 4 KPI cards Palace */}
+      {loading && !searched ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <KpiCardSkeleton />
+          <KpiCardSkeleton />
+          <KpiCardSkeleton />
+          <KpiCardSkeleton />
         </div>
-
-        <div className="rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[var(--shadow-card)]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#535C6E]">
-              Utilisateurs actifs
-            </span>
-            <span className="flex size-8 items-center justify-center rounded-lg bg-[#F7EFE0] text-[#9A7432]">
-              <Users className="size-4" />
-            </span>
-          </div>
-          <p className="font-serif mt-3 text-3xl font-semibold text-[#141C2F] tabular-nums">
-            {kpi.utilisateurs}
-          </p>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <KpiCard
+            label="Événements journalisés"
+            value={<span className="tabular-nums">{kpi.total}</span>}
+            hint="Sur la période et les filtres sélectionnés"
+            icon={History}
+            tone="primary"
+            className="border-[#E6E0D4]"
+          />
+          <KpiCard
+            label="Utilisateurs actifs"
+            value={<span className="tabular-nums">{kpi.utilisateurs}</span>}
+            hint="Comptes distincts ayant opéré"
+            icon={Users}
+            tone="warning"
+            className="border-[#E6E0D4]"
+          />
+          <KpiCard
+            label="Opérations sensibles"
+            value={
+              <span
+                className={
+                  kpi.critiques > 0
+                    ? 'text-[#B83227] tabular-nums'
+                    : 'tabular-nums'
+                }
+              >
+                {kpi.critiques}
+              </span>
+            }
+            hint={
+              kpi.critiques > 0
+                ? 'Avoirs, départs forcés ou liste noire'
+                : 'Aucune opération critique'
+            }
+            icon={ShieldAlert}
+            tone={kpi.critiques > 0 ? 'danger' : 'neutral'}
+            className="border-[#E6E0D4]"
+          />
+          <KpiCard
+            label="Dernière activité"
+            value={
+              <span className="text-xl leading-7 tabular-nums">
+                {kpi.derniere
+                  ? new Date(kpi.derniere).toLocaleString('fr-FR', {
+                      day: '2-digit',
+                      month: '2-digit',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })
+                  : '—'}
+              </span>
+            }
+            hint="Horodatage du dernier événement"
+            icon={Clock}
+            tone="neutral"
+            className="border-[#E6E0D4]"
+          />
         </div>
-
-        <div className="rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[var(--shadow-card)]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#535C6E]">
-              Opérations sensibles
-            </span>
-            <span
-              className={`flex size-8 items-center justify-center rounded-lg ${
-                kpi.critiques > 0
-                  ? 'bg-[#FDECEB] text-[#B83227]'
-                  : 'bg-[#F4F0E8] text-[#535C6E]'
-              }`}
-            >
-              <ShieldAlert className="size-4" />
-            </span>
-          </div>
-          <p
-            className={`font-serif mt-3 text-3xl font-semibold tabular-nums ${
-              kpi.critiques > 0 ? 'text-[#B83227]' : 'text-[#141C2F]'
-            }`}
-          >
-            {kpi.critiques}
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[var(--shadow-card)]">
-          <span className="text-xs font-medium text-[#535C6E]">
-            Dernière activité
-          </span>
-          <p className="font-serif mt-3 text-2xl font-semibold text-[#141C2F] tabular-nums">
-            {kpi.derniere
-              ? new Date(kpi.derniere).toLocaleString('fr-FR', {
-                  day: '2-digit',
-                  month: '2-digit',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })
-              : '—'}
-          </p>
-        </div>
-      </div>
+      )}
 
       {/* Barre de filtres aérée */}
       <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-[#E6E0D4] bg-white p-4 shadow-[var(--shadow-card)]">
@@ -554,31 +572,37 @@ export function AuditPage() {
 
       {/* Vrai tableau HTML structuré — zéro chevauchement + diff inline sous la ligne */}
       <div className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
-        <div className="flex items-center justify-between border-b border-[#E6E0D4] px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-[#E6E0D4] bg-[#FAF8F4]/60 px-5 py-3.5">
           <div>
-            <h2 className="font-serif text-base font-semibold text-[#141C2F]">
-              Historique des opérations
-            </h2>
-            <p className="text-xs text-[#535C6E]">
+            <div className="flex items-center gap-2">
+              <span className="h-0.5 w-4 rounded-full bg-[#C29B59]" />
+              <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+                Historique des opérations
+              </h2>
+            </div>
+            <p className="mt-0.5 text-xs text-[#535C6E]">
               Chaque ligne enregistre l&apos;auteur, la cible, le motif et le
               détail avant / après.
             </p>
           </div>
-          <Badge variant="outline" className="font-mono text-xs tabular-nums">
+          <Badge
+            variant="outline"
+            className="border-[#E6E0D4] bg-white font-mono text-xs tabular-nums"
+          >
             {entries.length} entrée{entries.length > 1 ? 's' : ''}
           </Badge>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="max-h-[560px] overflow-auto">
           <table className="w-full min-w-[860px] text-left text-sm">
-            <thead>
-              <tr className="border-b border-[#E6E0D4]">
-                <th className="w-32 px-5">Date &amp; Heure</th>
-                <th className="w-44 px-3">Acteur</th>
-                <th className="w-56 px-3">Action</th>
-                <th className="w-44 px-3">Cible</th>
-                <th className="px-3">Motif / Détail</th>
-                <th className="w-28 px-5 text-right">Modifications</th>
+            <thead className="sticky top-0 z-10">
+              <tr className="border-b border-[#E6E0D4] bg-[#FAF8F4] text-[11px] font-bold tracking-wide text-[#535C6E] uppercase">
+                <th className="w-32 px-5 py-2.5">Date &amp; Heure</th>
+                <th className="w-44 px-3 py-2.5">Acteur</th>
+                <th className="w-56 px-3 py-2.5">Action</th>
+                <th className="w-44 px-3 py-2.5">Cible</th>
+                <th className="px-3 py-2.5">Motif / Détail</th>
+                <th className="w-28 px-5 py-2.5 text-right">Modifications</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EFEAE0]">
@@ -592,7 +616,7 @@ export function AuditPage() {
                   </td>
                 </tr>
               ) : (
-                entries.map((entry) => {
+                paginatedEntries.map((entry) => {
                   const hasDiff =
                     entry.oldValue !== null || entry.newValue !== null;
                   const isExpanded = expandedId === entry.id;
@@ -614,7 +638,7 @@ export function AuditPage() {
                               : undefined
                         }
                       >
-                        <td className="px-5 font-mono text-xs whitespace-nowrap text-[#535C6E] tabular-nums">
+                        <td className="px-5 py-3 font-mono text-xs whitespace-nowrap text-[#535C6E] tabular-nums">
                           {new Date(entry.createdAt).toLocaleString('fr-FR', {
                             day: '2-digit',
                             month: '2-digit',
@@ -622,7 +646,7 @@ export function AuditPage() {
                             minute: '2-digit',
                           })}
                         </td>
-                        <td className="px-3 text-xs">
+                        <td className="px-3 py-3 text-xs">
                           <div className="flex flex-col gap-0.5">
                             <span
                               className={
@@ -640,14 +664,14 @@ export function AuditPage() {
                             )}
                           </div>
                         </td>
-                        <td className="px-3">
+                        <td className="px-3 py-3">
                           <span
                             className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold whitespace-nowrap ${actionBadgeClass(entry.action)}`}
                           >
                             {formatActionLabel(entry.action)}
                           </span>
                         </td>
-                        <td className="px-3 text-xs whitespace-nowrap text-[#535C6E]">
+                        <td className="px-3 py-3 text-xs whitespace-nowrap text-[#535C6E]">
                           <span className="font-medium text-[#141C2F]">
                             {formatEntityLabel(entry.targetEntity)}
                           </span>{' '}
@@ -655,12 +679,12 @@ export function AuditPage() {
                             #{entry.targetId}
                           </span>
                         </td>
-                        <td className="max-w-md px-3 text-xs text-[#3B4252]">
+                        <td className="max-w-md px-3 py-3 text-xs text-[#3B4252]">
                           <p className="line-clamp-2 leading-relaxed">
                             {entry.motif || '—'}
                           </p>
                         </td>
-                        <td className="px-5 text-right">
+                        <td className="px-5 py-3 text-right">
                           {hasDiff ? (
                             <button
                               type="button"
@@ -708,6 +732,41 @@ export function AuditPage() {
             </tbody>
           </table>
         </div>
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between border-t border-[#E6E0D4] bg-[#FAF8F4]/60 px-5 py-2.5 text-xs text-[#535C6E]">
+            <span className="tabular-nums">
+              Page {currentPage} / {totalPages} · {entries.length} entrée(s)
+            </span>
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={currentPage <= 1}
+                onClick={() => {
+                  setPage((p) => Math.max(1, p - 1));
+                  setExpandedId(null);
+                }}
+              >
+                <ChevronLeft className="size-3.5" />
+                Précédent
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={currentPage >= totalPages}
+                onClick={() => {
+                  setPage((p) => Math.min(totalPages, p + 1));
+                  setExpandedId(null);
+                }}
+              >
+                Suivant
+                <ChevronRight className="size-3.5" />
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

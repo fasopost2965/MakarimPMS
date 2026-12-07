@@ -32,6 +32,7 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   createGuest,
+  getGuest,
   getGuestFactures,
   getGuestHistorique,
   searchGuests,
@@ -147,11 +148,25 @@ function formatAmount(value: number) {
   }).format(value);
 }
 
+export interface GuestNavigationIntent {
+  entityType?: string;
+  entityId?: number;
+  nonce?: number;
+}
+
+interface GuestsPageProps {
+  navigationIntent?: GuestNavigationIntent | null;
+  onClearNavigationIntent?: () => void;
+}
+
 // Écran CRM Clients 360° (Direction 1 — Makarim Palace) : recherche, filtres
 // par catégorie, fiche 360° (monogramme, coordonnées, indicateurs factuels,
 // préférences, frise d'historique des séjours, factures) et changement de
 // catégorie tracé dans GuestCategoryLog côté backend.
-export function GuestsPage() {
+export function GuestsPage({
+  navigationIntent,
+  onClearNavigationIntent,
+}: GuestsPageProps = {}) {
   const [query, setQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('ALL');
   const [page, setPage] = useState(1);
@@ -181,6 +196,48 @@ export function GuestsPage() {
     }, 250);
     return () => clearTimeout(timer);
   }, [query, refetch]);
+
+  useEffect(() => {
+    if (
+      !navigationIntent ||
+      navigationIntent.entityType !== 'guest' ||
+      typeof navigationIntent.entityId !== 'number'
+    ) {
+      return;
+    }
+
+    const targetId = navigationIntent.entityId;
+    const existing = guests.find((g) => g.id === targetId);
+    if (existing) {
+      setCategoryFilter('ALL');
+      setSelected(existing);
+      onClearNavigationIntent?.();
+      return;
+    }
+
+    if (loading) return;
+
+    let cancelled = false;
+    void getGuest(targetId)
+      .then((loaded) => {
+        if (cancelled) return;
+        setGuests((prev) =>
+          prev.some((g) => g.id === loaded.id) ? prev : [loaded, ...prev],
+        );
+        setCategoryFilter('ALL');
+        setSelected(loaded);
+        onClearNavigationIntent?.();
+      })
+      .catch(() => {
+        if (!cancelled) {
+          onClearNavigationIntent?.();
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [navigationIntent, guests, loading, onClearNavigationIntent]);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<CategorieClient, number> = {

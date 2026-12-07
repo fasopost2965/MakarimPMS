@@ -45,7 +45,7 @@ export function HousekeepingTasksView({
   onTaskHistory,
 }: Props) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-[#E6E0D4] bg-white shadow-[0_2px_10px_-4px_rgba(30,45,107,0.08)]">
+    <div className="overflow-x-auto rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
       <table className="w-full min-w-[1100px] text-sm">
         <thead>
           <tr className="border-b border-[#E6E0D4] bg-[#FAF8F4] text-[11px] font-semibold tracking-wider text-[#535C6E] uppercase">
@@ -85,7 +85,13 @@ export function HousekeepingTasksView({
                   {task.room.numero}
                 </td>
                 <td className="px-3.5 py-2.5 text-[#535C6E] tabular-nums">
-                  {task.room.etage}
+                  {task.room.etage != null
+                    ? task.room.etage === 0
+                      ? 'RDC'
+                      : task.room.etage === 1
+                        ? '1er étage'
+                        : `${task.room.etage}e étage`
+                    : '—'}
                 </td>
                 <td className="px-3.5 py-2.5">
                   <Badge

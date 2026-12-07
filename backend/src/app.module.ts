@@ -87,9 +87,11 @@ import { CsrfGuard } from './common/guards/csrf.guard';
     RoomsModule,
     ParametersModule,
     ReservationsModule,
+    // Ordre significatif : BillingModule doit précéder StayModule afin que
+    // GET /stays/facturables soit enregistré avant GET /stays/:id (ParseIntPipe).
+    BillingModule,
     StayModule,
     HousekeepingModule,
-    BillingModule,
     PaymentsModule,
     DashboardModule,
     MaintenanceModule,

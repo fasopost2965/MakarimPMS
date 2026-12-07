@@ -247,22 +247,49 @@ async function main() {
     });
   }
 
-  // 24 chambres réparties par type (une plage de numéros par étage/type).
-  const roomPlan: Array<{ typeNom: string; prefix: number; count: number }> = [
-    { typeNom: 'Single', prefix: 100, count: 6 },
-    { typeNom: 'Double', prefix: 200, count: 8 },
-    { typeNom: 'Triple', prefix: 300, count: 4 },
-    { typeNom: 'Suite', prefix: 400, count: 4 },
-    { typeNom: 'Quadruple', prefix: 500, count: 2 },
+  // 24 chambres réparties sur 3 étages réels (8 chambres par étage :
+  // 101-108 au 1er, 201-208 au 2e, 301-308 au 3e), conservant les 5 types
+  // Single (6), Double (8), Triple (4), Suite (4) et Quadruple (2).
+  // L'organisation par étage reste librement modifiable dans Paramètres > Chambres.
+  const roomPlan: Array<{ numero: string; etage: number; typeNom: string }> = [
+    // 1er étage (101–108) : 4 Single, 3 Double, 1 Triple
+    { numero: '101', etage: 1, typeNom: 'Single' },
+    { numero: '102', etage: 1, typeNom: 'Single' },
+    { numero: '103', etage: 1, typeNom: 'Single' },
+    { numero: '104', etage: 1, typeNom: 'Single' },
+    { numero: '105', etage: 1, typeNom: 'Double' },
+    { numero: '106', etage: 1, typeNom: 'Double' },
+    { numero: '107', etage: 1, typeNom: 'Double' },
+    { numero: '108', etage: 1, typeNom: 'Triple' },
+    // 2e étage (201–208) : 2 Single, 4 Double, 2 Triple
+    { numero: '201', etage: 2, typeNom: 'Single' },
+    { numero: '202', etage: 2, typeNom: 'Single' },
+    { numero: '203', etage: 2, typeNom: 'Double' },
+    { numero: '204', etage: 2, typeNom: 'Double' },
+    { numero: '205', etage: 2, typeNom: 'Double' },
+    { numero: '206', etage: 2, typeNom: 'Double' },
+    { numero: '207', etage: 2, typeNom: 'Triple' },
+    { numero: '208', etage: 2, typeNom: 'Triple' },
+    // 3e étage (301–308) : 1 Double, 1 Triple, 4 Suite, 2 Quadruple
+    { numero: '301', etage: 3, typeNom: 'Double' },
+    { numero: '302', etage: 3, typeNom: 'Triple' },
+    { numero: '303', etage: 3, typeNom: 'Suite' },
+    { numero: '304', etage: 3, typeNom: 'Suite' },
+    { numero: '305', etage: 3, typeNom: 'Suite' },
+    { numero: '306', etage: 3, typeNom: 'Suite' },
+    { numero: '307', etage: 3, typeNom: 'Quadruple' },
+    { numero: '308', etage: 3, typeNom: 'Quadruple' },
   ];
   let totalRooms = 0;
-  for (const { typeNom, prefix, count } of roomPlan) {
-    for (let i = 1; i <= count; i++) {
-      await prisma.room.create({
-        data: { numero: `${prefix + i}`, roomTypeId: roomTypes[typeNom].id },
-      });
-      totalRooms++;
-    }
+  for (const { numero, etage, typeNom } of roomPlan) {
+    await prisma.room.create({
+      data: {
+        numero,
+        etage,
+        roomTypeId: roomTypes[typeNom].id,
+      },
+    });
+    totalRooms++;
   }
 
   // Configuration des taux TVA et taxe de séjour (module billing 5.13,

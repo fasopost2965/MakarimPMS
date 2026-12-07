@@ -49,10 +49,20 @@ function todayISO() {
   return toISODate(startOfDay(new Date()));
 }
 
+export interface ReservationNavigationIntent {
+  entityType?: string;
+  entityId?: number;
+  nonce?: number;
+}
+
 export function ReservationsCalendarPage({
   permissions,
+  navigationIntent,
+  onClearNavigationIntent,
 }: {
   permissions: string[];
+  navigationIntent?: ReservationNavigationIntent | null;
+  onClearNavigationIntent?: () => void;
 }) {
   const canWrite = permissions.includes('reservations:write');
   const canDelete = permissions.includes('reservations:delete');
@@ -134,6 +144,30 @@ export function ReservationsCalendarPage({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void refetch();
   }, [refetch]);
+
+  useEffect(() => {
+    if (
+      !navigationIntent ||
+      navigationIntent.entityType !== 'reservation' ||
+      typeof navigationIntent.entityId !== 'number'
+    ) {
+      return;
+    }
+
+    const target = reservations.find(
+      (r) => r.id === navigationIntent.entityId,
+    );
+    if (target) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSelectedReservation(target);
+      onClearNavigationIntent?.();
+      return;
+    }
+
+    if (!loading) {
+      onClearNavigationIntent?.();
+    }
+  }, [navigationIntent, reservations, loading, onClearNavigationIntent]);
 
   const roomTypes = useMemo<RoomType[]>(() => {
     const map = new Map<number, RoomType>();

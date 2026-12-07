@@ -365,4 +365,21 @@ describe('BillingPage — onglets, KPI, recherche, RBAC', () => {
 
     expect(await screen.findByText('Erreur serveur')).toBeInTheDocument();
   });
+
+  it('ouvre directement la facture ciblée via navigationIntent et appelle onClearNavigationIntent', async () => {
+    setupMocks();
+    const onClear = vi.fn();
+    render(
+      <BillingPage
+        permissions={['billing:read']}
+        navigationIntent={{ entityType: 'invoice', entityId: 1, nonce: 1 }}
+        onClearNavigationIntent={onClear}
+      />,
+    );
+
+    expect(
+      await screen.findByText(/Cette facture est figée/),
+    ).toBeInTheDocument();
+    expect(onClear).toHaveBeenCalledTimes(1);
+  });
 });

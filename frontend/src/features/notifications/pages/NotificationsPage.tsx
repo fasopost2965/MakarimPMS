@@ -4,6 +4,8 @@ import {
   Ban,
   Bell,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Mail,
   MessageSquare,
   Pencil,
@@ -134,9 +136,12 @@ export function NotificationsPage() {
       {/* En-tête Palace Playfair Display */}
       <header className="flex flex-wrap items-end justify-between gap-3 border-b border-[#E6E0D4] pb-4">
         <div>
-          <p className="text-[11px] font-bold tracking-[0.14em] text-[#C29B59] uppercase">
-            Relation Client &amp; Messagerie
-          </p>
+          <div className="flex items-center gap-2">
+            <span className="h-0.5 w-6 rounded-full bg-[#C29B59]" />
+            <p className="text-[11px] font-bold tracking-[0.14em] text-[#C29B59] uppercase">
+              Relation Client &amp; Messagerie
+            </p>
+          </div>
           <h1 className="font-serif mt-1 text-2xl font-semibold tracking-tight text-[#141C2F] sm:text-3xl">
             Notifications &amp; Modèles
           </h1>
@@ -326,12 +331,15 @@ function TemplatesSection({ templates, onRefetch }: TemplatesSectionProps) {
 
   return (
     <div className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
-      <div className="flex items-center justify-between border-b border-[#E6E0D4] px-5 py-3.5">
+      <div className="flex items-center justify-between border-b border-[#E6E0D4] bg-[#FAF8F4]/60 px-5 py-3.5">
         <div>
-          <h2 className="font-serif text-base font-semibold text-[#141C2F]">
-            Modèles de messages
-          </h2>
-          <p className="text-xs text-[#535C6E]">
+          <div className="flex items-center gap-2">
+            <span className="h-0.5 w-4 rounded-full bg-[#C29B59]" />
+            <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+              Modèles de messages
+            </h2>
+          </div>
+          <p className="mt-0.5 text-xs text-[#535C6E]">
             Un modèle unique par couple événement × canal. Les variables
             <code className="mx-1 rounded bg-[#F4F0E8] px-1 py-0.5 text-[11px] text-[#1E2D6B]">
               {'{{variable}}'}
@@ -341,15 +349,15 @@ function TemplatesSection({ templates, onRefetch }: TemplatesSectionProps) {
         </div>
         <Badge
           variant="outline"
-          className="border-[#E6E0D4] font-mono text-xs tabular-nums"
+          className="border-[#E6E0D4] bg-white font-mono text-xs tabular-nums"
         >
           {templates.length} modèle{templates.length > 1 ? 's' : ''}
         </Badge>
       </div>
 
-      <div className="overflow-x-auto">
+      <div className="max-h-[480px] overflow-auto">
         <table className="w-full min-w-[680px] text-left text-sm">
-          <thead>
+          <thead className="sticky top-0 z-10">
             <tr className="border-b border-[#E6E0D4] bg-[#FAF8F4] text-[11px] font-bold tracking-wide text-[#535C6E] uppercase">
               <th className="w-52 px-5 py-2.5">Événement</th>
               <th className="w-28 px-3 py-2.5">Canal</th>
@@ -669,30 +677,89 @@ function CreateTemplateForm({
   );
 }
 
+const JOURNAL_PAGE_SIZE = 25;
+
 function JournalSection({ logs }: { logs: NotificationLog[] }) {
+  const [statutFilter, setStatutFilter] = useState<'ALL' | StatutNotification>(
+    'ALL',
+  );
+  const [page, setPage] = useState(1);
+
+  const filteredLogs = useMemo(
+    () =>
+      statutFilter === 'ALL'
+        ? logs
+        : logs.filter((l) => l.statut === statutFilter),
+    [logs, statutFilter],
+  );
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredLogs.length / JOURNAL_PAGE_SIZE),
+  );
+  const currentPage = Math.min(page, totalPages);
+  const paginatedLogs = useMemo(() => {
+    const start = (currentPage - 1) * JOURNAL_PAGE_SIZE;
+    return filteredLogs.slice(start, start + JOURNAL_PAGE_SIZE);
+  }, [filteredLogs, currentPage]);
+
   return (
     <div className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
-      <div className="flex items-center justify-between border-b border-[#E6E0D4] px-5 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6E0D4] bg-[#FAF8F4]/60 px-5 py-3.5">
         <div>
-          <h2 className="font-serif text-base font-semibold text-[#141C2F]">
-            Journal des envois
-          </h2>
-          <p className="text-xs text-[#535C6E]">
+          <div className="flex items-center gap-2">
+            <span className="h-0.5 w-4 rounded-full bg-[#C29B59]" />
+            <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+              Journal des envois
+            </h2>
+          </div>
+          <p className="mt-0.5 text-xs text-[#535C6E]">
             Registre en ajout seul des notifications envoyées, en échec ou
             ignorées.
           </p>
         </div>
-        <Badge
-          variant="outline"
-          className="border-[#E6E0D4] font-mono text-xs tabular-nums"
-        >
-          {logs.length} envoi{logs.length > 1 ? 's' : ''}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Select
+            value={statutFilter}
+            onValueChange={(v) => {
+              if (!v) return;
+              setStatutFilter(v as 'ALL' | StatutNotification);
+              setPage(1);
+            }}
+            items={[
+              { value: 'ALL', label: 'Tous les statuts' },
+              { value: 'ENVOYE', label: 'Envoyé' },
+              { value: 'ECHEC', label: 'Échec' },
+              { value: 'IGNORE', label: 'Ignoré' },
+              { value: 'EN_ATTENTE', label: 'En attente' },
+            ]}
+          >
+            <SelectTrigger
+              aria-label="Filtrer par statut"
+              className="h-8 w-40 bg-white text-xs"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">Tous les statuts</SelectItem>
+              <SelectItem value="ENVOYE">Envoyé</SelectItem>
+              <SelectItem value="ECHEC">Échec</SelectItem>
+              <SelectItem value="IGNORE">Ignoré</SelectItem>
+              <SelectItem value="EN_ATTENTE">En attente</SelectItem>
+            </SelectContent>
+          </Select>
+          <Badge
+            variant="outline"
+            className="border-[#E6E0D4] bg-white font-mono text-xs tabular-nums"
+          >
+            {filteredLogs.length} envoi{filteredLogs.length > 1 ? 's' : ''}
+          </Badge>
+        </div>
       </div>
 
-      <div className="overflow-x-auto">
+      <div className="max-h-[540px] overflow-auto">
         <table className="w-full min-w-[700px] text-left text-sm">
-          <thead>
+          <thead className="sticky top-0 z-10">
             <tr className="border-b border-[#E6E0D4] bg-[#FAF8F4] text-[11px] font-bold tracking-wide text-[#535C6E] uppercase">
               <th className="w-40 px-5 py-2.5">Horodatage</th>
               <th className="w-48 px-3 py-2.5">Événement</th>
@@ -702,20 +769,20 @@ function JournalSection({ logs }: { logs: NotificationLog[] }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-[#EFEAE0]">
-            {logs.length === 0 ? (
+            {paginatedLogs.length === 0 ? (
               <tr>
                 <td
                   colSpan={5}
                   className="px-5 py-10 text-center text-sm text-[#535C6E]"
                 >
-                  Aucun envoi enregistré pour le moment.
+                  Aucun envoi enregistré pour ces critères.
                 </td>
               </tr>
             ) : (
-              logs.map((log) => {
+              paginatedLogs.map((log) => {
                 const badge = STATUT_BADGE[log.statut];
                 return (
-                  <tr key={log.id}>
+                  <tr key={log.id} className="hover:bg-[#FAF8F4]/60">
                     <td className="px-5 py-3 font-mono text-xs whitespace-nowrap text-[#535C6E] tabular-nums">
                       {new Date(log.createdAt).toLocaleString('fr-FR', {
                         day: '2-digit',
@@ -751,6 +818,35 @@ function JournalSection({ logs }: { logs: NotificationLog[] }) {
           </tbody>
         </table>
       </div>
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between border-t border-[#E6E0D4] bg-white px-5 py-2.5 text-xs text-[#535C6E]">
+          <span className="tabular-nums">
+            Page {currentPage} / {totalPages} · {filteredLogs.length} envoi(s)
+          </span>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={currentPage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              <ChevronLeft className="size-3.5" />
+              Précédent
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={currentPage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            >
+              Suivant
+              <ChevronRight className="size-3.5" />
+            </Button>
+          </div>
+        </div>
+      )}
       <p className="border-t border-[#EFEAE0] bg-[#FAF8F4] px-5 py-3 text-[11px] text-[#535C6E]">
         « Ignoré » couvre le consentement refusé, le modèle inactif ou
         l&apos;absence de destinataire — journal inaltérable, jamais modifié

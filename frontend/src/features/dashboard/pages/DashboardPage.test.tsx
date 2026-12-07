@@ -289,11 +289,30 @@ describe('DashboardPage — KPI, Actions prioritaires et états', () => {
     await waitFor(() => expect(getDashboardResume).toHaveBeenCalledTimes(2));
   });
 
-  it('affiche le badge urgent et la grille État des chambres / onglet À traiter', async () => {
+  it('protège la bannière d’accueil contre tout écrasement vertical (shrink-0)', async () => {
+    render(
+      <DashboardPage
+        onNavigate={vi.fn()}
+        permissions={['dashboard:read']}
+        userName="Amine Bennani"
+        userRole="Administrateur"
+      />,
+    );
+
+    const banner = screen.getByRole('region', {
+      name: 'Accueil tableau de bord',
+    });
+    expect(banner.className).toContain('shrink-0');
+    await screen.findByText("Taux d'occupation");
+  });
+
+  it('affiche le badge urgent, l’onglet À traiter et la vue Plan des chambres (par étage)', async () => {
     const user = userEvent.setup();
     vi.mocked(listTickets).mockResolvedValue([ticket({ priorite: 'URGENTE' })]);
     vi.mocked(listRooms).mockResolvedValue([
-      room({ id: 1, numero: '204', statut: 'A_NETTOYER' }),
+      room({ id: 1, numero: '101', etage: 1, statut: 'LIBRE_PROPRE' }),
+      room({ id: 2, numero: '204', etage: 2, statut: 'A_NETTOYER' }),
+      room({ id: 3, numero: '305', etage: 3, statut: 'OCCUPEE' }),
     ]);
 
     render(
@@ -308,11 +327,68 @@ describe('DashboardPage — KPI, Actions prioritaires et états', () => {
     );
 
     expect(await screen.findByText('1 urgent')).toBeVisible();
-    expect(await screen.findByText('État des chambres')).toBeVisible();
-    expect(screen.getAllByText('204').length).toBeGreaterThan(0);
 
+    // Vue par défaut : Cockpit Exploitation avec onglet À traiter + synthèse rapide
     await user.click(screen.getByRole('button', { name: /À traiter/ }));
     expect(await screen.findByText(/Climatisation en panne/)).toBeVisible();
+
+    // Bascule vers la vue Plan des chambres (par étage) via le bouton de la synthèse
+    await user.click(
+      screen.getByRole('button', { name: /Ouvrir le plan par étage/ }),
+    );
+    expect(await screen.findByText('État des chambres')).toBeVisible();
+    expect(screen.getByText('1er étage')).toBeVisible();
+    expect(screen.getByText('2e étage')).toBeVisible();
+    expect(screen.getByText('3e étage')).toBeVisible();
+    expect(screen.getAllByText('204').length).toBeGreaterThan(0);
+
+    // Filtre par statut dans le plan des chambres
+    await user.click(screen.getByRole('button', { name: /À nettoyer \(1\)/ }));
+    expect(screen.getByText('204')).toBeVisible();
+    expect(screen.queryByText('101')).not.toBeInTheDocument();
+  });
+
+  it('regroupe en priorité par room.etage sans jamais inventer un 4e ou 5e étage', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listRooms).mockResolvedValue([
+      room({ id: 1, numero: '101', etage: 1, statut: 'LIBRE_PROPRE' }),
+      room({ id: 2, numero: '501', etage: null, statut: 'LIBRE_PROPRE' }),
+    ]);
+
+    render(
+      <DashboardPage
+        onNavigate={vi.fn()}
+        permissions={['dashboard:read', 'housekeeping:read']}
+      />,
+    );
+
+    await screen.findByText("Taux d'occupation");
+    await user.click(
+      screen.getByRole('tab', { name: /Plan des chambres \(par étage\)/ }),
+    );
+
+    expect(await screen.findByText('1er étage')).toBeVisible();
+    expect(screen.getByText('Étage non défini')).toBeVisible();
+    expect(screen.queryByText(/5e étage/i)).not.toBeInTheDocument();
+  });
+
+  it('ouvre automatiquement RoomContextModal sur navigationIntent entityType=room et appelle onClearNavigationIntent', async () => {
+    const onClearNavigationIntent = vi.fn();
+    vi.mocked(listRooms).mockResolvedValue([
+      room({ id: 42, numero: '204', etage: 2, statut: 'LIBRE_PROPRE' }),
+    ]);
+
+    render(
+      <DashboardPage
+        onNavigate={vi.fn()}
+        permissions={['dashboard:read', 'housekeeping:read']}
+        navigationIntent={{ entityType: 'room', entityId: 42, nonce: 1 }}
+        onClearNavigationIntent={onClearNavigationIntent}
+      />,
+    );
+
+    expect(await screen.findByText('Chambre 204')).toBeVisible();
+    expect(onClearNavigationIntent).toHaveBeenCalledTimes(1);
   });
 
   it('affiche les arrivées nominatives du jour (checkin:read)', async () => {

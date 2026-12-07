@@ -67,13 +67,13 @@ export function KpiCard({
     <div
       data-slot="kpi-card"
       className={cn(
-        'bg-card border-border/80 flex flex-col gap-2.5 rounded-2xl border p-5 shadow-[var(--shadow-card)]',
+        'bg-card border-border/80 flex flex-col gap-2.5 rounded-2xl border p-5 shadow-[var(--shadow-card)] transition-[box-shadow,transform] duration-150 ease-out hover:-translate-y-0.5 hover:shadow-[var(--shadow-border-hover)]',
         // §8 — focus clavier toujours visible. Un `ring-*` Tailwind ne
         // fonctionnerait pas ici : la carte porte déjà une `shadow-[...]`
         // arbitraire, qui occupe la même propriété `box-shadow`. Un `outline`
         // réel est indépendant de l'ombre, donc toujours visible.
         clickable &&
-          'cursor-pointer transition-[box-shadow,transform] duration-150 ease-out hover:-translate-y-px hover:shadow-[var(--shadow-border-hover)] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]',
+          'cursor-pointer active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]',
         className,
       )}
       onClick={onClick}

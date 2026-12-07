@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   Building2,
   CheckCircle2,
+  Clock,
   Download,
   FileText,
   Printer,
@@ -23,6 +25,7 @@ import {
 } from '@/components/ui/dialog';
 import { FormModal } from '@/components/ui/form-modal';
 import { Input } from '@/components/ui/input';
+import { KpiCard } from '@/components/ui/kpi-card';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -363,9 +366,9 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
       : undefined;
 
   return (
-    <div className="flex h-full flex-col gap-5 overflow-auto p-4 sm:p-6">
+    <div className="animate-makarim-in mx-auto flex h-full w-full max-w-[1440px] flex-col gap-5 overflow-auto p-5 sm:p-7">
       {/* Header Grand Livre Palace */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E6E0D4] pb-4">
         <div className="flex flex-col gap-1.5">
           <Button
             type="button"
@@ -428,86 +431,78 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
             Enregistrer un règlement B2B
           </Button>
         </div>
-      </div>
+      </header>
 
       {/* Synthèse crédit & tranches d'âge */}
-      <div className="grid gap-3 md:grid-cols-4">
-        <div className="flex flex-col gap-1.5 rounded-2xl border border-[#E6E0D4] bg-white p-4">
-          <span className="text-xs font-medium text-[#535C6E]">
-            Encours total B2B
-          </span>
-          <span className="text-xl font-bold text-[#141C2F] tabular-nums">
-            {formatMoney(synthese.encours)}
-          </span>
-          {plafondNum !== null ? (
-            <div className="mt-1 flex flex-col gap-1">
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#FAF8F4] ring-1 ring-[#E6E0D4]">
-                <div
-                  className={`h-full rounded-full transition-all ${
-                    synthese.plafondDepasse
-                      ? 'bg-destructive'
-                      : ratioCredit > 80
-                        ? 'bg-[#C29B59]'
-                        : 'bg-[#1E2D6B]'
-                  }`}
-                  style={{ width: `${ratioCredit}%` }}
-                />
-              </div>
-              <span className="text-[11px] text-[#535C6E] tabular-nums">
-                Plafond : {formatMoney(plafondNum)}
-              </span>
-            </div>
-          ) : (
-            <span className="text-[11px] text-[#535C6E]">
-              Aucun plafond configuré
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <KpiCard
+          label="Encours total B2B"
+          value={
+            <span className="text-xl leading-7 text-[#141C2F]">
+              {formatMoney(synthese.encours)}
             </span>
-          )}
-        </div>
+          }
+          hint={
+            plafondNum !== null
+              ? `Plafond : ${formatMoney(plafondNum)}`
+              : 'Aucun plafond configuré'
+          }
+          icon={Building2}
+          tone={
+            synthese.plafondDepasse
+              ? 'danger'
+              : ratioCredit > 80
+                ? 'warning'
+                : 'primary'
+          }
+          progress={plafondNum !== null ? ratioCredit : undefined}
+          className="border-[#E6E0D4]"
+        />
 
-        <div className="flex flex-col gap-1 rounded-2xl border border-[#E6E0D4] bg-white p-4">
-          <span className="text-xs font-medium text-[#535C6E]">
-            Non échu (dans le délai)
-          </span>
-          <span className="text-xl font-bold text-emerald-700 tabular-nums">
-            {formatMoney(synthese.nonEchu)}
-          </span>
-          <span className="text-[11px] text-[#535C6E]">Échéance à venir</span>
-        </div>
+        <KpiCard
+          label="Non échu (dans le délai)"
+          value={
+            <span className="text-xl leading-7 text-emerald-700">
+              {formatMoney(synthese.nonEchu)}
+            </span>
+          }
+          hint="Échéance à venir"
+          icon={Clock}
+          tone="success"
+          className="border-[#E6E0D4]"
+        />
 
-        <div className="flex flex-col gap-1 rounded-2xl border border-[#E6E0D4] bg-white p-4">
-          <span className="text-xs font-medium text-[#535C6E]">
-            En retard (échu)
-          </span>
-          <span
-            className={`text-xl font-bold tabular-nums ${
-              Number(synthese.totalEnRetard) > 0
-                ? 'text-destructive'
-                : 'text-[#141C2F]'
-            }`}
-          >
-            {formatMoney(synthese.totalEnRetard)}
-          </span>
-          <span className="text-[11px] text-[#535C6E] tabular-nums">
-            1-30j : {Number(synthese.retard1a30).toFixed(0)} · 31-60j :{' '}
-            {Number(synthese.retard31a60).toFixed(0)} · &gt;60j :{' '}
-            {(
-              Number(synthese.retard61a90) + Number(synthese.retardPlus90)
-            ).toFixed(0)}{' '}
-            MAD
-          </span>
-        </div>
+        <KpiCard
+          label="En retard (échu)"
+          value={
+            <span
+              className={`text-xl leading-7 ${
+                Number(synthese.totalEnRetard) > 0
+                  ? 'text-destructive'
+                  : 'text-[#141C2F]'
+              }`}
+            >
+              {formatMoney(synthese.totalEnRetard)}
+            </span>
+          }
+          hint={`1-30j : ${Number(synthese.retard1a30).toFixed(0)} · 31-60j : ${Number(synthese.retard31a60).toFixed(0)} · >60j : ${(Number(synthese.retard61a90) + Number(synthese.retardPlus90)).toFixed(0)} MAD`}
+          icon={AlertTriangle}
+          tone={Number(synthese.totalEnRetard) > 0 ? 'danger' : 'neutral'}
+          className="border-[#E6E0D4]"
+        />
 
-        <div className="flex flex-col gap-1 rounded-2xl border border-[#E6E0D4] bg-white p-4">
-          <span className="text-xs font-medium text-[#535C6E]">
-            Séjours à consolider
-          </span>
-          <span className="text-xl font-bold text-[#1E2D6B] tabular-nums">
-            {billableFolios.length}
-          </span>
-          <span className="text-[11px] text-[#535C6E] tabular-nums">
-            {factures.length} facture(s) émise(s) au total
-          </span>
-        </div>
+        <KpiCard
+          label="Séjours à consolider"
+          value={
+            <span className="text-xl leading-7 text-[#1E2D6B]">
+              {billableFolios.length}
+            </span>
+          }
+          hint={`${factures.length} facture(s) émise(s) au total`}
+          icon={FileText}
+          tone="primary"
+          className="border-[#E6E0D4]"
+        />
       </div>
 
       {/* Onglets segmentés Palace */}
@@ -588,9 +583,9 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
               Aucun séjour rattaché à cette entreprise pour le moment.
             </p>
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-[#E6E0D4]">
+            <div className="max-h-[520px] overflow-auto rounded-xl border border-[#E6E0D4]">
               <Table>
-                <TableHeader className="bg-[#FAF8F4]">
+                <TableHeader className="sticky top-0 z-10 bg-[#FAF8F4]">
                   <TableRow className="border-[#E6E0D4]">
                     <TableHead className="w-10">
                       {billableFolios.length > 0 && (
@@ -725,9 +720,9 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
               Aucune facture B2B émise pour cette société.
             </p>
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-[#E6E0D4]">
+            <div className="max-h-[520px] overflow-auto rounded-xl border border-[#E6E0D4]">
               <Table>
-                <TableHeader className="bg-[#FAF8F4]">
+                <TableHeader className="sticky top-0 z-10 bg-[#FAF8F4]">
                   <TableRow className="border-[#E6E0D4]">
                     <TableHead>N° Facture</TableHead>
                     <TableHead>Type</TableHead>
@@ -824,9 +819,9 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
               Aucun règlement B2B enregistré pour cette société.
             </p>
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-[#E6E0D4]">
+            <div className="max-h-[520px] overflow-auto rounded-xl border border-[#E6E0D4]">
               <Table>
-                <TableHeader className="bg-[#FAF8F4]">
+                <TableHeader className="sticky top-0 z-10 bg-[#FAF8F4]">
                   <TableRow className="border-[#E6E0D4]">
                     <TableHead>Date</TableHead>
                     <TableHead>Client &amp; Chambre</TableHead>
@@ -868,9 +863,12 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
             onSubmit={(e) => void handleSaveFiche(e)}
             className="flex flex-col gap-3 rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[0_8px_24px_-12px_rgba(30,45,107,0.08)]"
           >
-            <h3 className="font-serif text-base font-semibold text-[#141C2F]">
-              Paramètres du compte B2B
-            </h3>
+            <div className="flex items-center gap-2 border-b border-[#EFEAE0] pb-2.5">
+              <span className="h-0.5 w-4 rounded-full bg-[#C29B59]" />
+              <h3 className="font-serif text-base font-semibold text-[#141C2F]">
+                Paramètres du compte B2B
+              </h3>
+            </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="edit-ice">ICE (15 chiffres)</Label>
               <Input
@@ -949,9 +947,12 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
           </form>
 
           <div className="flex flex-col gap-3 rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[0_8px_24px_-12px_rgba(30,45,107,0.08)]">
-            <h3 className="font-serif text-base font-semibold text-[#141C2F]">
-              Contacts entreprise
-            </h3>
+            <div className="flex items-center gap-2 border-b border-[#EFEAE0] pb-2.5">
+              <span className="h-0.5 w-4 rounded-full bg-[#C29B59]" />
+              <h3 className="font-serif text-base font-semibold text-[#141C2F]">
+                Contacts entreprise
+              </h3>
+            </div>
             {company.contacts.length === 0 ? (
               <p className="text-xs text-[#535C6E]">Aucun contact renseigné.</p>
             ) : (

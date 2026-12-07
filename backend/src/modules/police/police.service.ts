@@ -217,10 +217,14 @@ export class PoliceService {
   }
 
   async generatePdf(stayId: number, recordId?: number): Promise<Buffer> {
-    const [record, stay, hotelConfig] = await Promise.all([
+    const [record, allRecords, stay, hotelConfig] = await Promise.all([
       recordId
         ? this.prisma.policeRecord.findUniqueOrThrow({ where: { id: recordId } })
         : this.findByStay(stayId),
+      this.prisma.policeRecord.findMany({
+        where: { stayId },
+        orderBy: [{ estPrincipal: 'desc' }, { createdAt: 'asc' }],
+      }),
       this.stayService.findOne(stayId),
       this.parametersService.getHotelConfig(),
     ]);
@@ -236,6 +240,20 @@ export class PoliceService {
         : !record.estPrincipal && guestNameParts.length === 1
           ? ''
           : stay.guest.nom;
+
+    const coOccupants =
+      !recordId || record.estPrincipal
+        ? allRecords
+            .filter((r) => r.id !== record.id && r.estPrincipal === false)
+            .map((r) => ({
+              nomComplet: r.nomComplet?.trim() || 'Co-occupant',
+              typeOccupant: r.typeOccupant,
+              typePiece: r.typePiece,
+              numeroPiece: r.numeroPiece,
+              nationalite: r.nationalite,
+              dateNaissance: r.dateNaissance,
+            }))
+        : [];
 
     return buildPoliceRecordPdf({
       hotel: {
@@ -259,6 +277,8 @@ export class PoliceService {
         roomTypeNom: stay.room.roomType.nom,
       },
       record: {
+        estPrincipal: record.estPrincipal,
+        typeOccupant: record.typeOccupant,
         numeroPiece: record.numeroPiece,
         typePiece: record.typePiece,
         nationalite: record.nationalite,
@@ -270,6 +290,98 @@ export class PoliceService {
         dateArrivee: record.dateArrivee,
         dateDepart: record.dateDepart,
       },
+      coOccupants,
     });
+  }
+
+  async generateCsv(stayId: number): Promise<string> {
+    const [stay, records] = await Promise.all([
+      this.stayService.findOne(stayId),
+      this.prisma.policeRecord.findMany({
+        where: { stayId },
+        orderBy: [{ estPrincipal: 'desc' }, { createdAt: 'asc' }],
+      }),
+    ]);
+
+    if (records.length === 0) {
+      throw new NotFoundException(
+        `Aucune fiche de police pour le séjour ${stayId}.`,
+      );
+    }
+
+    const typePieceLabel: Record<string, string> = {
+      CIN: 'CIN',
+      PASSEPORT: 'Passeport',
+      SEJOUR: 'Titre de séjour',
+      AUTRE: 'Autre',
+    };
+
+    const escapeCell = (value: string | number | null | undefined): string => {
+      const str = value == null ? '' : String(value);
+      if (/[";\r\n]/.test(str)) {
+        return `"${str.replace(/"/g, '""')}"`;
+      }
+      return str;
+    };
+
+    const headers = [
+      'N° Séjour',
+      'Chambre',
+      'Rôle',
+      'Nom',
+      'Prénom',
+      'Type pièce',
+      'N° Pièce',
+      'Nationalité',
+      'Date naissance',
+      'Pays provenance',
+      'Ville provenance',
+      'Pays destination',
+      'Ville destination',
+      'Date arrivée',
+      'Date départ',
+    ];
+
+    const rows = records.map((rec) => {
+      const parts = rec.nomComplet?.trim().split(/\s+/) ?? [];
+      const prenom =
+        !rec.estPrincipal && parts.length > 0 ? parts[0] : stay.guest.prenom;
+      const nom =
+        !rec.estPrincipal && parts.length > 1
+          ? parts.slice(1).join(' ')
+          : !rec.estPrincipal && parts.length === 1
+            ? ''
+            : stay.guest.nom;
+      const role = rec.estPrincipal
+        ? 'Titulaire'
+        : rec.typeOccupant === TypeOccupant.ENFANT
+          ? 'Co-occupant (Enfant)'
+          : 'Co-occupant (Adulte)';
+
+      return [
+        stay.id,
+        stay.room.numero,
+        role,
+        nom,
+        prenom,
+        typePieceLabel[rec.typePiece] ?? rec.typePiece,
+        rec.numeroPiece,
+        rec.nationalite,
+        rec.dateNaissance.toISOString().slice(0, 10),
+        rec.paysProvenance ?? '',
+        rec.villeProvenance ?? '',
+        rec.paysDestination ?? '',
+        rec.villeDestination ?? '',
+        rec.dateArrivee.toISOString().slice(0, 10),
+        rec.dateDepart ? rec.dateDepart.toISOString().slice(0, 10) : '',
+      ];
+    });
+
+    const lines = [
+      headers.map(escapeCell).join(';'),
+      ...rows.map((r) => r.map(escapeCell).join(';')),
+    ];
+
+    return `\uFEFF${lines.join('\r\n')}`;
   }
 }

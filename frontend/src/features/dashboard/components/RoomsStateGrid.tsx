@@ -61,11 +61,33 @@ const LEGEND_ORDER: StatutChambre[] = [
   'EN_MAINTENANCE',
 ];
 
-function inferFloor(room: Room): number {
-  if (typeof room.etage === 'number') return room.etage;
+type FloorKey = number | 'UNASSIGNED';
+
+function resolveFloor(room: Room): FloorKey {
+  if (typeof room.etage === 'number' && Number.isFinite(room.etage)) {
+    return room.etage;
+  }
+  // Fallback uniquement sur les préfixes 1xx–3xx si etage == null :
+  // ne jamais inventer de 4e ou 5e étage.
   const n = parseInt(room.numero, 10);
-  if (!Number.isNaN(n) && n >= 100) return Math.floor(n / 100);
-  return 0;
+  if (!Number.isNaN(n) && n >= 100 && n < 400) {
+    return Math.floor(n / 100);
+  }
+  return 'UNASSIGNED';
+}
+
+function formatFloorLabel(floor: FloorKey, compact = false): string {
+  if (floor === 'UNASSIGNED') return 'Étage non défini';
+  if (floor === 0) return compact ? 'RDC' : 'Rez-de-chaussée';
+  if (floor === 1) return '1er étage';
+  return `${floor}e étage`;
+}
+
+function compareFloors(a: FloorKey, b: FloorKey): number {
+  if (a === b) return 0;
+  if (a === 'UNASSIGNED') return 1;
+  if (b === 'UNASSIGNED') return -1;
+  return a - b;
 }
 
 export function RoomsStateGrid({
@@ -77,34 +99,69 @@ export function RoomsStateGrid({
   onNavigate: () => void;
   onRoomClick?: (room: Room) => void;
 }) {
-  const [selectedFloor, setSelectedFloor] = useState<number | 'ALL'>('ALL');
+  const [selectedFloor, setSelectedFloor] = useState<FloorKey | 'ALL'>('ALL');
+  const [selectedStatus, setSelectedStatus] = useState<StatutChambre | 'ALL'>(
+    'ALL',
+  );
+
+  const floorCounts = useMemo(() => {
+    const map = new Map<FloorKey, number>();
+    if (!rooms) return map;
+    for (const r of rooms) {
+      const fl = resolveFloor(r);
+      map.set(fl, (map.get(fl) ?? 0) + 1);
+    }
+    return map;
+  }, [rooms]);
 
   const floors = useMemo(() => {
-    if (!rooms) return [];
-    const set = new Set(rooms.map(inferFloor));
-    return [...set].sort((a, b) => a - b);
+    return [...floorCounts.keys()].sort(compareFloors);
+  }, [floorCounts]);
+
+  const statusCounts = useMemo(() => {
+    const map = new Map<StatutChambre, number>();
+    if (!rooms) return map;
+    for (const r of rooms) {
+      map.set(r.statut, (map.get(r.statut) ?? 0) + 1);
+    }
+    return map;
   }, [rooms]);
 
   const grouped = useMemo(() => {
     if (!rooms) return [];
-    const filtered =
-      selectedFloor === 'ALL'
-        ? rooms
-        : rooms.filter((r) => inferFloor(r) === selectedFloor);
-    const map = new Map<number, Room[]>();
+    const filtered = rooms.filter((r) => {
+      if (selectedFloor !== 'ALL' && resolveFloor(r) !== selectedFloor) {
+        return false;
+      }
+      if (selectedStatus !== 'ALL' && r.statut !== selectedStatus) {
+        return false;
+      }
+      return true;
+    });
+    const map = new Map<FloorKey, Room[]>();
     for (const r of filtered) {
-      const fl = inferFloor(r);
+      const fl = resolveFloor(r);
       const list = map.get(fl) ?? [];
       list.push(r);
       map.set(fl, list);
     }
-    return [...map.entries()].sort((a, b) => a[0] - b[0]);
-  }, [rooms, selectedFloor]);
+    return [...map.entries()]
+      .sort((a, b) => compareFloors(a[0], b[0]))
+      .map(
+        ([fl, list]) =>
+          [
+            fl,
+            [...list].sort((a, b) =>
+              a.numero.localeCompare(b.numero, 'fr', { numeric: true }),
+            ),
+          ] as [FloorKey, Room[]],
+      );
+  }, [rooms, selectedFloor, selectedStatus]);
 
   if (rooms === null) return null;
 
   return (
-    <Card className="flex h-full flex-col rounded-2xl border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
+    <Card className="flex flex-col rounded-2xl border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-2">
         <div>
           <CardTitle className="font-serif text-lg font-semibold text-[#141C2F]">
@@ -117,113 +174,157 @@ export function RoomsStateGrid({
         <button
           type="button"
           onClick={onNavigate}
-          className="text-primary focus-visible:ring-ring/50 min-h-11 rounded-md text-xs font-medium hover:underline focus-visible:ring-3 focus-visible:outline-none sm:min-h-0"
+          className="text-primary focus-visible:ring-ring/50 min-h-11 cursor-pointer rounded-md text-xs font-medium hover:underline focus-visible:ring-3 focus-visible:outline-none sm:min-h-0"
         >
           Voir le ménage →
         </button>
       </CardHeader>
 
       <CardContent className="flex-1 space-y-3 pt-1">
-        {/* Filtres par étage façon Kamra Room Board */}
+        {/* Filtres par étage réel */}
         {floors.length > 1 && (
-          <div className="flex flex-wrap items-center gap-1 border-b pb-2">
+          <div
+            role="group"
+            aria-label="Filtrer par étage"
+            className="flex flex-wrap items-center gap-1.5 border-b border-[#E6E0D4] pb-2.5"
+          >
             <button
               type="button"
               onClick={() => setSelectedFloor('ALL')}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium tabular-nums transition-colors ${
                 selectedFloor === 'ALL'
-                  ? 'bg-foreground text-background'
-                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                  ? 'bg-[#1E2D6B] text-white'
+                  : 'text-[#535C6E] hover:bg-[#FAF8F4] hover:text-[#141C2F]'
               }`}
             >
               Tous ({rooms.length})
             </button>
             {floors.map((fl) => (
               <button
-                key={fl}
+                key={String(fl)}
                 type="button"
                 onClick={() => setSelectedFloor(fl)}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium tabular-nums transition-colors ${
                   selectedFloor === fl
-                    ? 'bg-foreground text-background'
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                    ? 'bg-[#1E2D6B] text-white'
+                    : 'text-[#535C6E] hover:bg-[#FAF8F4] hover:text-[#141C2F]'
                 }`}
               >
-                {fl === 0 ? 'RDC' : `Étage ${fl}`}
+                {formatFloorLabel(fl, true)} ({floorCounts.get(fl) ?? 0})
               </button>
             ))}
           </div>
         )}
 
-        <div className="space-y-3">
-          {grouped.map(([fl, flRooms]) => (
-            <div key={fl} className="space-y-1.5">
-              {selectedFloor === 'ALL' && floors.length > 1 && (
-                <p className="text-muted-foreground text-[10px] font-bold tracking-wider uppercase">
-                  {fl === 0 ? 'Rez-de-chaussée' : `Étage ${fl}`}
-                </p>
-              )}
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
-                {flRooms.map((room) => {
-                  const label = `Chambre ${room.numero} — ${STATUT_ARIA_LABEL[room.statut]}`;
-                  const isDark = room.statut === 'OCCUPEE';
-                  return (
-                    <button
-                      key={room.id}
-                      type="button"
-                      title={label}
-                      aria-label={label}
-                      onClick={() => onRoomClick?.(room)}
-                      className={`focus-visible:ring-ring/50 flex min-h-[76px] min-w-0 cursor-pointer flex-col items-start justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm focus-visible:ring-2 focus-visible:outline-none ${STATUT_CARD_STYLE[room.statut]}`}
-                    >
-                      <div className="flex w-full items-center justify-between gap-1">
-                        <span className="text-base font-bold tabular-nums">
-                          {room.numero}
-                        </span>
-                        <span
-                          className={`truncate text-[10px] font-medium ${
-                            isDark ? 'text-white/70' : 'opacity-65'
-                          }`}
-                        >
-                          {room.roomType?.nom}
-                        </span>
-                      </div>
-                      <div className="flex w-full items-center justify-between gap-1">
-                        <span
-                          className={`truncate text-xs font-semibold ${
-                            isDark ? 'text-[#E6D2A8]' : ''
-                          }`}
-                        >
-                          {STATUT_LABEL[room.statut]}
-                        </span>
-                        {room.statut === 'OCCUPEE' ? (
-                          <BedDouble className="size-3.5 text-white/75" />
-                        ) : room.statut === 'EN_MAINTENANCE' ? (
-                          <Wrench className="size-3.5 opacity-75" />
-                        ) : room.statut === 'A_NETTOYER' ||
-                          room.statut === 'EN_NETTOYAGE' ? (
-                          <Sparkles className="size-3.5 opacity-75" />
-                        ) : null}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
+        {/* Filtres par statut */}
+        <div
+          role="group"
+          aria-label="Filtrer par statut"
+          className="flex flex-wrap items-center gap-1.5 pb-1"
+        >
+          <button
+            type="button"
+            onClick={() => setSelectedStatus('ALL')}
+            className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium tabular-nums transition-colors ${
+              selectedStatus === 'ALL'
+                ? 'border-[#C29B59] bg-[#F7EFE0] text-[#7D5E29]'
+                : 'border-[#E6E0D4] bg-white text-[#535C6E] hover:bg-[#FAF8F4]'
+            }`}
+          >
+            Tous statuts ({rooms.length})
+          </button>
+          {LEGEND_ORDER.map((statut) => {
+            const count = statusCounts.get(statut) ?? 0;
+            const active = selectedStatus === statut;
+            return (
+              <button
+                key={statut}
+                type="button"
+                onClick={() =>
+                  setSelectedStatus(active ? 'ALL' : statut)
+                }
+                aria-pressed={active}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium tabular-nums transition-colors ${
+                  active
+                    ? 'border-[#1E2D6B] bg-[#EAEFF9] text-[#1E2D6B]'
+                    : 'border-[#E6E0D4] bg-white text-[#535C6E] hover:bg-[#FAF8F4]'
+                }`}
+              >
+                <span
+                  className={`size-2 rounded-full ${STATUT_DOT[statut]}`}
+                />
+                {STATUT_LABEL[statut]} ({count})
+              </button>
+            );
+          })}
         </div>
 
-        <div className="flex flex-wrap gap-3 border-t pt-2.5 text-[11px]">
-          {LEGEND_ORDER.map((statut) => (
-            <span
-              key={statut}
-              className="text-muted-foreground flex items-center gap-1.5"
-            >
-              <span className={`size-2 rounded-full ${STATUT_DOT[statut]}`} />{' '}
-              {STATUT_LABEL[statut]}
-            </span>
-          ))}
-        </div>
+        {grouped.length === 0 ? (
+          <div className="rounded-xl border border-[#E6E0D4] bg-[#FAF8F4]/70 px-4 py-8 text-center text-xs text-[#535C6E]">
+            Aucune chambre ne correspond à ce filtre.
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {grouped.map(([fl, flRooms]) => (
+              <div key={String(fl)} className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-bold tracking-wider text-[#7D5E29] uppercase">
+                    {formatFloorLabel(fl)}
+                  </p>
+                  <span className="text-[11px] text-[#535C6E] tabular-nums">
+                    {flRooms.length} chambre{flRooms.length > 1 ? 's' : ''}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
+                  {flRooms.map((room) => {
+                    const label = `Chambre ${room.numero} — ${STATUT_ARIA_LABEL[room.statut]}`;
+                    const isDark = room.statut === 'OCCUPEE';
+                    return (
+                      <button
+                        key={room.id}
+                        type="button"
+                        title={label}
+                        aria-label={label}
+                        onClick={() => onRoomClick?.(room)}
+                        className={`focus-visible:ring-ring/50 flex min-h-[76px] min-w-0 cursor-pointer flex-col items-start justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm focus-visible:ring-2 focus-visible:outline-none ${STATUT_CARD_STYLE[room.statut]}`}
+                      >
+                        <div className="flex w-full items-center justify-between gap-1">
+                          <span className="text-base font-bold tabular-nums">
+                            {room.numero}
+                          </span>
+                          <span
+                            className={`truncate text-[10px] font-medium ${
+                              isDark ? 'text-white/70' : 'opacity-65'
+                            }`}
+                          >
+                            {room.roomType?.nom}
+                          </span>
+                        </div>
+                        <div className="flex w-full items-center justify-between gap-1">
+                          <span
+                            className={`truncate text-xs font-semibold ${
+                              isDark ? 'text-[#E6D2A8]' : ''
+                            }`}
+                          >
+                            {STATUT_LABEL[room.statut]}
+                          </span>
+                          {room.statut === 'OCCUPEE' ? (
+                            <BedDouble className="size-3.5 text-white/75" />
+                          ) : room.statut === 'EN_MAINTENANCE' ? (
+                            <Wrench className="size-3.5 opacity-75" />
+                          ) : room.statut === 'A_NETTOYER' ||
+                            room.statut === 'EN_NETTOYAGE' ? (
+                            <Sparkles className="size-3.5 opacity-75" />
+                          ) : null}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </CardContent>
     </Card>
   );

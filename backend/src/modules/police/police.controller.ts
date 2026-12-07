@@ -111,4 +111,22 @@ export class PoliceController {
     );
     res.send(pdf);
   }
+
+  @RequirePermission('checkin', 'read')
+  @ApiOperation({
+    summary: 'Exporte la fiche de police et ses co-occupants au format CSV (DGSN)',
+  })
+  @Get(':stayId/csv')
+  async generateCsv(
+    @Param('stayId', ParseIntPipe) stayId: number,
+    @Res() res: Response,
+  ) {
+    const csv = await this.policeService.generateCsv(stayId);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="fiche-police-sejour-${stayId}.csv"`,
+    );
+    res.send(csv);
+  }
 }

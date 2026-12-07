@@ -151,17 +151,20 @@ function FloatingWindowCard({
     }
   }
 
+  const boundedZIndex = Math.min(39, 30 + (win.zOrder % 10));
+
   const expandedStyle: React.CSSProperties = {
-    top: '9vh',
-    left: '50%',
-    transform: 'translateX(-50%)',
-    zIndex: 40 + win.zOrder,
+    top: '7vh',
+    left: 0,
+    right: 0,
+    marginInline: 'auto',
+    zIndex: boundedZIndex,
   };
 
   const compactStyle: React.CSSProperties = {
     top: win.y,
     left: win.x,
-    zIndex: 40 + win.zOrder,
+    zIndex: boundedZIndex,
   };
 
   return (
@@ -172,10 +175,10 @@ function FloatingWindowCard({
       aria-label={`Fenêtre flottante ${meta.title}`}
       onMouseDown={() => onFocus(win.id)}
       style={win.expanded ? expandedStyle : compactStyle}
-      className={`fixed z-40 flex flex-col overflow-hidden rounded-xl border border-[#E6E0D4] bg-[#FAF8F4] shadow-2xl transition-[width,height] duration-150 ${
+      className={`fixed z-30 flex flex-col overflow-hidden rounded-xl border border-[#E6E0D4] bg-[#FAF8F4] shadow-2xl transition-[width,height] duration-150 ${
         win.expanded
-          ? 'h-[82vh] w-[92vw] max-w-[1120px]'
-          : 'h-[520px] max-h-[calc(100vh-5rem)] w-[620px] max-w-[calc(100vw-2rem)]'
+          ? 'h-[86vh] w-[92vw] max-w-[1160px]'
+          : 'h-[560px] max-h-[calc(100vh-5rem)] w-[720px] max-w-[calc(100vw-2rem)]'
       }`}
     >
       <div
@@ -243,7 +246,7 @@ function FloatingWindowCard({
         </div>
       </div>
 
-      <div className="flex-1 overflow-auto bg-[#FAF8F4]">
+      <div className="min-h-0 flex-1 overflow-auto bg-[#FAF8F4]">
         <ErrorBoundary resetKey={win.id} onReset={() => onClose(win.id)}>
           <Suspense
             fallback={
@@ -300,7 +303,7 @@ export function FloatingWindowsHost({
         <div
           data-slot="floating-dock"
           aria-label="Fenêtres réduites"
-          className="fixed right-4 bottom-4 z-40 flex flex-wrap items-center justify-end gap-2"
+          className="fixed right-4 bottom-4 z-[39] flex flex-wrap items-center justify-end gap-2"
         >
           {minimizedWindows.map((win) => {
             const meta = FLOATING_MODULE_MAP[win.id];

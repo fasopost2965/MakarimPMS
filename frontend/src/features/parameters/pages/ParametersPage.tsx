@@ -144,16 +144,16 @@ export function ParametersPage({
   const [activeTab, setActiveTab] = useState<ParametersTab>('identite');
 
   return (
-    <div className="flex h-full flex-col gap-6 overflow-auto bg-[#FAF8F4] p-6 text-[#141C2F]">
+    <div className="animate-makarim-in mx-auto flex h-full w-full max-w-[1440px] flex-col gap-6 overflow-auto p-5 text-[#141C2F] sm:p-7">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E6E0D4] pb-4">
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-2">
             <span className="h-0.5 w-6 rounded-full bg-[#C29B59]" />
-            <span className="text-[11px] font-semibold tracking-[0.16em] text-[#C29B59] uppercase">
+            <span className="text-[11px] font-bold tracking-[0.14em] text-[#C29B59] uppercase">
               Administration &amp; Gouvernance
             </span>
           </div>
-          <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#141C2F]">
+          <h1 className="font-serif mt-0.5 text-2xl font-semibold tracking-tight text-[#141C2F] sm:text-3xl">
             Paramètres de l&apos;établissement
           </h1>
           <p className="text-xs text-[#535C6E]">
@@ -175,7 +175,7 @@ export function ParametersPage({
           aria-label="Sections des paramètres"
           role="tablist"
           aria-orientation="vertical"
-          className="sticky top-0 flex flex-col gap-1 rounded-xl border border-[#E6E0D4] bg-white p-2 shadow-xs"
+          className="sticky top-0 flex flex-col gap-1 rounded-2xl border border-[#E6E0D4] bg-white p-2.5 shadow-[var(--shadow-card)]"
         >
           <span className="px-2.5 pt-1 pb-1.5 text-[10px] font-semibold tracking-[0.14em] text-[#535C6E] uppercase">
             Sections
@@ -220,13 +220,16 @@ export function ParametersPage({
           {activeTab === 'tarifs' && <SeasonRatesSection />}
           {activeTab === 'canaux' && <ChannelManagerSection />}
           {activeTab === 'chambres' && (
-            <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
+            <div className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
               <div className="flex items-center justify-between border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
                 <div>
-                  <h2 className="font-serif text-base font-semibold text-[#141C2F]">
-                    Chambres &amp; types
-                  </h2>
-                  <p className="text-xs text-[#535C6E]">
+                  <div className="flex items-center gap-2">
+                    <span className="h-0.5 w-4 rounded-full bg-[#C29B59]" />
+                    <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+                      Chambres &amp; types
+                    </h2>
+                  </div>
+                  <p className="mt-0.5 text-xs text-[#535C6E]">
                     Inventaire des chambres par étage et catégories tarifaires
                     de base
                   </p>
@@ -297,12 +300,15 @@ function HotelIdentitySection({
 
   if (loading)
     return (
-      <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
+      <div className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
         <div className="border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
-          <h2 className="font-serif text-base font-semibold text-[#141C2F]">
-            Identité de l&apos;hôtel
-          </h2>
-          <p className="text-xs text-[#535C6E]">
+          <div className="flex items-center gap-2">
+            <span className="h-0.5 w-4 rounded-full bg-[#C29B59]" />
+            <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+              Identité de l&apos;hôtel
+            </h2>
+          </div>
+          <p className="mt-0.5 text-xs text-[#535C6E]">
             Fiche légale, fiscale et personnalisation visuelle
           </p>
         </div>
@@ -311,11 +317,14 @@ function HotelIdentitySection({
     );
   if (loadError)
     return (
-      <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
+      <div className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
         <div className="border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
-          <h2 className="font-serif text-base font-semibold text-[#141C2F]">
-            Identité de l&apos;hôtel
-          </h2>
+          <div className="flex items-center gap-2">
+            <span className="h-0.5 w-4 rounded-full bg-[#C29B59]" />
+            <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+              Identité de l&apos;hôtel
+            </h2>
+          </div>
         </div>
         <p className="text-destructive px-5 py-4 text-sm">{loadError}</p>
       </div>
@@ -447,12 +456,15 @@ function HotelIdentitySection({
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
+    <div className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
       <div className="border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
-        <h2 className="font-serif text-base font-semibold text-[#141C2F]">
-          Identité de l&apos;hôtel
-        </h2>
-        <p className="text-xs text-[#535C6E]">
+        <div className="flex items-center gap-2">
+          <span className="h-0.5 w-4 rounded-full bg-[#C29B59]" />
+          <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+            Identité de l&apos;hôtel
+          </h2>
+        </div>
+        <p className="mt-0.5 text-xs text-[#535C6E]">
           Fiche légale, fiscale (DGI) et personnalisation visuelle
         </p>
       </div>
@@ -970,13 +982,16 @@ function TaxRatesSection() {
           : undefined;
 
   return (
-    <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
+    <div className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
         <div>
-          <h2 className="font-serif text-base font-semibold text-[#141C2F]">
-            Taux &amp; taxes
-          </h2>
-          <p className="text-xs text-[#535C6E]">
+          <div className="flex items-center gap-2">
+            <span className="h-0.5 w-4 rounded-full bg-[#C29B59]" />
+            <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+              Taux &amp; taxes
+            </h2>
+          </div>
+          <p className="mt-0.5 text-xs text-[#535C6E]">
             TVA, taxe de séjour (TS), TPT et taxes locales configurables sans
             migration
           </p>
@@ -1482,12 +1497,15 @@ function SeasonRatesSection() {
     roomTypes.find((rt) => rt.id === id)?.nom ?? `Type #${id}`;
 
   return (
-    <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
+    <div className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
       <div className="border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
-        <h2 className="font-serif text-base font-semibold text-[#141C2F]">
-          Grille tarifaire
-        </h2>
-        <p className="text-xs text-[#535C6E]">
+        <div className="flex items-center gap-2">
+          <span className="h-0.5 w-4 rounded-full bg-[#C29B59]" />
+          <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+            Grille tarifaire
+          </h2>
+        </div>
+        <p className="mt-0.5 text-xs text-[#535C6E]">
           Périodes saisonnières et tarifs par nuitée selon la catégorie de
           chambre
         </p>
@@ -1499,7 +1517,7 @@ function SeasonRatesSection() {
         <p className="text-destructive px-5 py-4 text-sm">{loadError}</p>
       ) : (
         <>
-          <div className="overflow-x-auto">
+          <div className="max-h-[480px] overflow-auto">
             <div className="grid min-w-[740px] grid-cols-[130px_1fr_105px_105px_110px_175px] gap-2 bg-[#FAF8F4]/60 px-5 py-2.5 text-[11px] font-semibold tracking-wide text-[#535C6E] uppercase">
               <span>Type</span>
               <span>Libellé</span>
@@ -1914,12 +1932,15 @@ function ChannelManagerSection() {
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
+    <div className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
       <div className="border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
-        <h2 className="font-serif text-base font-semibold text-[#141C2F]">
-          Canaux OTA
-        </h2>
-        <p className="text-xs text-[#535C6E]">
+        <div className="flex items-center gap-2">
+          <span className="h-0.5 w-4 rounded-full bg-[#C29B59]" />
+          <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+            Canaux OTA
+          </h2>
+        </div>
+        <p className="mt-0.5 text-xs text-[#535C6E]">
           Correspondance entre les identifiants externes OTA et les catégories
           locales
         </p>
@@ -1931,7 +1952,7 @@ function ChannelManagerSection() {
         <p className="text-destructive px-5 py-4 text-sm">{loadError}</p>
       ) : (
         <>
-          <div className="overflow-x-auto">
+          <div className="max-h-[480px] overflow-auto">
             <div className="grid min-w-[620px] grid-cols-[140px_1fr_150px_110px_110px] gap-2 bg-[#FAF8F4]/60 px-5 py-2.5 text-[11px] font-semibold tracking-wide text-[#535C6E] uppercase">
               <span>Canal</span>
               <span>ID externe</span>
@@ -2367,11 +2388,14 @@ function UsersAndRolesSection() {
 
   if (loading) {
     return (
-      <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
+      <div className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
         <div className="border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
-          <h2 className="font-serif text-base font-semibold text-[#141C2F]">
-            Utilisateurs &amp; rôles
-          </h2>
+          <div className="flex items-center gap-2">
+            <span className="h-0.5 w-4 rounded-full bg-[#C29B59]" />
+            <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+              Utilisateurs &amp; rôles
+            </h2>
+          </div>
         </div>
         <p className="px-5 py-4 text-sm text-[#535C6E]">Chargement…</p>
       </div>
@@ -2380,11 +2404,14 @@ function UsersAndRolesSection() {
 
   if (error) {
     return (
-      <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
+      <div className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
         <div className="border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
-          <h2 className="font-serif text-base font-semibold text-[#141C2F]">
-            Utilisateurs &amp; rôles
-          </h2>
+          <div className="flex items-center gap-2">
+            <span className="h-0.5 w-4 rounded-full bg-[#C29B59]" />
+            <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+              Utilisateurs &amp; rôles
+            </h2>
+          </div>
         </div>
         <p className="text-destructive px-5 py-4 text-sm">{error}</p>
       </div>
@@ -2394,13 +2421,16 @@ function UsersAndRolesSection() {
   return (
     <div className="flex flex-col gap-6">
       {/* Carte 1 : Comptes utilisateurs & Attribution des rôles */}
-      <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
+      <div className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
           <div>
-            <h2 className="font-serif text-base font-semibold text-[#141C2F]">
-              Comptes utilisateurs &amp; Attribution des rôles
-            </h2>
-            <p className="text-xs text-[#535C6E]">
+            <div className="flex items-center gap-2">
+              <span className="h-0.5 w-4 rounded-full bg-[#C29B59]" />
+              <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+                Comptes utilisateurs &amp; Attribution des rôles
+              </h2>
+            </div>
+            <p className="mt-0.5 text-xs text-[#535C6E]">
               Créez des comptes, réassignez un rôle ou activez / désactivez un
               accès
             </p>
@@ -2422,7 +2452,7 @@ function UsersAndRolesSection() {
             Aucun compte utilisateur enregistré.
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="max-h-[440px] overflow-auto">
             <div className="grid min-w-[700px] grid-cols-[1.2fr_1.5fr_200px_90px_115px] gap-2 bg-[#FAF8F4]/60 px-5 py-2.5 text-[11px] font-semibold tracking-wide text-[#535C6E] uppercase">
               <span>Nom</span>
               <span>Email</span>
@@ -2494,13 +2524,16 @@ function UsersAndRolesSection() {
 
       {/* Carte 2 : Matrice des permissions par rôle (RBAC) */}
       {matrix && (
-        <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
+        <div className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
             <div>
-              <h2 className="font-serif text-base font-semibold text-[#141C2F]">
-                Matrice des permissions par rôle (RBAC)
-              </h2>
-              <p className="text-xs text-[#535C6E]">
+              <div className="flex items-center gap-2">
+                <span className="h-0.5 w-4 rounded-full bg-[#C29B59]" />
+                <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+                  Matrice des permissions par rôle (RBAC)
+                </h2>
+              </div>
+              <p className="mt-0.5 text-xs text-[#535C6E]">
                 Ajustez les habilitations des rôles opérationnels ; le rôle
                 Administrateur reste verrouillé en accès total
               </p>

@@ -36,6 +36,13 @@ export function downloadPoliceRecordPdf(stayId: number, recordId?: number) {
   );
 }
 
+export function downloadPoliceRecordCsv(stayId: number) {
+  return apiRequestBlob(
+    `/police/${stayId}/csv`,
+    `fiche-police-sejour-${stayId}.csv`,
+  );
+}
+
 // Lot B3 — Co-occupants Police DGSN (1-to-N)
 export async function listPoliceRecords(
   stayId: number,
