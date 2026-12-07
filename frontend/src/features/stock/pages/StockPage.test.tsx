@@ -208,4 +208,49 @@ describe('StockPage — KPIs, filtres et modales', () => {
       screen.getByLabelText(/Quantité reçue/i),
     ).toBeInTheDocument();
   });
+
+  it('bascule entre les onglets Inventaire & Alertes et Journal des mouvements', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listStockItems).mockResolvedValue([mockItem()]);
+    vi.mocked(listMovements).mockResolvedValue([
+      mockMovement({
+        id: 10,
+        typeMouvement: 'ENTREE',
+        quantite: 50,
+        motif: 'Livraison Palace hebdomadaire',
+      }),
+      mockMovement({
+        id: 11,
+        typeMouvement: 'SORTIE',
+        quantite: 4,
+        motif: 'Réfection suite royale',
+      }),
+    ]);
+
+    render(<StockPage />);
+
+    expect(await screen.findByText('Savon solide 30g')).toBeInTheDocument();
+    expect(
+      screen.queryByText('Livraison Palace hebdomadaire'),
+    ).not.toBeInTheDocument();
+
+    const movementsTab = screen.getByRole('tab', {
+      name: /Journal des mouvements/i,
+    });
+    await user.click(movementsTab);
+
+    expect(movementsTab).toHaveAttribute('aria-selected', 'true');
+    expect(
+      screen.getByText('Livraison Palace hebdomadaire'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Réfection suite royale')).toBeInTheDocument();
+    expect(screen.getByText('Affichage 1–2 sur 2 mouvements')).toBeInTheDocument();
+
+    const inventoryTab = screen.getByRole('tab', {
+      name: /Inventaire & Alertes/i,
+    });
+    await user.click(inventoryTab);
+    expect(inventoryTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Savon solide 30g')).toBeInTheDocument();
+  });
 });

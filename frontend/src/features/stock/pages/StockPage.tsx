@@ -4,6 +4,8 @@ import {
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
+  ChevronLeft,
+  ChevronRight,
   Package,
   PackageMinus,
   PackagePlus,
@@ -53,9 +55,14 @@ function stockFillPercent(quantite: number, seuil: number) {
   return Math.min(100, Math.round((quantite / reference) * 100));
 }
 
+type StockTab = 'inventory' | 'movements';
+type MovementTypeFilter = 'ALL' | 'ENTREE' | 'SORTIE';
+
+const MOVEMENTS_PAGE_SIZE = 20;
+
 // Inventaire (docs/modules/stock.md ; Direction 1 — Makarim Palace) :
-// page unique à sections empilées (en-tête Palace, KPI, recherche & filtre
-// alertes, articles avec jauges visuelles, journal des mouvements).
+// page à 2 onglets Palace (« Inventaire & Alertes » | « Journal des mouvements »)
+// avec en-tête, KPI, recherche & filtre alertes, jauges visuelles et pagination.
 // Le décompte automatique du kit d'accueil au ménage validé (BR-STK-001)
 // se produit côté backend.
 export function StockPage() {
@@ -63,8 +70,12 @@ export function StockPage() {
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<StockTab>('inventory');
   const [search, setSearch] = useState('');
   const [alertsOnly, setAlertsOnly] = useState(false);
+  const [movementFilter, setMovementFilter] =
+    useState<MovementTypeFilter>('ALL');
+  const [movementsPage, setMovementsPage] = useState(1);
   const [replenishingItem, setReplenishingItem] = useState<StockItem | null>(
     null,
   );
@@ -111,6 +122,30 @@ export function StockPage() {
 
   const hasActiveFilters = search.trim().length > 0 || alertsOnly;
 
+  const filteredMovements = useMemo(() => {
+    if (movementFilter === 'ALL') return movements;
+    return movements.filter((m) => m.typeMouvement === movementFilter);
+  }, [movements, movementFilter]);
+
+  const movementsTotalPages = Math.max(
+    1,
+    Math.ceil(filteredMovements.length / MOVEMENTS_PAGE_SIZE),
+  );
+  const safeMovementsPage = Math.min(movementsPage, movementsTotalPages);
+  const paginatedMovements = useMemo(() => {
+    const start = (safeMovementsPage - 1) * MOVEMENTS_PAGE_SIZE;
+    return filteredMovements.slice(start, start + MOVEMENTS_PAGE_SIZE);
+  }, [filteredMovements, safeMovementsPage]);
+
+  const movRangeStart =
+    filteredMovements.length === 0
+      ? 0
+      : (safeMovementsPage - 1) * MOVEMENTS_PAGE_SIZE + 1;
+  const movRangeEnd = Math.min(
+    safeMovementsPage * MOVEMENTS_PAGE_SIZE,
+    filteredMovements.length,
+  );
+
   function resetFilters() {
     setSearch('');
     setAlertsOnly(false);
@@ -141,7 +176,7 @@ export function StockPage() {
   }, [refetch]);
 
   return (
-    <div className="flex h-full flex-col gap-6 overflow-auto bg-[#FAF8F4] p-6 text-[#141C2F]">
+    <div className="flex h-full flex-col gap-6 overflow-auto bg-[#FAF8F4] p-6 pb-10 text-[#141C2F]">
       {/* En-tête Palace */}
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E6E0D4] pb-4">
         <div className="flex flex-col gap-1">
@@ -226,7 +261,10 @@ export function StockPage() {
                   ? 'Cliquer pour filtrer les alertes'
                   : 'Tous les niveaux sont conformes'
               }
-              onClick={() => setAlertsOnly((prev) => !prev)}
+              onClick={() => {
+                setActiveTab('inventory');
+                setAlertsOnly((prev) => !prev);
+              }}
             />
             <KpiCard
               label="Ruptures de stock"
@@ -245,295 +283,458 @@ export function StockPage() {
               icon={ArrowLeftRight}
               tone="neutral"
               hint={`Aujourd'hui : +${kpi.entreesAujourdhui} / −${kpi.sortiesAujourdhui}`}
+              onClick={() => setActiveTab('movements')}
             />
           </section>
 
-          {/* Barre de recherche & filtres */}
-          <section
-            aria-label="Recherche et filtres d'inventaire"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E6E0D4] bg-white px-4 py-3 shadow-[var(--shadow-card)]"
+          {/* Onglets segmentés Palace */}
+          <div
+            role="tablist"
+            aria-label="Vues de l'économat"
+            className="inline-flex w-fit flex-wrap items-center gap-1 rounded-xl border border-[#E6E0D4] bg-white p-1 shadow-[var(--shadow-card)]"
           >
-            <div className="relative min-w-[240px] flex-1 sm:max-w-md">
-              <Search
-                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#535C6E]"
-                aria-hidden="true"
-              />
-              <Input
-                type="search"
-                aria-label="Rechercher un article"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Rechercher par libellé, code, unité ou kit accueil…"
-                className="border-[#E6E0D4] bg-[#FAF8F4]/60 pl-9"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant={alertsOnly ? 'destructive' : 'outline'}
-                size="sm"
-                aria-pressed={alertsOnly}
-                onClick={() => setAlertsOnly((prev) => !prev)}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'inventory'}
+              onClick={() => setActiveTab('inventory')}
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-[background-color,color,box-shadow] duration-150 ${
+                activeTab === 'inventory'
+                  ? 'bg-[#1E2D6B] text-[#FAF8F4] shadow-xs'
+                  : 'text-[#535C6E] hover:bg-[#FAF8F4] hover:text-[#141C2F]'
+              }`}
+            >
+              <Package className="size-3.5" />
+              <span>Inventaire &amp; Alertes</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                  activeTab === 'inventory'
+                    ? 'bg-white/20 text-[#FAF8F4]'
+                    : 'bg-[#FAF8F4] text-[#1E2D6B] ring-1 ring-[#E6E0D4]'
+                }`}
               >
-                <AlertTriangle className="size-3.5" />
-                Alertes uniquement
-                <span className="ml-0.5 rounded-full bg-black/10 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums">
-                  {kpi.sousSeuil}
-                </span>
-              </Button>
+                {items.length}
+              </span>
+            </button>
 
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={resetFilters}
-                disabled={!hasActiveFilters}
-                disabledReason="Aucun filtre actif à réinitialiser"
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'movements'}
+              onClick={() => setActiveTab('movements')}
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-[background-color,color,box-shadow] duration-150 ${
+                activeTab === 'movements'
+                  ? 'bg-[#1E2D6B] text-[#FAF8F4] shadow-xs'
+                  : 'text-[#535C6E] hover:bg-[#FAF8F4] hover:text-[#141C2F]'
+              }`}
+            >
+              <ArrowLeftRight className="size-3.5" />
+              <span>Journal des mouvements</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                  activeTab === 'movements'
+                    ? 'bg-white/20 text-[#FAF8F4]'
+                    : 'bg-[#FAF8F4] text-[#1E2D6B] ring-1 ring-[#E6E0D4]'
+                }`}
               >
-                <RotateCcw className="size-3.5" />
-                Réinitialiser
-              </Button>
+                {movements.length}
+              </span>
+            </button>
+          </div>
+
+          {activeTab === 'inventory' && (
+            <div
+              role="tabpanel"
+              aria-label="Inventaire & Alertes"
+              className="flex flex-col gap-5"
+            >
+              {/* Barre de recherche & filtres */}
+              <section
+                aria-label="Recherche et filtres d'inventaire"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E6E0D4] bg-white px-4 py-3 shadow-[var(--shadow-card)]"
+              >
+                <div className="relative min-w-[240px] flex-1 sm:max-w-md">
+                  <Search
+                    className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#535C6E]"
+                    aria-hidden="true"
+                  />
+                  <Input
+                    type="search"
+                    aria-label="Rechercher un article"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Rechercher par libellé, code, unité ou kit accueil…"
+                    className="border-[#E6E0D4] bg-[#FAF8F4]/60 pl-9"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant={alertsOnly ? 'destructive' : 'outline'}
+                    size="sm"
+                    aria-pressed={alertsOnly}
+                    onClick={() => setAlertsOnly((prev) => !prev)}
+                  >
+                    <AlertTriangle className="size-3.5" />
+                    Alertes uniquement
+                    <span className="ml-0.5 rounded-full bg-black/10 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums">
+                      {kpi.sousSeuil}
+                    </span>
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={resetFilters}
+                    disabled={!hasActiveFilters}
+                    disabledReason="Aucun filtre actif à réinitialiser"
+                  >
+                    <RotateCcw className="size-3.5" />
+                    Réinitialiser
+                  </Button>
+                </div>
+              </section>
+
+              {/* Tableau des articles en stock */}
+              <section className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
+                  <div className="flex items-center gap-2">
+                    <h2 className="font-serif text-base font-semibold text-[#1E2D6B]">
+                      Articles en stock
+                    </h2>
+                    <Badge variant="secondary" className="tabular-nums">
+                      {filteredItems.length} / {items.length}
+                    </Badge>
+                  </div>
+                  {alertsOnly && (
+                    <span className="text-xs font-medium text-[#8F241D]">
+                      Filtre actif : articles sous seuil ou en rupture
+                    </span>
+                  )}
+                </div>
+
+                <div className="overflow-x-auto">
+                  <div className="grid min-w-[880px] grid-cols-[110px_minmax(170px,1.8fr)_190px_80px_90px_115px_245px] gap-3 bg-[#FAF8F4] px-5 py-2.5 text-[11px] font-semibold tracking-wide text-[#535C6E] uppercase">
+                    <span>Code</span>
+                    <span>Article</span>
+                    <span>Niveau / Seuil</span>
+                    <span>Unité</span>
+                    <span>Kit accueil</span>
+                    <span>Statut</span>
+                    <span className="text-right">Actions</span>
+                  </div>
+
+                  {items.length === 0 ? (
+                    <EmptyState
+                      className="rounded-none border-0 border-t border-[#E6E0D4]"
+                      icon={<Package className="size-6" strokeWidth={1.7} />}
+                      title="Aucun article dans le magasin économat"
+                      description="Le stock ne contient encore aucune référence."
+                    />
+                  ) : filteredItems.length === 0 ? (
+                    <EmptyState
+                      className="rounded-none border-0 border-t border-[#E6E0D4]"
+                      icon={<Search className="size-6" strokeWidth={1.7} />}
+                      title="Aucun article ne correspond aux filtres"
+                      description="Modifiez votre recherche ou réinitialisez les filtres actifs."
+                    />
+                  ) : (
+                    filteredItems.map((item) => {
+                      const isOutOfStock = item.quantiteDisponible <= 0;
+                      const isLow = item.sousSeuilAlerte || isOutOfStock;
+                      const fillPct = stockFillPercent(
+                        item.quantiteDisponible,
+                        item.seuilAlerte,
+                      );
+
+                      return (
+                        <div
+                          key={item.id}
+                          data-low-stock={isLow ? 'true' : 'false'}
+                          className={`grid min-w-[880px] grid-cols-[110px_minmax(170px,1.8fr)_190px_80px_90px_115px_245px] items-center gap-3 border-t border-[#E6E0D4]/80 px-5 py-3 text-sm transition-colors ${
+                            isOutOfStock
+                              ? 'border-l-2 border-l-[#B42318] bg-[#FDECEB]/45'
+                              : isLow
+                                ? 'border-l-2 border-l-[#D97706] bg-[#FEF6E7]/50'
+                                : 'hover:bg-[#FAF8F4]/70'
+                          }`}
+                        >
+                          <span className="truncate font-mono text-xs text-[#535C6E] tabular-nums">
+                            {item.code}
+                          </span>
+
+                          <span className="truncate font-medium text-[#141C2F]">
+                            {item.libelle}
+                          </span>
+
+                          <div className="flex flex-col gap-1.5">
+                            <div className="flex items-baseline justify-between text-xs tabular-nums">
+                              <span
+                                className={`font-semibold ${
+                                  isOutOfStock
+                                    ? 'text-[#B42318]'
+                                    : isLow
+                                      ? 'text-[#B45309]'
+                                      : 'text-[#141C2F]'
+                                }`}
+                              >
+                                {item.quantiteDisponible}
+                              </span>
+                              <span className="text-[#535C6E]">
+                                Seuil : {item.seuilAlerte}
+                              </span>
+                            </div>
+                            <div
+                              className="h-1.5 w-full overflow-hidden rounded-full bg-[#E6E0D4]/80"
+                              aria-hidden="true"
+                            >
+                              <div
+                                className={`h-full rounded-full transition-all ${
+                                  isOutOfStock
+                                    ? 'bg-[#B42318]'
+                                    : isLow
+                                      ? 'bg-[#D97706]'
+                                      : 'bg-[#1E2D6B]'
+                                }`}
+                                style={{ width: `${fillPct}%` }}
+                              />
+                            </div>
+                          </div>
+
+                          <span className="text-xs text-[#535C6E]">
+                            {item.uniteMesure}
+                          </span>
+
+                          <span className="text-xs text-[#535C6E]">
+                            {item.kitAccueil ? (
+                              <Badge variant="brand">Oui</Badge>
+                            ) : (
+                              'Non'
+                            )}
+                          </span>
+
+                          <Badge
+                            variant={
+                              isOutOfStock
+                                ? 'destructive'
+                                : item.sousSeuilAlerte
+                                  ? 'warning'
+                                  : 'success'
+                            }
+                            className="w-fit"
+                          >
+                            {isOutOfStock
+                              ? 'Rupture'
+                              : item.sousSeuilAlerte
+                                ? 'Sous seuil'
+                                : 'OK'}
+                          </Badge>
+
+                          <div className="flex justify-end gap-2">
+                            <Button
+                              type="button"
+                              variant="default"
+                              size="xs"
+                              onClick={() => setReplenishingItem(item)}
+                            >
+                              <PackagePlus className="size-3.5" />
+                              Réapprovisionner
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="xs"
+                              disabled={isOutOfStock}
+                              disabledReason="Stock épuisé — réapprovisionnez avant une sortie"
+                              onClick={() => setSortingOutItem(item)}
+                            >
+                              <PackageMinus className="size-3.5" />
+                              Sortie manuelle
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {items.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3 text-xs text-[#535C6E]">
+                    <span className="tabular-nums">
+                      Affichage de {filteredItems.length} sur {items.length}{' '}
+                      article{items.length > 1 ? 's' : ''} suivis
+                    </span>
+                    <span className="tabular-nums">
+                      {kpi.sousSeuil} alerte{kpi.sousSeuil > 1 ? 's' : ''} ·{' '}
+                      {kpi.ruptures} rupture{kpi.ruptures > 1 ? 's' : ''}
+                    </span>
+                  </div>
+                )}
+              </section>
             </div>
-          </section>
+          )}
 
-          {/* Tableau des articles en stock */}
-          <section className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
-              <div className="flex items-center gap-2">
-                <h2 className="font-serif text-base font-semibold text-[#1E2D6B]">
-                  Articles en stock
-                </h2>
-                <Badge variant="secondary" className="tabular-nums">
-                  {filteredItems.length} / {items.length}
-                </Badge>
-              </div>
-              {alertsOnly && (
-                <span className="text-xs font-medium text-[#8F241D]">
-                  Filtre actif : articles sous seuil ou en rupture
-                </span>
-              )}
-            </div>
+          {activeTab === 'movements' && (
+            <section
+              role="tabpanel"
+              aria-label="Journal des mouvements"
+              className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
+                <div className="flex items-center gap-2">
+                  <h2 className="font-serif text-base font-semibold text-[#1E2D6B]">
+                    Journal des mouvements
+                  </h2>
+                  <Badge variant="secondary" className="tabular-nums">
+                    {filteredMovements.length}
+                  </Badge>
+                </div>
 
-            <div className="overflow-x-auto">
-              <div className="grid min-w-[880px] grid-cols-[110px_minmax(170px,1.8fr)_190px_80px_90px_115px_245px] gap-3 bg-[#FAF8F4] px-5 py-2.5 text-[11px] font-semibold tracking-wide text-[#535C6E] uppercase">
-                <span>Code</span>
-                <span>Article</span>
-                <span>Niveau / Seuil</span>
-                <span>Unité</span>
-                <span>Kit accueil</span>
-                <span>Statut</span>
-                <span className="text-right">Actions</span>
-              </div>
-
-              {items.length === 0 ? (
-                <EmptyState
-                  className="rounded-none border-0 border-t border-[#E6E0D4]"
-                  icon={<Package className="size-6" strokeWidth={1.7} />}
-                  title="Aucun article dans le magasin économat"
-                  description="Le stock ne contient encore aucune référence."
-                />
-              ) : filteredItems.length === 0 ? (
-                <EmptyState
-                  className="rounded-none border-0 border-t border-[#E6E0D4]"
-                  icon={<Search className="size-6" strokeWidth={1.7} />}
-                  title="Aucun article ne correspond aux filtres"
-                  description="Modifiez votre recherche ou réinitialisez les filtres actifs."
-                />
-              ) : (
-                filteredItems.map((item) => {
-                  const isOutOfStock = item.quantiteDisponible <= 0;
-                  const isLow = item.sousSeuilAlerte || isOutOfStock;
-                  const fillPct = stockFillPercent(
-                    item.quantiteDisponible,
-                    item.seuilAlerte,
-                  );
-
-                  return (
-                    <div
-                      key={item.id}
-                      data-low-stock={isLow ? 'true' : 'false'}
-                      className={`grid min-w-[880px] grid-cols-[110px_minmax(170px,1.8fr)_190px_80px_90px_115px_245px] items-center gap-3 border-t border-[#E6E0D4]/80 px-5 py-3 text-sm transition-colors ${
-                        isOutOfStock
-                          ? 'border-l-2 border-l-[#B42318] bg-[#FDECEB]/45'
-                          : isLow
-                            ? 'border-l-2 border-l-[#D97706] bg-[#FEF6E7]/50'
-                            : 'hover:bg-[#FAF8F4]/70'
+                <div
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#E6E0D4] bg-white p-0.5"
+                  role="group"
+                  aria-label="Filtrer par type de mouvement"
+                >
+                  {(
+                    [
+                      { id: 'ALL', label: 'Tous' },
+                      { id: 'ENTREE', label: 'Entrées' },
+                      { id: 'SORTIE', label: 'Sorties' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={movementFilter === opt.id}
+                      onClick={() => {
+                        setMovementFilter(opt.id);
+                        setMovementsPage(1);
+                      }}
+                      className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                        movementFilter === opt.id
+                          ? 'bg-[#1E2D6B] text-[#FAF8F4]'
+                          : 'text-[#535C6E] hover:text-[#141C2F]'
                       }`}
                     >
-                      <span className="truncate font-mono text-xs text-[#535C6E] tabular-nums">
-                        {item.code}
-                      </span>
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-                      <span className="truncate font-medium text-[#141C2F]">
-                        {item.libelle}
-                      </span>
+              <div className="overflow-x-auto">
+                <div className="grid min-w-[760px] grid-cols-[155px_105px_minmax(0,1fr)_95px_minmax(0,1.2fr)] gap-3 bg-[#FAF8F4] px-5 py-2.5 text-[11px] font-semibold tracking-wide text-[#535C6E] uppercase">
+                  <span>Date &amp; heure</span>
+                  <span>Type</span>
+                  <span>Article</span>
+                  <span className="text-right">Quantité</span>
+                  <span>Motif</span>
+                </div>
 
-                      <div className="flex flex-col gap-1.5">
-                        <div className="flex items-baseline justify-between text-xs tabular-nums">
-                          <span
-                            className={`font-semibold ${
-                              isOutOfStock
-                                ? 'text-[#B42318]'
-                                : isLow
-                                  ? 'text-[#B45309]'
-                                  : 'text-[#141C2F]'
-                            }`}
-                          >
-                            {item.quantiteDisponible}
-                          </span>
-                          <span className="text-[#535C6E]">
-                            Seuil : {item.seuilAlerte}
-                          </span>
-                        </div>
-                        <div
-                          className="h-1.5 w-full overflow-hidden rounded-full bg-[#E6E0D4]/80"
-                          aria-hidden="true"
-                        >
-                          <div
-                            className={`h-full rounded-full transition-all ${
-                              isOutOfStock
-                                ? 'bg-[#B42318]'
-                                : isLow
-                                  ? 'bg-[#D97706]'
-                                  : 'bg-[#1E2D6B]'
-                            }`}
-                            style={{ width: `${fillPct}%` }}
-                          />
-                        </div>
-                      </div>
-
-                      <span className="text-xs text-[#535C6E]">
-                        {item.uniteMesure}
-                      </span>
-
-                      <span className="text-xs text-[#535C6E]">
-                        {item.kitAccueil ? (
-                          <Badge variant="brand">Oui</Badge>
-                        ) : (
-                          'Non'
-                        )}
-                      </span>
-
-                      <Badge
-                        variant={
-                          isOutOfStock
-                            ? 'destructive'
-                            : item.sousSeuilAlerte
-                              ? 'warning'
-                              : 'success'
-                        }
-                        className="w-fit"
+                {filteredMovements.length === 0 ? (
+                  <EmptyState
+                    className="rounded-none border-0 border-t border-[#E6E0D4]"
+                    icon={<ArrowLeftRight className="size-6" strokeWidth={1.7} />}
+                    title="Aucun mouvement enregistré"
+                    description={
+                      movementFilter !== 'ALL'
+                        ? 'Aucun mouvement ne correspond à ce filtre.'
+                        : 'Les réassorts, sorties manuelles et décomptes kit accueil apparaîtront ici.'
+                    }
+                  />
+                ) : (
+                  paginatedMovements.map((m) => {
+                    const isEntry = m.typeMouvement === 'ENTREE';
+                    return (
+                      <div
+                        key={m.id}
+                        className="grid min-w-[760px] grid-cols-[155px_105px_minmax(0,1fr)_95px_minmax(0,1.2fr)] items-center gap-3 border-t border-[#E6E0D4]/80 px-5 py-3 text-sm hover:bg-[#FAF8F4]/70"
                       >
-                        {isOutOfStock
-                          ? 'Rupture'
-                          : item.sousSeuilAlerte
-                            ? 'Sous seuil'
-                            : 'OK'}
-                      </Badge>
+                        <span className="text-xs whitespace-nowrap text-[#535C6E] tabular-nums">
+                          {new Date(m.createdAt).toLocaleString('fr-FR')}
+                        </span>
 
-                      <div className="flex justify-end gap-2">
-                        <Button
-                          type="button"
-                          variant="default"
-                          size="xs"
-                          onClick={() => setReplenishingItem(item)}
+                        <Badge
+                          variant={isEntry ? 'success' : 'warning'}
+                          className="w-fit gap-1"
                         >
-                          <PackagePlus className="size-3.5" />
-                          Réapprovisionner
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="xs"
-                          disabled={isOutOfStock}
-                          disabledReason="Stock épuisé — réapprovisionnez avant une sortie"
-                          onClick={() => setSortingOutItem(item)}
+                          {isEntry ? (
+                            <ArrowDownLeft className="size-3" />
+                          ) : (
+                            <ArrowUpRight className="size-3" />
+                          )}
+                          {isEntry ? 'ENTREE' : 'SORTIE'}
+                        </Badge>
+
+                        <span className="truncate font-medium text-[#141C2F]">
+                          {m.stockItem?.libelle ?? `Article #${m.stockItemId}`}
+                        </span>
+
+                        <span
+                          className={`text-right font-mono font-semibold tabular-nums ${
+                            isEntry ? 'text-success' : 'text-[#141C2F]'
+                          }`}
                         >
-                          <PackageMinus className="size-3.5" />
-                          Sortie manuelle
-                        </Button>
+                          {isEntry ? '+' : '−'}
+                          {m.quantite}
+                        </span>
+
+                        <span className="truncate text-xs text-[#535C6E]">
+                          {m.motif}
+                          {m.room ? ` — Chambre ${m.room.numero}` : ''}
+                        </span>
                       </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </section>
-
-          {/* Journal des mouvements */}
-          <section className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
-            <div className="flex items-center justify-between border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
-              <div className="flex items-center gap-2">
-                <h2 className="font-serif text-base font-semibold text-[#1E2D6B]">
-                  Journal des mouvements
-                </h2>
-                <Badge variant="secondary" className="tabular-nums">
-                  {movements.length}
-                </Badge>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <div className="grid min-w-[760px] grid-cols-[155px_105px_minmax(0,1fr)_95px_minmax(0,1.2fr)] gap-3 bg-[#FAF8F4] px-5 py-2.5 text-[11px] font-semibold tracking-wide text-[#535C6E] uppercase">
-                <span>Date &amp; heure</span>
-                <span>Type</span>
-                <span>Article</span>
-                <span className="text-right">Quantité</span>
-                <span>Motif</span>
+                    );
+                  })
+                )}
               </div>
 
-              {movements.length === 0 ? (
-                <p className="px-5 py-4 text-sm text-[#535C6E]">
-                  Aucun mouvement enregistré.
-                </p>
-              ) : (
-                movements.map((m) => {
-                  const isEntry = m.typeMouvement === 'ENTREE';
-                  return (
-                    <div
-                      key={m.id}
-                      className="grid min-w-[760px] grid-cols-[155px_105px_minmax(0,1fr)_95px_minmax(0,1.2fr)] items-center gap-3 border-t border-[#E6E0D4]/80 px-5 py-2.5 text-sm hover:bg-[#FAF8F4]/70"
+              {filteredMovements.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3">
+                  <span className="text-xs text-[#535C6E] tabular-nums">
+                    Affichage {movRangeStart}–{movRangeEnd} sur{' '}
+                    {filteredMovements.length} mouvement
+                    {filteredMovements.length > 1 ? 's' : ''}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={() =>
+                        setMovementsPage((p) => Math.max(1, p - 1))
+                      }
+                      disabled={safeMovementsPage <= 1}
+                      disabledReason="Vous êtes déjà sur la première page"
                     >
-                      <span className="text-xs whitespace-nowrap text-[#535C6E] tabular-nums">
-                        {new Date(m.createdAt).toLocaleString('fr-FR')}
-                      </span>
-
-                      <Badge
-                        variant={isEntry ? 'success' : 'warning'}
-                        className="w-fit gap-1"
-                      >
-                        {isEntry ? (
-                          <ArrowDownLeft className="size-3" />
-                        ) : (
-                          <ArrowUpRight className="size-3" />
-                        )}
-                        {isEntry ? 'ENTREE' : 'SORTIE'}
-                      </Badge>
-
-                      <span className="truncate font-medium text-[#141C2F]">
-                        {m.stockItem?.libelle ?? `Article #${m.stockItemId}`}
-                      </span>
-
-                      <span
-                        className={`text-right font-mono font-semibold tabular-nums ${
-                          isEntry ? 'text-success' : 'text-[#141C2F]'
-                        }`}
-                      >
-                        {isEntry ? '+' : '−'}
-                        {m.quantite}
-                      </span>
-
-                      <span className="truncate text-xs text-[#535C6E]">
-                        {m.motif}
-                        {m.room ? ` — Chambre ${m.room.numero}` : ''}
-                      </span>
-                    </div>
-                  );
-                })
+                      <ChevronLeft className="size-3.5" />
+                      Précédent
+                    </Button>
+                    <span className="text-xs font-medium text-[#1E2D6B] tabular-nums">
+                      Page {safeMovementsPage} / {movementsTotalPages}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={() =>
+                        setMovementsPage((p) =>
+                          Math.min(movementsTotalPages, p + 1),
+                        )
+                      }
+                      disabled={safeMovementsPage >= movementsTotalPages}
+                      disabledReason="Vous êtes déjà sur la dernière page"
+                    >
+                      Suivant
+                      <ChevronRight className="size-3.5" />
+                    </Button>
+                  </div>
+                </div>
               )}
-            </div>
-          </section>
+            </section>
+          )}
         </>
       )}
 

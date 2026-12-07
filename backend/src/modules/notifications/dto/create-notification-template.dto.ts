@@ -4,7 +4,6 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
-  MinLength,
 } from 'class-validator';
 import { CanalNotification, EvenementNotification } from '@prisma/client';
 
@@ -30,8 +29,7 @@ export class CreateNotificationTemplateDto {
   @IsBoolean()
   actif?: boolean;
 
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  @MinLength(10)
-  motif: string;
+  motif?: string;
 }

@@ -21,15 +21,21 @@ import {
 } from '@/components/ui/select';
 import { DiffViewer } from '@/components/ui/diff-viewer';
 import { searchAuditLogs } from '../api';
+import { AUDIT_FIELD_LABELS, humanizeAuditKey } from '../audit-field-labels';
 import type { AuditAction, AuditEntity, AuditLogEntry } from '../types';
 
 const ENTITES: AuditEntity[] = [
   'Guest',
+  'Company',
   'Reservation',
   'Stay',
   'Room',
+  'RoomType',
   'Payment',
   'Invoice',
+  'Folio',
+  'FolioLine',
+  'GroupBooking',
   'HotelConfig',
   'TaxRateConfig',
   'SeasonRate',
@@ -37,11 +43,15 @@ const ENTITES: AuditEntity[] = [
   'PaySlip',
   'POLICE_RECORD',
   'RESERVATION_DEPOSIT',
-  'Folio',
   'CancellationPolicy',
   'RateRestriction',
   'NotificationTemplate',
   'ChannelRoomTypeMapping',
+  'PurchaseOrder',
+  'HousekeepingTask',
+  'BusinessDay',
+  'NightAuditRun',
+  'NightAuditException',
 ];
 
 const ACTIONS: AuditAction[] = [
@@ -76,6 +86,18 @@ const ACTIONS: AuditAction[] = [
   'DELETE_CHANNEL_ROOM_TYPE_MAPPING',
   'CREATE_CREDIT_NOTE',
   'FORCE_CHECKOUT',
+  'FORCE_CHECKOUT_RESTAURANT',
+  'CHANGE_ROOM',
+  'EXTEND_STAY',
+  'PRINT_INVOICE',
+  'PUT_FOLIO_ON_ACCOUNT',
+  'CREATE_CONSOLIDATED_INVOICE',
+  'TRANSFER_FOLIO_LINE',
+  'NIGHT_AUDIT_STARTED',
+  'NIGHT_AUDIT_POSTING_COMPLETED',
+  'NIGHT_AUDIT_RECONCILIATED',
+  'BUSINESS_DAY_CLOSED',
+  'BUSINESS_DAY_OPENED',
 ];
 
 const ENTITY_LABEL: Record<string, string> = {
@@ -84,70 +106,115 @@ const ENTITY_LABEL: Record<string, string> = {
   Reservation: 'Réservation',
   Stay: 'Séjour',
   Room: 'Chambre',
+  RoomType: 'Type de chambre',
   Payment: 'Paiement',
   Invoice: 'Facture',
   Folio: 'Folio',
   FolioLine: 'Ligne de folio',
   GroupBooking: 'Dossier groupe',
-  HotelConfig: 'Config. hôtel',
+  HotelConfig: "Configuration de l'hôtel",
   TaxRateConfig: 'Taxe',
   SeasonRate: 'Tarif saisonnier',
   TimeShift: 'Pointage RH',
   PaySlip: 'Bulletin de paie',
-  POLICE_RECORD: 'Fiche police DGSN',
+  POLICE_RECORD: 'Fiche de police DGSN',
   RESERVATION_DEPOSIT: 'Acompte',
+  CancellationPolicy: "Politique d'annulation",
+  RateRestriction: 'Restriction tarifaire',
+  NotificationTemplate: 'Modèle de notification',
+  ChannelRoomTypeMapping: 'Correspondance canal OTA',
+  Supplier: 'Fournisseur',
+  PurchaseOrder: 'Bon de commande',
+  HousekeepingTask: "Tâche d'étage",
   BusinessDay: 'Journée hôtelière',
-  NightAuditRun: 'Night Audit',
-  NightAuditException: 'Exception Night Audit',
+  NightAuditRun: 'Clôture de nuit',
+  NightAuditException: 'Exception clôture de nuit',
 };
 
 const ACTION_LABEL: Record<string, string> = {
-  CHANGE_CATEGORY: 'Changement catégorie',
-  BLACKLIST_CLIENT: 'Mise en blacklist',
-  UPDATE_PRICE: 'Modification tarif',
-  CANCEL_RESERVATION: 'Annulation réservation',
-  UPDATE_HOTEL_CONFIG: 'Config. hôtel modifiée',
+  CHANGE_CATEGORY: 'Changement de catégorie',
+  BLACKLIST_CLIENT: 'Mise en liste noire',
+  UPDATE_PRICE: 'Modification de tarif',
+  CANCEL_RESERVATION: 'Annulation de réservation',
+  UPDATE_HOTEL_CONFIG: "Configuration de l'hôtel modifiée",
   UPDATE_TAX_RATE: 'Taxe modifiée',
   CREATE_TAX_RATE: 'Taxe créée',
   CREATE_SEASON_RATE: 'Tarif saisonnier créé',
   UPDATE_SEASON_RATE: 'Tarif saisonnier modifié',
   DELETE_SEASON_RATE: 'Tarif saisonnier supprimé',
-  CREATE_POLICE_RECORD: 'Fiche police DGSN',
+  ADJUST_TIME_SHIFT: 'Ajustement de pointage',
+  INVALIDATE_TIME_SHIFT: 'Invalidation de pointage',
+  AUTO_CLOSE_TIME_SHIFT: 'Clôture auto. de pointage',
+  VALIDATE_PAYSLIP: 'Validation bulletin de paie',
+  CREATE_POLICE_RECORD: 'Fiche de police DGSN',
   CREATE_DEPOSIT: 'Acompte créé',
   IMPUTE_DEPOSIT: 'Acompte imputé',
   REFUND_DEPOSIT: 'Acompte remboursé',
+  EXCLUDE_FOLIO_TAX: 'Exonération de taxe (folio)',
+  CREATE_CANCELLATION_POLICY: "Politique d'annulation créée",
+  UPDATE_CANCELLATION_POLICY: "Politique d'annulation modifiée",
+  MARK_NO_SHOW: 'Absence (No-show)',
+  CREATE_RATE_RESTRICTION: 'Restriction tarifaire créée',
+  UPDATE_RATE_RESTRICTION: 'Restriction tarifaire modifiée',
+  DELETE_RATE_RESTRICTION: 'Restriction tarifaire supprimée',
+  CREATE_NOTIFICATION_TEMPLATE: 'Modèle de notification créé',
+  UPDATE_NOTIFICATION_TEMPLATE: 'Modèle de notification modifié',
+  CREATE_CHANNEL_ROOM_TYPE_MAPPING: 'Correspondance OTA créée',
+  DELETE_CHANNEL_ROOM_TYPE_MAPPING: 'Correspondance OTA supprimée',
   CREATE_CREDIT_NOTE: 'Avoir émis',
-  FORCE_CHECKOUT: 'Check-out forcé',
-  TRANSFER_FOLIO_LINE: 'Transfert ligne folio',
+  FORCE_CHECKOUT: 'Départ forcé',
+  FORCE_CHECKOUT_RESTAURANT: 'Départ forcé (restaurant)',
+  CREATE_ROOM: 'Chambre créée',
+  UPDATE_ROOM: 'Chambre modifiée',
+  DELETE_ROOM: 'Chambre supprimée',
+  CREATE_ROOM_TYPE: 'Type de chambre créé',
+  UPDATE_ROOM_TYPE: 'Type de chambre modifié',
+  CANCEL_FOLIO_LINE: 'Annulation ligne de folio',
+  CREATE_RESTAURANT_CHARGE: 'Note restaurant imputée',
+  CREATE_PURCHASE_ORDER: 'Bon de commande créé',
+  UPDATE_PURCHASE_ORDER: 'Bon de commande modifié',
+  SUBMIT_PURCHASE_ORDER: 'Bon de commande soumis',
+  VALIDATE_PURCHASE_ORDER: 'Bon de commande validé',
+  CANCEL_PURCHASE_ORDER: 'Bon de commande annulé',
+  REASSIGN_HOUSEKEEPING_TASK: "Tâche d'étage réassignée",
+  CANCEL_HOUSEKEEPING_TASK: "Tâche d'étage annulée",
+  VALIDATE_HOUSEKEEPING_TASK: "Tâche d'étage validée",
+  REFUSE_HOUSEKEEPING_TASK: "Tâche d'étage refusée",
+  REOPEN_HOUSEKEEPING_TASK: "Tâche d'étage rouverte",
+  CHANGE_ROOM: 'Changement de chambre',
+  EXTEND_STAY: 'Prolongation de séjour',
+  RECONCILE_TAXE_SEJOUR: 'Régularisation taxe de séjour',
+  TRANSFER_FOLIO_LINE: 'Transfert ligne de folio',
+  PUT_FOLIO_ON_ACCOUNT: 'Mise en compte entreprise',
+  PRINT_INVOICE: 'Impression de facture',
   CREATE_CONSOLIDATED_INVOICE: 'Facture consolidée B2B',
   CREATE_GROUP_BOOKING: 'Dossier groupe créé',
-  GROUP_CHECKIN: 'Check-in groupé',
-  GROUP_CHECKOUT: 'Check-out groupé',
-  BUSINESS_DAY_OPENED: 'Journée ouverte',
-  BUSINESS_DAY_CLOSED: 'Journée clôturée',
-  NIGHT_AUDIT_STARTED: 'Audit de nuit démarré',
-  NIGHT_AUDIT_POSTING_COMPLETED: 'Clôture des nuitées',
-  NIGHT_AUDIT_RECONCILED: 'Audit de nuit réconcilié',
-  NIGHT_AUDIT_RECONCILED_WITH_WARNINGS: 'Audit réconcilié (alertes)',
+  GROUP_CHECKIN: 'Arrivée groupée',
+  GROUP_CHECKOUT: 'Départ groupé',
+  BUSINESS_DAY_OPENED: 'Journée hôtelière ouverte',
+  BUSINESS_DAY_CLOSED: 'Journée hôtelière clôturée',
+  NIGHT_AUDIT_STARTED: 'Clôture de nuit démarrée',
+  NIGHT_AUDIT_POSTING_COMPLETED: 'Comptabilisation des nuitées',
+  NIGHT_AUDIT_RECONCILIATED: 'Clôture de nuit réconciliée',
+  NIGHT_AUDIT_RECONCILED: 'Clôture de nuit réconciliée',
+  NIGHT_AUDIT_RECONCILED_WITH_WARNINGS: 'Clôture réconciliée (alertes)',
   NIGHT_AUDIT_WARNING_ACKNOWLEDGED: 'Avertissement acquitté',
-  NIGHT_AUDIT_COMPLETED: 'Clôture audit de nuit',
-  MARK_NO_SHOW: 'No-show',
+  NIGHT_AUDIT_COMPLETED: 'Clôture de nuit terminée',
 };
 
+function formatEntityLabel(entity: string): string {
+  return ENTITY_LABEL[entity] ?? humanizeAuditKey(entity);
+}
+
 function formatActionLabel(action: string): string {
-  return (
-    ACTION_LABEL[action] ??
-    action
-      .toLowerCase()
-      .replaceAll('_', ' ')
-      .replace(/^\w/, (c) => c.toUpperCase())
-  );
+  return ACTION_LABEL[action] ?? humanizeAuditKey(action);
 }
 
 function actionBadgeClass(action: string): string {
   if (
     action === 'BLACKLIST_CLIENT' ||
     action === 'FORCE_CHECKOUT' ||
+    action === 'FORCE_CHECKOUT_RESTAURANT' ||
     action === 'CREATE_CREDIT_NOTE' ||
     action === 'CANCEL_RESERVATION'
   ) {
@@ -239,6 +306,7 @@ export function AuditPage() {
       (e) =>
         e.action === 'BLACKLIST_CLIENT' ||
         e.action === 'FORCE_CHECKOUT' ||
+        e.action === 'FORCE_CHECKOUT_RESTAURANT' ||
         e.action === 'CREATE_CREDIT_NOTE',
     ).length;
     const derniere = entries[0]?.createdAt ?? null;
@@ -252,6 +320,22 @@ export function AuditPage() {
 
   return (
     <div className="animate-makarim-in mx-auto flex h-full w-full max-w-[1440px] flex-col gap-5 overflow-auto p-5 sm:p-7">
+      {/* En-tête Palace Playfair Display */}
+      <header className="flex flex-wrap items-end justify-between gap-3 border-b border-[#E6E0D4] pb-4">
+        <div>
+          <p className="text-[11px] font-bold tracking-[0.14em] text-[#C29B59] uppercase">
+            Conformité &amp; Gouvernance
+          </p>
+          <h1 className="font-serif mt-1 text-2xl font-semibold tracking-tight text-[#141C2F] sm:text-3xl">
+            Journal de traçabilité &amp; Audit
+          </h1>
+          <p className="mt-1 text-xs text-[#535C6E]">
+            Registre horodaté et inaltérable des opérations sensibles, clôtures
+            et modifications de paramétrage.
+          </p>
+        </div>
+      </header>
+
       {/* 4 KPI cards raffinées */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[var(--shadow-card)]">
@@ -326,7 +410,10 @@ export function AuditPage() {
       {/* Barre de filtres aérée */}
       <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-[#E6E0D4] bg-white p-4 shadow-[var(--shadow-card)]">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="audit-entite" className="text-xs font-medium text-[#535C6E]">
+          <Label
+            htmlFor="audit-entite"
+            className="text-xs font-medium text-[#535C6E]"
+          >
             Entité
           </Label>
           <Select
@@ -336,18 +423,18 @@ export function AuditPage() {
               { value: ALL, label: 'Toutes les entités' },
               ...ENTITES.map((e) => ({
                 value: e,
-                label: ENTITY_LABEL[e] ?? e,
+                label: formatEntityLabel(e),
               })),
             ]}
           >
-            <SelectTrigger id="audit-entite" className="w-44 bg-[#FAF8F4]/60">
+            <SelectTrigger id="audit-entite" className="w-48 bg-[#FAF8F4]/60">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={ALL}>Toutes les entités</SelectItem>
               {ENTITES.map((e) => (
                 <SelectItem key={e} value={e}>
-                  {ENTITY_LABEL[e] ?? e}
+                  {formatEntityLabel(e)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -355,7 +442,10 @@ export function AuditPage() {
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="audit-action" className="text-xs font-medium text-[#535C6E]">
+          <Label
+            htmlFor="audit-action"
+            className="text-xs font-medium text-[#535C6E]"
+          >
             Action
           </Label>
           <Select
@@ -369,7 +459,7 @@ export function AuditPage() {
               })),
             ]}
           >
-            <SelectTrigger id="audit-action" className="w-52 bg-[#FAF8F4]/60">
+            <SelectTrigger id="audit-action" className="w-56 bg-[#FAF8F4]/60">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -384,8 +474,11 @@ export function AuditPage() {
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="audit-userid" className="text-xs font-medium text-[#535C6E]">
-            Utilisateur (ID)
+          <Label
+            htmlFor="audit-userid"
+            className="text-xs font-medium text-[#535C6E]"
+          >
+            N° de compte
           </Label>
           <Input
             id="audit-userid"
@@ -393,12 +486,15 @@ export function AuditPage() {
             placeholder="Ex. 8"
             value={userId}
             onChange={(e) => setUserId(e.target.value)}
-            className="w-24 bg-[#FAF8F4]/60"
+            className="w-28 bg-[#FAF8F4]/60"
           />
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="audit-du" className="text-xs font-medium text-[#535C6E]">
+          <Label
+            htmlFor="audit-du"
+            className="text-xs font-medium text-[#535C6E]"
+          >
             Du
           </Label>
           <Input
@@ -411,7 +507,10 @@ export function AuditPage() {
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="audit-au" className="text-xs font-medium text-[#535C6E]">
+          <Label
+            htmlFor="audit-au"
+            className="text-xs font-medium text-[#535C6E]"
+          >
             Au
           </Label>
           <Input
@@ -458,23 +557,24 @@ export function AuditPage() {
         <div className="flex items-center justify-between border-b border-[#E6E0D4] px-5 py-3.5">
           <div>
             <h2 className="font-serif text-base font-semibold text-[#141C2F]">
-              Journal de traçabilité
+              Historique des opérations
             </h2>
             <p className="text-xs text-[#535C6E]">
-              Registre inaltérable des opérations sensibles et clôtures.
+              Chaque ligne enregistre l&apos;auteur, la cible, le motif et le
+              détail avant / après.
             </p>
           </div>
-          <Badge variant="outline" className="font-mono text-xs">
+          <Badge variant="outline" className="font-mono text-xs tabular-nums">
             {entries.length} entrée{entries.length > 1 ? 's' : ''}
           </Badge>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[820px] text-left text-sm">
+          <table className="w-full min-w-[860px] text-left text-sm">
             <thead>
               <tr className="border-b border-[#E6E0D4]">
                 <th className="w-32 px-5">Date &amp; Heure</th>
-                <th className="w-24 px-3">Acteur</th>
+                <th className="w-44 px-3">Acteur</th>
                 <th className="w-56 px-3">Action</th>
                 <th className="w-44 px-3">Cible</th>
                 <th className="px-3">Motif / Détail</th>
@@ -496,6 +596,13 @@ export function AuditPage() {
                   const hasDiff =
                     entry.oldValue !== null || entry.newValue !== null;
                   const isExpanded = expandedId === entry.id;
+                  const actorName = entry.user
+                    ? entry.user.nom
+                    : entry.userId !== null
+                      ? `Compte #${entry.userId}`
+                      : 'Système';
+                  const actorRole = entry.user?.role?.nom ?? null;
+
                   return (
                     <Fragment key={entry.id}>
                       <tr
@@ -515,14 +622,23 @@ export function AuditPage() {
                             minute: '2-digit',
                           })}
                         </td>
-                        <td className="px-3 text-xs font-medium text-[#141C2F]">
-                          {entry.userId !== null ? (
-                            <span className="inline-flex items-center rounded-md bg-[#F4F0E8] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#1E2D6B]">
-                              User #{entry.userId}
+                        <td className="px-3 text-xs">
+                          <div className="flex flex-col gap-0.5">
+                            <span
+                              className={
+                                entry.user || entry.userId !== null
+                                  ? 'font-medium text-[#141C2F]'
+                                  : 'text-[#7B8394]'
+                              }
+                            >
+                              {actorName}
                             </span>
-                          ) : (
-                            <span className="text-[#7B8394]">Système</span>
-                          )}
+                            {actorRole && (
+                              <span className="inline-flex w-fit items-center rounded-full border border-[#E6D2A8] bg-[#F7EFE0] px-2 py-0.25 text-[10px] font-semibold text-[#7D5E29]">
+                                {actorRole}
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="px-3">
                           <span
@@ -533,8 +649,7 @@ export function AuditPage() {
                         </td>
                         <td className="px-3 text-xs whitespace-nowrap text-[#535C6E]">
                           <span className="font-medium text-[#141C2F]">
-                            {ENTITY_LABEL[entry.targetEntity] ??
-                              entry.targetEntity}
+                            {formatEntityLabel(entry.targetEntity)}
                           </span>{' '}
                           <span className="font-mono text-[#7B8394]">
                             #{entry.targetId}
@@ -573,13 +688,14 @@ export function AuditPage() {
                               <p className="text-[11px] font-bold tracking-wide text-[#8C7242] uppercase">
                                 Comparaison avant / après —{' '}
                                 {formatActionLabel(entry.action)} (
-                                {ENTITY_LABEL[entry.targetEntity] ??
-                                  entry.targetEntity}{' '}
-                                #{entry.targetId})
+                                {formatEntityLabel(entry.targetEntity)} #
+                                {entry.targetId})
                               </p>
                               <DiffViewer
                                 before={entry.oldValue}
                                 after={entry.newValue}
+                                fieldLabels={AUDIT_FIELD_LABELS}
+                                formatFieldName={humanizeAuditKey}
                               />
                             </div>
                           </td>

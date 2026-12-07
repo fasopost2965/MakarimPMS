@@ -13,12 +13,23 @@ vi.mock('../api', () => ({
   removeCompanyContact: vi.fn(),
 }));
 
+vi.mock('@/features/billing/api', () => ({
+  getInvoice: vi.fn(),
+  downloadInvoicePdf: vi.fn(),
+  recordInvoicePrint: vi.fn(),
+}));
+
+vi.mock('@/features/parameters/api', () => ({
+  getHotelConfig: vi.fn().mockResolvedValue(null),
+}));
+
 import { CompaniesPage } from './CompaniesPage';
 import {
   createConsolidatedInvoice,
   getCompanyLedger,
   getReceivables,
 } from '../api';
+import { downloadInvoicePdf } from '@/features/billing/api';
 
 const ISO = '2026-12-06T10:00:00.000Z';
 
@@ -195,6 +206,81 @@ describe('CompaniesPage — Lot B2 (City Ledger, Balance Âgée, Grand Livre)', 
       expect(createConsolidatedInvoice).toHaveBeenCalledWith(2, {
         folioIds: [101],
       });
+    });
+  });
+
+  it('ouvre le Relevé de compte Palace et télécharge le PDF officiel d’une facture B2B', async () => {
+    vi.mocked(getCompanyLedger).mockResolvedValue({
+      ...sampleLedger,
+      factures: [
+        {
+          id: 55,
+          numero: '055/26',
+          montantTotal: '3500.00',
+          totalHt: '3181.82',
+          totalTva10: '318.18',
+          totalTva20: '0.00',
+          totalTaxes: '0.00',
+          statut: 'EMISE',
+          estConsolidee: true,
+          nbFolios: 1,
+          printCount: 0,
+          dateEcheance: ISO,
+          createdAt: ISO,
+        },
+      ],
+      paiements: [
+        {
+          id: 77,
+          folioId: 101,
+          roomNumero: '201',
+          guestNom: 'Omar Idrissi',
+          moyen: 'VIREMENT',
+          montant: '1000.00',
+          createdAt: ISO,
+        },
+      ],
+    });
+    vi.mocked(downloadInvoicePdf).mockResolvedValue(undefined);
+
+    render(<CompaniesPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Amendis Tétouan')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText('Amendis Tétouan'));
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', {
+          name: /Relevé de compte \(PDF \/ Imprimer\)/i,
+        }),
+      ).toBeInTheDocument();
+    });
+
+    // Ouvre la modale Relevé de compte Palace 5*
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Relevé de compte \(PDF \/ Imprimer\)/i,
+      }),
+    );
+    expect(
+      await screen.findByText(/RELEVÉ DE COMPTE · GRAND LIVRE CLIENT/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Imprimer \/ Enregistrer en PDF/i }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Fermer' }));
+
+    // Onglet Factures B2B : bouton Télécharger PDF officiel
+    fireEvent.click(screen.getByRole('button', { name: /Factures B2B \(1\)/i }));
+    const downloadBtn = await screen.findByRole('button', {
+      name: /Télécharger PDF officiel/i,
+    });
+    fireEvent.click(downloadBtn);
+
+    await waitFor(() => {
+      expect(downloadInvoicePdf).toHaveBeenCalledWith(55);
     });
   });
 });

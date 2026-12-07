@@ -2,13 +2,11 @@ import {
   IsEmail,
   IsIn,
   IsInt,
-  IsNotEmpty,
   IsOptional,
   IsString,
   Matches,
   MaxLength,
   Min,
-  MinLength,
   ValidateIf,
 } from 'class-validator';
 
@@ -107,9 +105,10 @@ export class UpdateHotelConfigDto {
   @IsString()
   formatDate?: string;
 
-  // Opération sensible auditée (ADR-005, BR-TR-003) — motif écrit requis.
+  // ADR-005 Smart Motif : obligatoire (≥ 10 car.) côté service uniquement si
+  // un paramètre fiscal/légal (ice, identifiantFiscal, rc, formatNumeroFacture,
+  // devise) est effectivement modifié ; optionnel pour l'apparence/coordonnées.
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  @MinLength(10)
-  motif: string;
+  motif?: string;
 }

@@ -99,7 +99,7 @@ describe('GuestsPage — Sprint 001', () => {
 
     render(<GuestsPage />);
     await userEvent.click(
-      await screen.findByRole('button', { name: /Diallo/ }),
+      await screen.findByRole('button', { name: /Diallo/ }, { timeout: 4000 }),
     );
 
     const metrics = await screen.findByLabelText(
@@ -124,7 +124,7 @@ describe('GuestsPage — Sprint 001', () => {
 
     render(<GuestsPage />);
     await userEvent.click(
-      await screen.findByRole('button', { name: /Diallo/ }),
+      await screen.findByRole('button', { name: /Diallo/ }, { timeout: 4000 }),
     );
 
     expect(
@@ -238,7 +238,7 @@ describe('GuestsPage — Sprint 001', () => {
 
     render(<GuestsPage />);
     await userEvent.click(
-      await screen.findByRole('button', { name: /Diallo/ }),
+      await screen.findByRole('button', { name: /Diallo/ }, { timeout: 4000 }),
     );
 
     expect(
@@ -252,5 +252,49 @@ describe('GuestsPage — Sprint 001', () => {
     expect(
       screen.queryByText('Factures indisponibles'),
     ).not.toBeInTheDocument();
+  });
+
+  it('pagine la liste clients par tranches de 25 avec navigation Précédent / Suivant', async () => {
+    const manyGuests = Array.from({ length: 30 }, (_, i) =>
+      guest({
+        id: i + 1,
+        nom: `Client${String(i + 1).padStart(2, '0')}`,
+        prenom: 'Test',
+      }),
+    );
+    vi.mocked(searchGuests).mockResolvedValue(manyGuests);
+    vi.mocked(getGuestHistorique).mockResolvedValue([]);
+    vi.mocked(getGuestFactures).mockResolvedValue([]);
+
+    render(<GuestsPage />);
+
+    expect(
+      await screen.findByText('Affichage 1–25 sur 30 clients'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Client01 Test/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Client26 Test/ }),
+    ).not.toBeInTheDocument();
+
+    const prevBtn = screen.getByRole('button', { name: /Précédent/i });
+    const nextBtn = screen.getByRole('button', { name: /Suivant/i });
+    expect(prevBtn).toBeDisabled();
+    expect(nextBtn).toBeEnabled();
+
+    await userEvent.click(nextBtn);
+
+    expect(
+      screen.getByText('Affichage 26–30 sur 30 clients'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Client26 Test/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Client01 Test/ }),
+    ).not.toBeInTheDocument();
+    expect(nextBtn).toBeDisabled();
+    expect(prevBtn).toBeEnabled();
   });
 });

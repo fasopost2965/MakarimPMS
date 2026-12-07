@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Building2,
   CheckCircle2,
+  Download,
   FileText,
   Printer,
   Receipt,
@@ -13,6 +14,13 @@ import {
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { FormModal } from '@/components/ui/form-modal';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -32,9 +40,11 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { toastManager } from '@/components/ui/toast';
-import { getInvoice } from '@/features/billing/api';
+import { downloadInvoicePdf, getInvoice } from '@/features/billing/api';
 import type { InvoiceDetail } from '@/features/billing/types';
 import { InvoicePrintModal } from '@/features/billing/components/InvoicePrintModal';
+import { getHotelConfig } from '@/features/parameters/api';
+import type { HotelConfig } from '@/features/parameters/types';
 import type { MoyenPaiement } from '@/features/payments/types';
 import {
   addCompanyContact,
@@ -87,10 +97,14 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
 
-  // Aperçu / Impression Facture CGI Art. 145
+  // Aperçu / Impression Facture CGI Art. 145 & PDF officiel + Relevé de compte
   const [printingInvoice, setPrintingInvoice] = useState<InvoiceDetail | null>(
     null,
   );
+  const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<
+    number | null
+  >(null);
+  const [statementOpen, setStatementOpen] = useState(false);
 
   // Édition fiche & contacts
   const [ice, setIce] = useState('');
@@ -239,6 +253,21 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
     }
   }
 
+  async function handleDownloadOfficialPdf(invoiceId: number) {
+    setDownloadingInvoiceId(invoiceId);
+    try {
+      await downloadInvoicePdf(invoiceId);
+    } catch (err) {
+      toastManager.add({
+        title: 'Erreur de téléchargement PDF',
+        description: err instanceof Error ? err.message : 'Erreur inconnue',
+        type: 'error',
+      });
+    } finally {
+      setDownloadingInvoiceId(null);
+    }
+  }
+
   const trimmedIce = ice.trim();
   const ficheIceInvalid = trimmedIce.length > 0 && !ICE_REGEX.test(trimmedIce);
 
@@ -378,6 +407,16 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setStatementOpen(true)}
+            className="border-[#C29B59]/70 bg-white text-[#1E2D6B] hover:border-[#C29B59] hover:bg-[#FAF8F4]"
+          >
+            <Printer className="size-4 text-[#C29B59]" />
+            Relevé de compte (PDF / Imprimer)
+          </Button>
           <Button
             variant="default"
             size="sm"
@@ -741,14 +780,32 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => void handleOpenInvoice(inv.id)}
-                        >
-                          <Printer className="size-3.5" />
-                          Imprimer / PDF
-                        </Button>
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void handleOpenInvoice(inv.id)}
+                          >
+                            <Printer className="size-3.5" />
+                            Aperçu / Imprimer
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="default"
+                            disabled={downloadingInvoiceId === inv.id}
+                            onClick={() =>
+                              void handleDownloadOfficialPdf(inv.id)
+                            }
+                            className="bg-[#1E2D6B] text-[#FAF8F4] hover:bg-[#162252]"
+                          >
+                            <Download className="size-3.5" />
+                            {downloadingInvoiceId === inv.id
+                              ? 'PDF…'
+                              : 'Télécharger PDF officiel'}
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -1062,6 +1119,13 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
         </div>
       </FormModal>
 
+      {/* Modale Relevé de compte Palace 5* (Grand Livre imprimable / PDF) */}
+      <CompanyStatementModal
+        open={statementOpen}
+        onClose={() => setStatementOpen(false)}
+        ledger={ledger}
+      />
+
       {/* Modale d'impression CGI Art. 145 */}
       {printingInvoice && (
         <InvoicePrintModal
@@ -1083,5 +1147,386 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
         />
       )}
     </div>
+  );
+}
+
+interface StatementEntry {
+  id: string;
+  date: string;
+  timestamp: number;
+  reference: string;
+  libelle: string;
+  debit: number;
+  credit: number;
+  solde: number;
+}
+
+function CompanyStatementModal({
+  open,
+  onClose,
+  ledger,
+}: {
+  open: boolean;
+  onClose: () => void;
+  ledger: CompanyLedgerResponse;
+}) {
+  const [hotelConfig, setHotelConfig] = useState<HotelConfig | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    getHotelConfig()
+      .then(setHotelConfig)
+      .catch(() => setHotelConfig(null));
+  }, [open]);
+
+  const { company, synthese, folios, paiements } = ledger;
+
+  const entries = useMemo<StatementEntry[]>(() => {
+    const raw: Array<Omit<StatementEntry, 'solde'>> = [];
+
+    for (const f of folios) {
+      const dateStr = f.dateMiseEnCompte ?? f.stay.dateCheckin;
+      const ts = new Date(dateStr).getTime();
+      const guestName = `${f.stay.guest.prenom} ${f.stay.guest.nom}`.trim();
+      const ref = f.factureActive
+        ? `Facture ${f.factureActive.numero}`
+        : `Folio #${f.id}`;
+      raw.push({
+        id: `folio-${f.id}`,
+        date: dateStr,
+        timestamp: Number.isNaN(ts) ? 0 : ts,
+        reference: ref,
+        libelle: `Séjour Ch. ${f.stay.room.numero} — ${guestName}`,
+        debit: Number(f.totalCharges) || 0,
+        credit: 0,
+      });
+    }
+
+    for (const p of paiements) {
+      const ts = new Date(p.createdAt).getTime();
+      raw.push({
+        id: `pay-${p.id}`,
+        date: p.createdAt,
+        timestamp: Number.isNaN(ts) ? 0 : ts,
+        reference: `Règlement ${p.moyen}`,
+        libelle: `Encaissement Folio #${p.folioId} — Ch. ${p.roomNumero} (${p.guestNom})`,
+        debit: 0,
+        credit: Number(p.montant) || 0,
+      });
+    }
+
+    raw.sort((a, b) => a.timestamp - b.timestamp);
+
+    let running = 0;
+    return raw.map((row) => {
+      running = running + row.debit - row.credit;
+      return { ...row, solde: running };
+    });
+  }, [folios, paiements]);
+
+  const totals = useMemo(() => {
+    const totalDebit = entries.reduce((sum, e) => sum + e.debit, 0);
+    const totalCredit = entries.reduce((sum, e) => sum + e.credit, 0);
+    return {
+      totalDebit,
+      totalCredit,
+      soldeFinal: totalDebit - totalCredit,
+    };
+  }, [entries]);
+
+  function handlePrintStatement() {
+    const content = document.getElementById('releve-compte-imprimable');
+    if (!content) return;
+
+    const iframe = document.createElement('iframe');
+    iframe.style.display = 'none';
+    document.body.appendChild(iframe);
+    const doc = iframe.contentWindow?.document;
+    if (!doc) {
+      document.body.removeChild(iframe);
+      return;
+    }
+
+    doc.open();
+    doc.write(
+      `<html><head><title>Relevé de compte — ${company.raisonSociale}</title>`,
+    );
+    document.head
+      .querySelectorAll('style, link[rel="stylesheet"]')
+      .forEach((el) => doc.write(el.outerHTML));
+    doc.write(
+      '<style>@page { size: A4; margin: 12mm; } body { -webkit-print-color-adjust: exact; print-color-adjust: exact; background: white; color: #141C2F; margin: 0; font-family: system-ui, -apple-system, sans-serif; }</style>',
+    );
+    doc.write('</head><body>');
+    doc.write(content.outerHTML);
+    doc.write('</body></html>');
+    doc.close();
+
+    iframe.contentWindow?.focus();
+    setTimeout(() => {
+      iframe.contentWindow?.print();
+      setTimeout(() => {
+        if (document.body.contains(iframe)) document.body.removeChild(iframe);
+      }, 100);
+    }, 300);
+  }
+
+  const todayLabel = new Date().toLocaleDateString('fr-FR', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  });
+
+  const hotelLegalLine = [
+    hotelConfig?.ice ? `ICE : ${hotelConfig.ice}` : null,
+    hotelConfig?.identifiantFiscal
+      ? `IF : ${hotelConfig.identifiantFiscal}`
+      : null,
+    hotelConfig?.rc ? `RC : ${hotelConfig.rc}` : null,
+    hotelConfig?.patente ? `Patente : ${hotelConfig.patente}` : null,
+    hotelConfig?.cnss ? `CNSS : ${hotelConfig.cnss}` : null,
+  ]
+    .filter(Boolean)
+    .join('  •  ');
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="flex max-h-[90vh] max-w-4xl flex-col overflow-hidden border-[#E6E0D4] bg-[#FAF8F4] p-0">
+        <DialogHeader className="border-b border-[#E6E0D4] bg-white px-6 py-4">
+          <DialogTitle className="font-serif text-lg font-semibold text-[#1E2D6B]">
+            Relevé de compte B2B — {company.raisonSociale}
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="min-h-0 flex-1 overflow-y-auto p-6">
+          <div
+            id="releve-compte-imprimable"
+            className="mx-auto overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-sm"
+          >
+            {/* En-tête Palace 5* : Bleu #1E2D6B + double filet Or #C29B59 */}
+            <div className="bg-[#1E2D6B] px-6 py-5 text-white">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <p className="text-[10px] font-semibold tracking-[0.18em] text-[#F0DCAC] uppercase">
+                    {hotelConfig?.raisonSociale ?? 'Hôtel Makarim'} · City
+                    Ledger B2B
+                  </p>
+                  <h2 className="mt-1 font-serif text-xl font-semibold tracking-tight text-white">
+                    RELEVÉ DE COMPTE · GRAND LIVRE CLIENT
+                  </h2>
+                  {hotelConfig?.adresse && (
+                    <p className="mt-1 text-xs text-[#DCE3F5]">
+                      {hotelConfig.adresse}
+                    </p>
+                  )}
+                </div>
+                <div className="text-right">
+                  <p className="text-[11px] font-medium tracking-wider text-[#F0DCAC] uppercase">
+                    Date d&apos;arrêté
+                  </p>
+                  <p className="mt-0.5 text-sm font-semibold text-white tabular-nums">
+                    {todayLabel}
+                  </p>
+                  <p className="mt-1 text-xs text-[#DCE3F5] tabular-nums">
+                    Délai contractuel : {company.delaiPaiementJours ?? 30} jours
+                  </p>
+                </div>
+              </div>
+            </div>
+            {/* Double filet signature Or brossé */}
+            <div className="h-1 w-full bg-[#C29B59]" aria-hidden="true" />
+            <div className="h-0.5 w-full bg-[#E6E0D4]" aria-hidden="true" />
+
+            <div className="flex flex-col gap-5 p-6">
+              {/* Identité fiscale société (ICE / IF / RC) */}
+              <div className="grid gap-4 rounded-xl border border-[#E6E0D4] bg-[#FAF8F4] p-4 sm:grid-cols-2">
+                <div>
+                  <p className="text-[10px] font-semibold tracking-[0.14em] text-[#C29B59] uppercase">
+                    Société / Organisme
+                  </p>
+                  <p className="mt-1 font-serif text-base font-semibold text-[#1E2D6B]">
+                    {company.raisonSociale}
+                  </p>
+                  {company.adresse && (
+                    <p className="mt-0.5 text-xs text-[#535C6E]">
+                      {company.adresse}
+                    </p>
+                  )}
+                  {company.conditionsPaiement && (
+                    <p className="mt-1 text-xs text-[#535C6E]">
+                      Conditions : {company.conditionsPaiement}
+                    </p>
+                  )}
+                </div>
+                <div className="flex flex-col justify-center gap-1 text-xs sm:items-end">
+                  <p className="font-medium text-[#141C2F] tabular-nums">
+                    <span className="text-[#535C6E]">ICE : </span>
+                    {company.ice ?? '—'}
+                  </p>
+                  <p className="font-medium text-[#141C2F] tabular-nums">
+                    <span className="text-[#535C6E]">IF : </span>
+                    {company.identifiantFiscal ?? '—'}
+                  </p>
+                  <p className="font-medium text-[#141C2F] tabular-nums">
+                    <span className="text-[#535C6E]">RC : </span>
+                    {company.rc ?? '—'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Bandeau synthèse financière */}
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-lg border border-[#E6E0D4] bg-white p-3">
+                  <p className="text-[11px] text-[#535C6E]">Encours total</p>
+                  <p className="mt-0.5 text-sm font-bold text-[#1E2D6B] tabular-nums">
+                    {formatMoney(synthese.encours)}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-[#E6E0D4] bg-white p-3">
+                  <p className="text-[11px] text-[#535C6E]">Non échu</p>
+                  <p className="mt-0.5 text-sm font-bold text-emerald-700 tabular-nums">
+                    {formatMoney(synthese.nonEchu)}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-[#E6E0D4] bg-white p-3">
+                  <p className="text-[11px] text-[#535C6E]">En retard</p>
+                  <p
+                    className={`mt-0.5 text-sm font-bold tabular-nums ${
+                      Number(synthese.totalEnRetard) > 0
+                        ? 'text-destructive'
+                        : 'text-[#141C2F]'
+                    }`}
+                  >
+                    {formatMoney(synthese.totalEnRetard)}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-[#E6E0D4] bg-white p-3">
+                  <p className="text-[11px] text-[#535C6E]">Plafond crédit</p>
+                  <p className="mt-0.5 text-sm font-bold text-[#141C2F] tabular-nums">
+                    {synthese.plafondCredit
+                      ? formatMoney(synthese.plafondCredit)
+                      : 'Non plafonné'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Tableau chronologique Grand Livre Débit / Crédit / Solde */}
+              <div className="overflow-x-auto rounded-xl border border-[#E6E0D4]">
+                <table className="w-full border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b-2 border-[#C29B59] bg-[#1E2D6B] text-white">
+                      <th className="px-3 py-2.5 text-left font-semibold">
+                        Date
+                      </th>
+                      <th className="px-3 py-2.5 text-left font-semibold">
+                        Référence
+                      </th>
+                      <th className="px-3 py-2.5 text-left font-semibold">
+                        Libellé
+                      </th>
+                      <th className="px-3 py-2.5 text-right font-semibold">
+                        Débit
+                      </th>
+                      <th className="px-3 py-2.5 text-right font-semibold">
+                        Crédit
+                      </th>
+                      <th className="px-3 py-2.5 text-right font-semibold">
+                        Solde
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {entries.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="px-4 py-8 text-center text-[#535C6E]"
+                        >
+                          Aucune écriture enregistrée dans le Grand Livre de ce
+                          compte.
+                        </td>
+                      </tr>
+                    ) : (
+                      entries.map((row, idx) => (
+                        <tr
+                          key={row.id}
+                          className={`border-b border-[#E6E0D4] ${
+                            idx % 2 === 1 ? 'bg-[#FAF8F4]/70' : 'bg-white'
+                          }`}
+                        >
+                          <td className="px-3 py-2 whitespace-nowrap text-[#535C6E] tabular-nums">
+                            {new Date(row.date).toLocaleDateString('fr-FR')}
+                          </td>
+                          <td className="px-3 py-2 font-medium text-[#1E2D6B] tabular-nums">
+                            {row.reference}
+                          </td>
+                          <td className="px-3 py-2 text-[#141C2F]">
+                            {row.libelle}
+                          </td>
+                          <td className="px-3 py-2 text-right font-medium text-[#141C2F] tabular-nums">
+                            {row.debit > 0 ? formatMoney(row.debit) : '—'}
+                          </td>
+                          <td className="px-3 py-2 text-right font-medium text-emerald-700 tabular-nums">
+                            {row.credit > 0 ? formatMoney(row.credit) : '—'}
+                          </td>
+                          <td className="px-3 py-2 text-right font-semibold text-[#141C2F] tabular-nums">
+                            {formatMoney(row.solde)}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t-2 border-[#1E2D6B] bg-[#FAF8F4] font-semibold">
+                      <td
+                        colSpan={3}
+                        className="px-3 py-2.5 text-right text-[#1E2D6B] uppercase"
+                      >
+                        Totaux &amp; Solde net dû
+                      </td>
+                      <td className="px-3 py-2.5 text-right text-[#141C2F] tabular-nums">
+                        {formatMoney(totals.totalDebit)}
+                      </td>
+                      <td className="px-3 py-2.5 text-right text-emerald-700 tabular-nums">
+                        {formatMoney(totals.totalCredit)}
+                      </td>
+                      <td className="px-3 py-2.5 text-right text-[#1E2D6B] tabular-nums">
+                        {formatMoney(totals.soldeFinal)}
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+
+              {/* Pied de page légal Palace */}
+              <div className="border-t border-[#C29B59]/70 pt-3 text-center text-[11px] text-[#535C6E]">
+                <p className="font-serif text-xs text-[#1E2D6B] italic">
+                  Merci de votre confiance — Service Comptabilité Clients &amp;
+                  City Ledger.
+                </p>
+                {hotelLegalLine && (
+                  <p className="mt-1 tabular-nums">{hotelLegalLine}</p>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <DialogFooter className="border-t border-[#E6E0D4] bg-white px-6 py-3">
+          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+            Fermer
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            onClick={handlePrintStatement}
+            className="bg-[#1E2D6B] text-[#FAF8F4] hover:bg-[#162252]"
+          >
+            <Printer className="size-4" />
+            Imprimer / Enregistrer en PDF
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

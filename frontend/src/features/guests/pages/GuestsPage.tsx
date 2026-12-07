@@ -3,6 +3,8 @@ import type { FormEvent } from 'react';
 import {
   BedDouble,
   Calendar,
+  ChevronLeft,
+  ChevronRight,
   Crown,
   FileText,
   Globe,
@@ -46,6 +48,8 @@ import type {
 import { useDuplicateWarning } from '../useDuplicateWarning';
 
 type CategoryFilter = 'ALL' | CategorieClient;
+
+const GUESTS_PAGE_SIZE = 25;
 
 const CATEGORIES: CategorieClient[] = [
   'STANDARD',
@@ -150,6 +154,7 @@ function formatAmount(value: number) {
 export function GuestsPage() {
   const [query, setQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('ALL');
+  const [page, setPage] = useState(1);
   const [guests, setGuests] = useState<Guest[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -201,11 +206,30 @@ export function GuestsPage() {
     return guests.filter((g) => g.categorie === categoryFilter);
   }, [guests, categoryFilter]);
 
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredGuests.length / GUESTS_PAGE_SIZE),
+  );
+  const currentPage = Math.min(page, totalPages);
+
+  const paginatedGuests = useMemo(() => {
+    const start = (currentPage - 1) * GUESTS_PAGE_SIZE;
+    return filteredGuests.slice(start, start + GUESTS_PAGE_SIZE);
+  }, [filteredGuests, currentPage]);
+
+  const rangeStart =
+    filteredGuests.length === 0 ? 0 : (currentPage - 1) * GUESTS_PAGE_SIZE + 1;
+  const rangeEnd = Math.min(
+    currentPage * GUESTS_PAGE_SIZE,
+    filteredGuests.length,
+  );
+
   const hasActiveFilters = query.trim().length > 0 || categoryFilter !== 'ALL';
 
   function handleResetFilters() {
     setQuery('');
     setCategoryFilter('ALL');
+    setPage(1);
   }
 
   async function handleCreate(input: CreateGuestInput) {
@@ -274,7 +298,10 @@ export function GuestsPage() {
               hint="Fiches dans la sélection"
               icon={Users}
               tone="primary"
-              onClick={() => setCategoryFilter('ALL')}
+              onClick={() => {
+                setCategoryFilter('ALL');
+                setPage(1);
+              }}
               className={`border-[#E6E0D4] bg-white ${
                 categoryFilter === 'ALL'
                   ? 'border-[#1E2D6B] ring-1 ring-[#1E2D6B]/15'
@@ -287,9 +314,10 @@ export function GuestsPage() {
               hint="Accueil & attentions Palace"
               icon={Crown}
               tone="warning"
-              onClick={() =>
-                setCategoryFilter((prev) => (prev === 'VIP' ? 'ALL' : 'VIP'))
-              }
+              onClick={() => {
+                setCategoryFilter((prev) => (prev === 'VIP' ? 'ALL' : 'VIP'));
+                setPage(1);
+              }}
               className={`border-[#C29B59]/50 bg-white [&>div>p]:text-[#9A7738] [&>div>span]:bg-[#C29B59]/15 [&>div>span]:text-[#C29B59] ${
                 categoryFilter === 'VIP'
                   ? 'border-[#C29B59] ring-1 ring-[#C29B59]/30'
@@ -314,11 +342,12 @@ export function GuestsPage() {
               }
               icon={ShieldAlert}
               tone={categoryCounts.BLACKLIST > 0 ? 'danger' : 'neutral'}
-              onClick={() =>
+              onClick={() => {
                 setCategoryFilter((prev) =>
                   prev === 'BLACKLIST' ? 'ALL' : 'BLACKLIST',
-                )
-              }
+                );
+                setPage(1);
+              }}
               className={`border-[#E6E0D4] bg-white ${
                 categoryFilter === 'BLACKLIST'
                   ? 'border-destructive ring-destructive/20 ring-1'
@@ -341,7 +370,10 @@ export function GuestsPage() {
               <Input
                 id="guest-search"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setPage(1);
+                }}
                 placeholder="Rechercher un client (nom, téléphone, pièce d'identité…)"
                 className="border-[#E6E0D4] bg-[#FAF8F4]/50 pr-9 pl-9 focus-visible:bg-white"
               />
@@ -351,7 +383,10 @@ export function GuestsPage() {
                   variant="ghost"
                   size="icon-sm"
                   className="absolute top-1/2 right-1 -translate-y-1/2"
-                  onClick={() => setQuery('')}
+                  onClick={() => {
+                    setQuery('');
+                    setPage(1);
+                  }}
                   aria-label="Vider le champ de recherche"
                 >
                   <X />
@@ -393,7 +428,10 @@ export function GuestsPage() {
             label="Tous"
             count={guests.length}
             active={categoryFilter === 'ALL'}
-            onClick={() => setCategoryFilter('ALL')}
+            onClick={() => {
+              setCategoryFilter('ALL');
+              setPage(1);
+            }}
           />
           {CATEGORIES.map((cat) => (
             <CategoryFilterPill
@@ -408,7 +446,10 @@ export function GuestsPage() {
                     ? 'danger'
                     : 'navy'
               }
-              onClick={() => setCategoryFilter(cat)}
+              onClick={() => {
+                setCategoryFilter(cat);
+                setPage(1);
+              }}
             />
           ))}
         </div>
@@ -422,114 +463,171 @@ export function GuestsPage() {
         />
       )}
 
-      {/* Disposition maître-détail (empilée avant xl) */}
-      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[340px_minmax(0,1fr)]">
-        <div className="flex flex-col gap-2">
-          {loading ? (
-            Array.from({ length: 4 }, (_, index) => (
-              <Skeleton key={index} className="h-[72px] w-full rounded-xl" />
-            ))
-          ) : filteredGuests.length === 0 ? (
-            <EmptyState
-              icon={<UserRound />}
-              title={
-                query || categoryFilter !== 'ALL'
-                  ? 'Aucun client trouvé'
-                  : 'Aucun client enregistré'
-              }
-              description={
-                query
-                  ? 'Modifiez ou effacez les termes de votre recherche.'
-                  : categoryFilter !== 'ALL'
-                    ? 'Aucun client ne correspond à cette catégorie CRM.'
-                    : 'Créez une première fiche client pour commencer.'
-              }
-              action={
-                query
-                  ? {
-                      label: 'Effacer la recherche',
-                      onClick: () => setQuery(''),
-                    }
-                  : categoryFilter !== 'ALL'
+      {/* Disposition maître-détail à scroll indépendant sur desktop (empilée avant xl) */}
+      <div className="grid grid-cols-1 items-stretch gap-4 lg:h-[calc(100vh-290px)] lg:min-h-[520px] lg:overflow-hidden xl:grid-cols-[340px_minmax(0,1fr)]">
+        {/* Colonne gauche : liste clients avec scroll interne & pagination */}
+        <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[0_8px_24px_-12px_rgba(30,45,107,0.08)]">
+          <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-[#E6E0D4] bg-[#FAF8F4]/95 px-3.5 py-2.5 backdrop-blur-xs">
+            <span className="text-xs font-medium text-[#535C6E] tabular-nums">
+              {loading
+                ? 'Chargement…'
+                : filteredGuests.length === 0
+                  ? 'Aucun client à afficher'
+                  : `Affichage ${rangeStart}–${rangeEnd} sur ${filteredGuests.length} client${filteredGuests.length > 1 ? 's' : ''}`}
+            </span>
+            {!loading && filteredGuests.length > 0 && (
+              <span className="text-[11px] font-semibold text-[#1E2D6B] tabular-nums">
+                Page {currentPage} / {totalPages}
+              </span>
+            )}
+          </div>
+
+          <div className="flex min-h-0 flex-1 flex-col gap-2 p-2.5 lg:overflow-y-auto">
+            {loading ? (
+              Array.from({ length: 4 }, (_, index) => (
+                <Skeleton key={index} className="h-[72px] w-full rounded-xl" />
+              ))
+            ) : filteredGuests.length === 0 ? (
+              <EmptyState
+                icon={<UserRound />}
+                title={
+                  query || categoryFilter !== 'ALL'
+                    ? 'Aucun client trouvé'
+                    : 'Aucun client enregistré'
+                }
+                description={
+                  query
+                    ? 'Modifiez ou effacez les termes de votre recherche.'
+                    : categoryFilter !== 'ALL'
+                      ? 'Aucun client ne correspond à cette catégorie CRM.'
+                      : 'Créez une première fiche client pour commencer.'
+                }
+                action={
+                  query
                     ? {
-                        label: 'Réinitialiser',
-                        onClick: () => setCategoryFilter('ALL'),
+                        label: 'Effacer la recherche',
+                        onClick: () => {
+                          setQuery('');
+                          setPage(1);
+                        },
                       }
-                    : {
-                        label: 'Nouveau client',
-                        onClick: () => setCreateOpen(true),
-                      }
-              }
-              className="rounded-2xl border border-[#E6E0D4] bg-white py-8"
-            />
-          ) : (
-            filteredGuests.map((guest) => {
-              const isSelected = selected?.id === guest.id;
-              const isVip = guest.categorie === 'VIP';
-              return (
-                <button
-                  key={guest.id}
-                  type="button"
-                  onClick={() => setSelected(guest)}
-                  className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-[border-color,background-color,box-shadow] duration-150 ${
-                    isSelected
-                      ? 'border-[#1E2D6B] bg-[#FAF8F4] shadow-[0_6px_18px_-10px_rgba(30,45,107,0.28)] ring-1 ring-[#1E2D6B]/15'
-                      : 'border-[#E6E0D4] bg-white hover:border-[#C29B59]/70 hover:bg-[#FAF8F4]/50'
-                  }`}
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span
-                      aria-hidden="true"
-                      className={`flex size-9 shrink-0 items-center justify-center rounded-full border font-serif text-xs font-semibold ${
-                        isVip
-                          ? 'border-[#C29B59] bg-[#C29B59]/15 text-[#9A7738]'
-                          : isSelected
-                            ? 'border-[#C29B59] bg-[#1E2D6B] text-[#FAF8F4]'
-                            : 'border-[#E6E0D4] bg-[#FAF8F4] text-[#1E2D6B]'
-                      }`}
-                    >
-                      {getGuestInitials(guest.nom, guest.prenom)}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-[#141C2F]">
-                        {guest.nom} {guest.prenom}
-                      </p>
-                      <p className="mt-0.5 truncate text-xs text-[#535C6E] tabular-nums">
-                        {guest.telephone ?? 'Aucun téléphone renseigné'}
-                      </p>
-                    </div>
-                  </div>
-                  <Badge
-                    variant={CATEGORIE_BADGE_VARIANT[guest.categorie]}
-                    className="shrink-0"
+                    : categoryFilter !== 'ALL'
+                      ? {
+                          label: 'Réinitialiser',
+                          onClick: () => {
+                            setCategoryFilter('ALL');
+                            setPage(1);
+                          },
+                        }
+                      : {
+                          label: 'Nouveau client',
+                          onClick: () => setCreateOpen(true),
+                        }
+                }
+                className="rounded-xl border border-dashed border-[#E6E0D4] bg-[#FAF8F4]/40 py-8"
+              />
+            ) : (
+              paginatedGuests.map((guest) => {
+                const isSelected = selected?.id === guest.id;
+                const isVip = guest.categorie === 'VIP';
+                return (
+                  <button
+                    key={guest.id}
+                    type="button"
+                    onClick={() => setSelected(guest)}
+                    className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-[border-color,background-color,box-shadow] duration-150 ${
+                      isSelected
+                        ? 'border-[#1E2D6B] bg-[#FAF8F4] shadow-[0_6px_18px_-10px_rgba(30,45,107,0.28)] ring-1 ring-[#1E2D6B]/15'
+                        : 'border-[#E6E0D4] bg-white hover:border-[#C29B59]/70 hover:bg-[#FAF8F4]/50'
+                    }`}
                   >
-                    {CATEGORIE_LABEL[guest.categorie]}
-                  </Badge>
-                </button>
-              );
-            })
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span
+                        aria-hidden="true"
+                        className={`flex size-9 shrink-0 items-center justify-center rounded-full border font-serif text-xs font-semibold ${
+                          isVip
+                            ? 'border-[#C29B59] bg-[#C29B59]/15 text-[#9A7738]'
+                            : isSelected
+                              ? 'border-[#C29B59] bg-[#1E2D6B] text-[#FAF8F4]'
+                              : 'border-[#E6E0D4] bg-[#FAF8F4] text-[#1E2D6B]'
+                        }`}
+                      >
+                        {getGuestInitials(guest.nom, guest.prenom)}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-[#141C2F]">
+                          {guest.nom} {guest.prenom}
+                        </p>
+                        <p className="mt-0.5 truncate text-xs text-[#535C6E] tabular-nums">
+                          {guest.telephone ?? 'Aucun téléphone renseigné'}
+                        </p>
+                      </div>
+                    </div>
+                    <Badge
+                      variant={CATEGORIE_BADGE_VARIANT[guest.categorie]}
+                      className="shrink-0"
+                    >
+                      {CATEGORIE_LABEL[guest.categorie]}
+                    </Badge>
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          {!loading && filteredGuests.length > 0 && (
+            <div className="flex items-center justify-between gap-2 border-t border-[#E6E0D4] bg-[#FAF8F4]/80 px-3 py-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={currentPage <= 1}
+                disabledReason="Vous êtes déjà sur la première page"
+              >
+                <ChevronLeft className="size-3.5" />
+                Précédent
+              </Button>
+              <span className="text-[11px] text-[#535C6E] tabular-nums">
+                {currentPage} / {totalPages}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={currentPage >= totalPages}
+                disabledReason="Vous êtes déjà sur la dernière page"
+              >
+                Suivant
+                <ChevronRight className="size-3.5" />
+              </Button>
+            </div>
           )}
         </div>
 
-        {selected ? (
-          <GuestDetail
-            key={selected.id}
-            guest={selected}
-            onCategorieChanged={handleGuestUpdated}
-          />
-        ) : (
-          <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[#E6E0D4] bg-white/80 p-10 text-center">
-            <span className="flex size-12 items-center justify-center rounded-2xl border border-[#E6E0D4] bg-[#FAF8F4] text-[#1E2D6B]">
-              <UserRound className="size-5" />
-            </span>
-            <p className="font-serif text-base font-semibold text-[#141C2F]">
-              Vue 360° Fiche Client
-            </p>
-            <p className="max-w-xs text-xs text-[#535C6E]">
-              Sélectionnez un client dans la liste pour voir sa fiche.
-            </p>
-          </div>
-        )}
+        {/* Colonne droite : Fiche 360° avec scroll interne indépendant */}
+        <div className="min-h-0 lg:overflow-y-auto lg:pr-1">
+          {selected ? (
+            <GuestDetail
+              key={selected.id}
+              guest={selected}
+              onCategorieChanged={handleGuestUpdated}
+            />
+          ) : (
+            <div className="flex h-full min-h-[320px] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[#E6E0D4] bg-white/80 p-10 text-center">
+              <span className="flex size-12 items-center justify-center rounded-2xl border border-[#E6E0D4] bg-[#FAF8F4] text-[#1E2D6B]">
+                <UserRound className="size-5" />
+              </span>
+              <p className="font-serif text-base font-semibold text-[#141C2F]">
+                Vue 360° Fiche Client
+              </p>
+              <p className="max-w-xs text-xs text-[#535C6E]">
+                Sélectionnez un client dans la liste pour voir sa fiche.
+              </p>
+            </div>
+          )}
+        </div>
       </div>
 
       {createOpen && (

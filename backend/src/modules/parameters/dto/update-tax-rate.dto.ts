@@ -6,6 +6,7 @@ import {
   IsOptional,
   IsString,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 import { TaxMode } from '@prisma/client';
 
@@ -21,6 +22,11 @@ export class UpdateTaxRateDto {
   @IsOptional()
   @IsEnum(TaxMode)
   mode?: TaxMode;
+
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null && value !== undefined)
+  @IsString()
+  applicableA?: string | null;
 
   @IsOptional()
   @IsBoolean()

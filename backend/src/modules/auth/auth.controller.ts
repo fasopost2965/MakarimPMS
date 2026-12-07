@@ -4,6 +4,9 @@ import {
   HttpCode,
   HttpStatus,
   Ip,
+  Param,
+  ParseIntPipe,
+  Patch,
   Post,
   Get,
   Req,
@@ -27,6 +30,9 @@ import {
 import { LoginDto } from './dto/login.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { CreateUserDto } from './dto/create-user.dto';
+import { UpdateUserDto } from './dto/update-user.dto';
+import { UpdateRolePermissionsDto } from './dto/update-role-permissions.dto';
 
 // Toutes les routes sont @Public() (aucune n'exige de Bearer), à
 // l'exception de GET /me (CH-011) — seule route de ce controller à exiger
@@ -151,12 +157,61 @@ export class AuthController {
   // réservée à l'Administrateur, pas une opération métier quotidienne.
   @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Matrice RBAC en lecture seule (rôles × modules × actions)',
+    summary: 'Matrice RBAC (rôles × modules × actions + catalogue permissions)',
   })
   @RequirePermission('parameters', 'read')
   @Get('rbac-matrix')
   rbacMatrix() {
     return this.authService.getRbacMatrix();
+  }
+
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Liste les comptes utilisateurs (sans hash de mot de passe)',
+  })
+  @RequirePermission('parameters', 'read')
+  @Get('users')
+  listUsers() {
+    return this.authService.listUsers();
+  }
+
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Crée un compte utilisateur' })
+  @RequirePermission('parameters', 'write')
+  @Post('users')
+  createUser(
+    @Body() dto: CreateUserDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.authService.createUser(dto, user.sub);
+  }
+
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Met à jour un compte utilisateur (nom, rôle, statut actif)',
+  })
+  @RequirePermission('parameters', 'write')
+  @Patch('users/:id')
+  updateUser(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateUserDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.authService.updateUser(id, dto, user);
+  }
+
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: "Met à jour les permissions d'un rôle (hors Administrateur)",
+  })
+  @RequirePermission('parameters', 'write')
+  @Patch('roles/:id/permissions')
+  updateRolePermissions(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateRolePermissionsDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.authService.updateRolePermissions(id, dto, user.sub);
   }
 
   // CH-011 — pas de @RequirePermission ici : tout utilisateur authentifié

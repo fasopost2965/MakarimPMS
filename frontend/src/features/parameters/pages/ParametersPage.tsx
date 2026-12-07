@@ -2,16 +2,19 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Building2,
   CalendarRange,
-  Check,
-  Eye,
-  Globe2,
+  Lock,
   Percent,
   BedDouble,
+  Plus,
   Search,
   ShieldCheck,
+  UserPlus,
+  Users,
+  Globe2,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { FormModal } from '@/components/ui/form-modal';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FileUpload } from '@/components/ui/file-upload';
@@ -26,6 +29,8 @@ import {
 import {
   createChannelMapping,
   createSeasonRate,
+  createTaxRate,
+  createUser,
   deleteChannelMapping,
   deleteSeasonRate,
   getHotelConfig,
@@ -33,9 +38,12 @@ import {
   listChannelMappings,
   listSeasonRates,
   listTaxRates,
+  listUsers,
   updateHotelConfig,
+  updateRolePermissions,
   updateSeasonRate,
   updateTaxRate,
+  updateUser,
 } from '../api';
 import { listRooms } from '../../reservations/api';
 import type {
@@ -47,8 +55,10 @@ import type {
   HotelConfig,
   RbacMatrix,
   SeasonRate,
+  TaxMode,
   TaxRateConfig,
   UpdateSeasonRateInput,
+  UserAccount,
 } from '../types';
 import {
   DEFAULT_LOGIN_BACKGROUND_URL,
@@ -103,8 +113,16 @@ const TAX_TYPE_UNIT: Record<string, string> = {
   TPT: ' MAD/adulte/nuit',
 };
 
+type ParametersTab =
+  | 'identite'
+  | 'taxes'
+  | 'tarifs'
+  | 'canaux'
+  | 'chambres'
+  | 'roles';
+
 interface SubNavItem {
-  id: string;
+  id: ParametersTab;
   label: string;
   icon: typeof Building2;
 }
@@ -115,26 +133,15 @@ const SUBNAV_ITEMS: SubNavItem[] = [
   { id: 'tarifs', label: 'Grille tarifaire', icon: CalendarRange },
   { id: 'canaux', label: 'Canaux OTA', icon: Globe2 },
   { id: 'chambres', label: 'Chambres & types', icon: BedDouble },
-  { id: 'roles', label: 'Rôles & permissions', icon: ShieldCheck },
+  { id: 'roles', label: 'Utilisateurs & rôles', icon: Users },
 ];
 
-// Paramétrage de l'hôtel : identité légale, TVA/taxe de séjour, grille
-// tarifaire saisonnière, canaux OTA. Module dédié parameters
-// (docs/modules/parameters.md, Administrateur seul en écriture) — toute
-// modification exige un motif écrit (≥ 10 caractères), consigné dans
-// AuditLog. Refonte batch 3 (design_handoff_batch3/Parametres.dc.html) :
-// commutateur d'onglets remplacé par une page unique à sections empilées
-// avec sous-navigation ancrée sticky, pour les 4 sous-modules couverts par
-// la maquette. « Chambres & types » (RoomsSection) reste hors périmètre de
-// la maquette — conservé tel quel, simplement replacé dans la même page
-// plutôt que silencieusement retiré (même discipline que le rapport
-// « arrivées du jour » conservé en CH-066 malgré son absence du mockup).
 export function ParametersPage({
   onBrandingUpdated,
 }: {
   onBrandingUpdated?: (branding: Branding) => void;
 } = {}) {
-  const [activeSection, setActiveSection] = useState<string>(SUBNAV_ITEMS[0].id);
+  const [activeTab, setActiveTab] = useState<ParametersTab>('identite');
 
   return (
     <div className="flex h-full flex-col gap-6 overflow-auto bg-[#FAF8F4] p-6 text-[#141C2F]">
@@ -151,7 +158,7 @@ export function ParametersPage({
           </h1>
           <p className="text-xs text-[#535C6E]">
             Identité légale, fiscalité marocaine, tarification saisonnière,
-            canaux OTA et matrice d&apos;habilitations.
+            canaux OTA, comptes utilisateurs et matrice d&apos;habilitations.
           </p>
         </div>
         <Badge
@@ -166,20 +173,23 @@ export function ParametersPage({
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[236px_minmax(0,1fr)]">
         <nav
           aria-label="Sections des paramètres"
+          role="tablist"
+          aria-orientation="vertical"
           className="sticky top-0 flex flex-col gap-1 rounded-xl border border-[#E6E0D4] bg-white p-2 shadow-xs"
         >
           <span className="px-2.5 pt-1 pb-1.5 text-[10px] font-semibold tracking-[0.14em] text-[#535C6E] uppercase">
             Sections
           </span>
           {SUBNAV_ITEMS.map(({ id, label, icon: Icon }) => {
-            const isActive = activeSection === id;
+            const isActive = activeTab === id;
             return (
-              <a
+              <button
                 key={id}
-                href={`#${id}`}
-                aria-current={isActive ? 'location' : undefined}
-                onClick={() => setActiveSection(id)}
-                className={`relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium no-underline transition-colors ${
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setActiveTab(id)}
+                className={`relative flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] font-medium transition-colors ${
                   isActive
                     ? 'bg-[#1E2D6B]/8 font-semibold text-[#1E2D6B]'
                     : 'text-[#535C6E] hover:bg-[#FAF8F4] hover:text-[#141C2F]'
@@ -197,25 +207,19 @@ export function ParametersPage({
                   }`}
                 />
                 <span>{label}</span>
-              </a>
+              </button>
             );
           })}
         </nav>
 
-        <div className="flex min-w-0 flex-col gap-6">
-          <section id="identite" className="scroll-mt-4">
+        <div role="tabpanel" className="flex min-w-0 flex-col gap-6">
+          {activeTab === 'identite' && (
             <HotelIdentitySection onBrandingUpdated={onBrandingUpdated} />
-          </section>
-          <section id="taxes" className="scroll-mt-4">
-            <TaxRatesSection />
-          </section>
-          <section id="tarifs" className="scroll-mt-4">
-            <SeasonRatesSection />
-          </section>
-          <section id="canaux" className="scroll-mt-4">
-            <ChannelManagerSection />
-          </section>
-          <section id="chambres" className="scroll-mt-4">
+          )}
+          {activeTab === 'taxes' && <TaxRatesSection />}
+          {activeTab === 'tarifs' && <SeasonRatesSection />}
+          {activeTab === 'canaux' && <ChannelManagerSection />}
+          {activeTab === 'chambres' && (
             <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
               <div className="flex items-center justify-between border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
                 <div>
@@ -232,10 +236,8 @@ export function ParametersPage({
                 <RoomsSection />
               </div>
             </div>
-          </section>
-          <section id="roles" className="scroll-mt-4">
-            <RbacMatrixSection />
-          </section>
+          )}
+          {activeTab === 'roles' && <UsersAndRolesSection />}
         </div>
       </div>
     </div>
@@ -248,6 +250,7 @@ function HotelIdentitySection({
   onBrandingUpdated?: (branding: Branding) => void;
 }) {
   const [config, setConfig] = useState<HotelConfig | null>(null);
+  const [initialConfig, setInitialConfig] = useState<HotelConfig | null>(null);
   const [motif, setMotif] = useState('');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -265,7 +268,10 @@ function HotelIdentitySection({
 
   useEffect(() => {
     getHotelConfig()
-      .then(setConfig)
+      .then((data) => {
+        setConfig(data);
+        setInitialConfig(data);
+      })
       .catch((err: unknown) =>
         setLoadError(
           err instanceof Error ? err.message : 'Erreur de chargement',
@@ -273,6 +279,21 @@ function HotelIdentitySection({
       )
       .finally(() => setLoading(false));
   }, []);
+
+  const hasFiscalChange = useMemo(() => {
+    if (!config || !initialConfig) return false;
+    return (
+      config.ice !== initialConfig.ice ||
+      config.identifiantFiscal !== initialConfig.identifiantFiscal ||
+      config.rc !== initialConfig.rc ||
+      (config.formatNumeroFacture ?? 'FAC-YYYYMM-NNNNNN') !==
+        (initialConfig.formatNumeroFacture ?? 'FAC-YYYYMM-NNNNNN') ||
+      config.devise !== initialConfig.devise
+    );
+  }, [config, initialConfig]);
+
+  const motifRequired = hasFiscalChange;
+  const motifTooShort = motifRequired && motif.trim().length < 10;
 
   if (loading)
     return (
@@ -345,7 +366,7 @@ function HotelIdentitySection({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!config || motif.length < 10 || bgError || bgValidating) return;
+    if (!config || motifTooShort || bgError || bgValidating) return;
     setSaving(true);
     setSaveError(null);
     setLogoError(null);
@@ -402,9 +423,10 @@ function HotelIdentitySection({
         categorieEtoiles: config.categorieEtoiles,
         devise: config.devise,
         formatDate: config.formatDate,
-        motif,
+        ...(motif.trim().length > 0 ? { motif: motif.trim() } : {}),
       });
       setConfig(updated);
+      setInitialConfig(updated);
       onBrandingUpdated?.({
         raisonSociale: updated.raisonSociale,
         logoUrl: updated.logoUrl,
@@ -741,25 +763,30 @@ function HotelIdentitySection({
         <div className="grid grid-cols-[1fr_auto] items-end gap-2.5 border-t border-[#E6E0D4] pt-4">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="motif">
-              Motif (≥ 10 caractères, obligatoire — modification tracée dans
-              l'audit)
+              {motifRequired
+                ? 'Motif (≥ 10 caractères, obligatoire — modification fiscale ou légale ADR-005)'
+                : "Motif (optionnel pour les changements d'apparence ou coordonnées)"}
             </Label>
             <Input
               id="motif"
               value={motif}
               onChange={(e) => setMotif(e.target.value)}
-              placeholder="Ex. Mise à jour du RC suite au renouvellement 2026"
-              required
+              placeholder={
+                motifRequired
+                  ? 'Ex. Mise à jour du RC suite au renouvellement 2026'
+                  : 'Optionnel — une trace automatique sera enregistrée dans le journal d’audit'
+              }
+              required={motifRequired}
             />
           </div>
           <Button
             type="submit"
-            disabled={saving || motif.length < 10 || Boolean(bgError) || bgValidating}
+            disabled={saving || motifTooShort || Boolean(bgError) || bgValidating}
             disabledReason={
               bgError
                 ? "Corrigez l'image de fond Login invalide avant d'enregistrer"
-                : motif.length < 10
-                  ? 'Saisissez un motif d’au moins 10 caractères'
+                : motifTooShort
+                  ? 'Saisissez un motif d’au moins 10 caractères pour toute modification fiscale ou légale'
                   : undefined
             }
           >
@@ -774,13 +801,51 @@ function HotelIdentitySection({
   );
 }
 
+const TAX_MODE_LABEL: Record<TaxMode, string> = {
+  POURCENTAGE: 'Pourcentage (%)',
+  MONTANT_FIXE: 'Montant fixe (MAD)',
+};
+
+function formatTaxDisplay(rate: TaxRateConfig): string {
+  if (rate.mode === 'MONTANT_FIXE') {
+    return `${rate.taux} MAD`;
+  }
+  if (rate.mode === 'POURCENTAGE') {
+    return `${rate.taux}%`;
+  }
+  return `${rate.taux}${TAX_TYPE_UNIT[rate.type] ?? ''}`;
+}
+
 function TaxRatesSection() {
   const [rates, setRates] = useState<TaxRateConfig[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [editingId, setEditingId] = useState<number | null>(null);
+
+  // Modale de création (« + Nouvelle taxe »)
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createType, setCreateType] = useState('');
+  const [createMode, setCreateMode] = useState<TaxMode>('POURCENTAGE');
+  const [createTaux, setCreateTaux] = useState('');
+  const [createApplicableA, setCreateApplicableA] = useState('');
+  const [createApplicableParDefaut, setCreateApplicableParDefaut] =
+    useState(true);
+  const [createCollectePourTresor, setCreateCollectePourTresor] =
+    useState(false);
+  const [createActif, setCreateActif] = useState(true);
+  const [createMotif, setCreateMotif] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+
+  // Modale de modification d'une taxe existante
+  const [editingRate, setEditingRate] = useState<TaxRateConfig | null>(null);
   const [tauxDraft, setTauxDraft] = useState('');
-  const [motif, setMotif] = useState('');
+  const [modeDraft, setModeDraft] = useState<TaxMode>('POURCENTAGE');
+  const [applicableADraft, setApplicableADraft] = useState('');
+  const [applicableParDefautDraft, setApplicableParDefautDraft] =
+    useState(true);
+  const [collectePourTresorDraft, setCollectePourTresorDraft] = useState(false);
+  const [actifDraft, setActifDraft] = useState(true);
+  const [editMotif, setEditMotif] = useState('');
   const [saving, setSaving] = useState(false);
   const [rowError, setRowError] = useState<string | null>(null);
 
@@ -801,23 +866,83 @@ function TaxRatesSection() {
     void refetch();
   }, [refetch]);
 
-  const editingRate = rates.find((r) => r.id === editingId) ?? null;
+  function openCreateModal() {
+    setCreateType('');
+    setCreateMode('POURCENTAGE');
+    setCreateTaux('');
+    setCreateApplicableA('');
+    setCreateApplicableParDefaut(true);
+    setCreateCollectePourTresor(false);
+    setCreateActif(true);
+    setCreateMotif('');
+    setCreateError(null);
+    setCreateOpen(true);
+  }
+
+  async function handleCreateSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!createType.trim() || !createTaux.trim() || createMotif.trim().length < 10)
+      return;
+    setCreating(true);
+    setCreateError(null);
+    try {
+      await createTaxRate({
+        type: createType.trim(),
+        mode: createMode,
+        taux: createTaux.trim(),
+        applicableA: createApplicableA.trim() || undefined,
+        applicableParDefaut: createApplicableParDefaut,
+        collectePourTresor: createCollectePourTresor,
+        actif: createActif,
+        motif: createMotif.trim(),
+      });
+      setCreateOpen(false);
+      await refetch();
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : 'Erreur');
+    } finally {
+      setCreating(false);
+    }
+  }
 
   function startEditing(rate: TaxRateConfig) {
-    setEditingId(rate.id);
+    setEditingRate(rate);
     setTauxDraft(rate.taux);
-    setMotif('');
+    setModeDraft(rate.mode ?? 'POURCENTAGE');
+    setApplicableADraft(rate.applicableA ?? '');
+    setApplicableParDefautDraft(rate.applicableParDefaut ?? true);
+    setCollectePourTresorDraft(rate.collectePourTresor ?? false);
+    setActifDraft(rate.actif ?? true);
+    setEditMotif('');
     setRowError(null);
   }
 
-  async function handleSave() {
-    if (!editingRate || motif.length < 10) return;
+  const editHasChanges = editingRate
+    ? tauxDraft !== editingRate.taux ||
+      modeDraft !== (editingRate.mode ?? 'POURCENTAGE') ||
+      applicableADraft.trim() !== (editingRate.applicableA ?? '').trim() ||
+      applicableParDefautDraft !== (editingRate.applicableParDefaut ?? true) ||
+      collectePourTresorDraft !== (editingRate.collectePourTresor ?? false) ||
+      actifDraft !== (editingRate.actif ?? true)
+    : false;
+
+  async function handleSaveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingRate || !editHasChanges || editMotif.trim().length < 10) return;
     setSaving(true);
     setRowError(null);
     try {
-      await updateTaxRate(editingRate.id, tauxDraft, motif);
-      setEditingId(null);
-      setMotif('');
+      await updateTaxRate(editingRate.id, {
+        taux: tauxDraft.trim(),
+        mode: modeDraft,
+        applicableA: applicableADraft.trim() || null,
+        applicableParDefaut: applicableParDefautDraft,
+        collectePourTresor: collectePourTresorDraft,
+        actif: actifDraft,
+        motif: editMotif.trim(),
+      });
+      setEditingRate(null);
+      setEditMotif('');
       await refetch();
     } catch (err) {
       setRowError(err instanceof Error ? err.message : 'Erreur');
@@ -828,21 +953,38 @@ function TaxRatesSection() {
 
   const saveDisabledReason = saving
     ? undefined
-    : tauxDraft === editingRate?.taux
-      ? "Modifiez le taux avant d'enregistrer"
-      : motif.length < 10
+    : !editHasChanges
+      ? "Modifiez au moins un paramètre avant d'enregistrer"
+      : editMotif.trim().length < 10
         ? 'Saisissez un motif d’au moins 10 caractères'
         : undefined;
 
+  const createDisabledReason = creating
+    ? undefined
+    : !createType.trim()
+      ? 'Saisissez un code ou libellé de taxe'
+      : !createTaux.trim()
+        ? 'Saisissez un taux ou montant'
+        : createMotif.trim().length < 10
+          ? 'Saisissez un motif d’au moins 10 caractères'
+          : undefined;
+
   return (
     <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
-      <div className="border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
-        <h2 className="font-serif text-base font-semibold text-[#141C2F]">
-          Taux &amp; taxes
-        </h2>
-        <p className="text-xs text-[#535C6E]">
-          TVA, taxe de séjour (TS) et taxe de promotion touristique (TPT)
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
+        <div>
+          <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+            Taux &amp; taxes
+          </h2>
+          <p className="text-xs text-[#535C6E]">
+            TVA, taxe de séjour (TS), TPT et taxes locales configurables sans
+            migration
+          </p>
+        </div>
+        <Button type="button" size="sm" onClick={openCreateModal}>
+          <Plus className="mr-1.5 size-3.5" />
+          Nouvelle taxe
+        </Button>
       </div>
 
       {loading ? (
@@ -850,110 +992,314 @@ function TaxRatesSection() {
       ) : loadError ? (
         <p className="text-destructive px-5 py-4 text-sm">{loadError}</p>
       ) : (
-        <>
-          <div className="overflow-x-auto">
-            <div className="grid min-w-[620px] grid-cols-[180px_130px_1fr_110px_110px] gap-2 bg-[#FAF8F4]/60 px-5 py-2.5 text-[11px] font-semibold tracking-wide text-[#535C6E] uppercase">
-              <span>Type</span>
-              <span>Taux</span>
-              <span>Applicable à</span>
-              <span>Actif depuis</span>
-              <span className="text-right">Action</span>
-            </div>
-            {rates.map((rate) => (
-              <div
-                key={rate.id}
-                className={`grid min-w-[620px] grid-cols-[180px_130px_1fr_110px_110px] items-center gap-2 border-t border-[#E6E0D4] px-5 py-2.5 text-sm ${editingId === rate.id ? 'bg-[#1E2D6B]/5' : ''}`}
-              >
+        <div className="overflow-x-auto">
+          <div className="grid min-w-[760px] grid-cols-[1.4fr_110px_1.1fr_1.1fr_95px_95px] gap-2 bg-[#FAF8F4]/60 px-5 py-2.5 text-[11px] font-semibold tracking-wide text-[#535C6E] uppercase">
+            <span>Type</span>
+            <span>Taux</span>
+            <span>Applicable à</span>
+            <span>Règles</span>
+            <span>Statut</span>
+            <span className="text-right">Action</span>
+          </div>
+          {rates.map((rate) => (
+            <div
+              key={rate.id}
+              className={`grid min-w-[760px] grid-cols-[1.4fr_110px_1.1fr_1.1fr_95px_95px] items-center gap-2 border-t border-[#E6E0D4] px-5 py-2.5 text-sm ${editingRate?.id === rate.id ? 'bg-[#1E2D6B]/5' : ''}`}
+            >
+              <div className="flex flex-col">
                 <span className="font-medium text-[#141C2F]">
                   {TAX_TYPE_LABEL[rate.type] ?? rate.type}
                 </span>
-                <span className="font-semibold text-[#1E2D6B] tabular-nums">
-                  {rate.taux}
-                  {TAX_TYPE_UNIT[rate.type] ?? ''}
+                <span className="text-[11px] text-[#535C6E]">
+                  {rate.type} ·{' '}
+                  {rate.mode === 'MONTANT_FIXE' ? 'Fixe' : 'Pourcentage'}
                 </span>
-                <span className="truncate text-xs text-[#535C6E]">
-                  {rate.applicableA ?? '—'}
-                </span>
-                <span className="text-xs whitespace-nowrap text-[#535C6E] tabular-nums">
-                  {new Date(rate.actifDepuis).toLocaleDateString('fr-FR')}
-                </span>
-                <div className="flex justify-end">
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    onClick={() => startEditing(rate)}
-                  >
-                    Modifier{editingId === rate.id ? ' ▾' : ''}
-                  </Button>
-                </div>
               </div>
-            ))}
-          </div>
-
-          {editingRate && (
-            <div className="flex flex-col gap-3 border-t border-[#E6E0D4] bg-[#FAF8F4]/60 p-5">
-              <span className="text-[11px] font-semibold tracking-wide text-[#1E2D6B] uppercase">
-                Modifier —{' '}
-                {TAX_TYPE_LABEL[editingRate.type] ?? editingRate.type}
+              <span className="font-semibold text-[#1E2D6B] tabular-nums">
+                {formatTaxDisplay(rate)}
               </span>
-              <div className="grid grid-cols-[140px_1fr_auto_auto] items-end gap-2.5">
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="tauxDraft" className="text-xs font-normal">
-                    Nouveau taux
-                  </Label>
-                  <Input
-                    id="tauxDraft"
-                    value={tauxDraft}
-                    onChange={(e) => setTauxDraft(e.target.value)}
-                    className="tabular-nums"
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="taxMotif" className="text-xs font-normal">
-                    Motif (≥ 10 caractères)
-                  </Label>
-                  <Input
-                    id="taxMotif"
-                    value={motif}
-                    onChange={(e) => setMotif(e.target.value)}
-                    placeholder="Ex. Révision annuelle, arrêté municipal 2026"
-                  />
-                </div>
+              <span className="truncate text-xs text-[#535C6E]">
+                {rate.applicableA ?? '—'}
+              </span>
+              <div className="flex flex-wrap gap-1">
+                <Badge
+                  variant={rate.applicableParDefaut ? 'info' : 'secondary'}
+                  className="text-[10px]"
+                >
+                  {rate.applicableParDefaut ? 'Par défaut' : 'Optionnelle'}
+                </Badge>
+                {rate.collectePourTresor && (
+                  <Badge variant="warning" className="text-[10px]">
+                    Trésor
+                  </Badge>
+                )}
+              </div>
+              <div>
+                <Badge variant={rate.actif ? 'success' : 'secondary'}>
+                  {rate.actif ? 'Actif' : 'Suspendu'}
+                </Badge>
+              </div>
+              <div className="flex justify-end">
                 <Button
                   type="button"
-                  size="sm"
+                  size="xs"
                   variant="outline"
-                  onClick={() => setEditingId(null)}
+                  onClick={() => startEditing(rate)}
                 >
-                  Annuler
-                </Button>
-                <Button
-                  size="sm"
-                  variant="default"
-                  disabled={
-                    saving ||
-                    tauxDraft === editingRate.taux ||
-                    motif.length < 10
-                  }
-                  disabledReason={saveDisabledReason}
-                  onClick={() => void handleSave()}
-                >
-                  {saving ? 'Enregistrement…' : 'Enregistrer'}
+                  Modifier
                 </Button>
               </div>
-              {rowError && (
-                <p className="text-destructive text-sm">{rowError}</p>
-              )}
-              <p className="text-[11px] text-[#535C6E]">
-                Le type de taxe est immuable — seul le taux se modifie. Non
-                rétroactif : les lignes de folio déjà calculées gardent leur
-                taux figé.
-              </p>
             </div>
-          )}
-        </>
+          ))}
+        </div>
       )}
+
+      <p className="border-t border-[#E6E0D4] bg-[#FAF8F4]/50 px-5 py-3 text-[11px] text-[#535C6E]">
+        Non rétroactif : les lignes de folio déjà calculées gardent leur taux
+        figé. Toute création ou modification fiscale exige un motif tracé dans
+        l&apos;audit (ADR-005).
+      </p>
+
+      <FormModal
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        title="Nouvelle taxe configurable"
+        description="Créez une nouvelle taxe (ex. taxe touristique régionale, éco-participation) immédiatement exploitable à la facturation."
+        onSubmit={handleCreateSubmit}
+        submitLabel="Créer la taxe"
+        submitting={creating}
+        submittingLabel="Création…"
+        submitDisabled={
+          !createType.trim() ||
+          !createTaux.trim() ||
+          createMotif.trim().length < 10
+        }
+        submitDisabledReason={createDisabledReason}
+        error={createError}
+        size="lg"
+      >
+        <div className="grid grid-cols-2 gap-3">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="newTaxType">Code / libellé</Label>
+            <Input
+              id="newTaxType"
+              value={createType}
+              onChange={(e) => setCreateType(e.target.value)}
+              placeholder="Ex. TAXE_TOURISTIQUE_REG"
+              required
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="newTaxMode">Mode de calcul</Label>
+            <Select
+              value={createMode}
+              onValueChange={(v) => {
+                if (v === 'POURCENTAGE' || v === 'MONTANT_FIXE')
+                  setCreateMode(v);
+              }}
+            >
+              <SelectTrigger id="newTaxMode">
+                <SelectValue>
+                  {(v: string | null) =>
+                    v === 'MONTANT_FIXE'
+                      ? TAX_MODE_LABEL.MONTANT_FIXE
+                      : TAX_MODE_LABEL.POURCENTAGE
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="POURCENTAGE">
+                  {TAX_MODE_LABEL.POURCENTAGE}
+                </SelectItem>
+                <SelectItem value="MONTANT_FIXE">
+                  {TAX_MODE_LABEL.MONTANT_FIXE}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="newTaxTaux">
+              {createMode === 'MONTANT_FIXE' ? 'Montant (MAD)' : 'Taux (%)'}
+            </Label>
+            <Input
+              id="newTaxTaux"
+              value={createTaux}
+              onChange={(e) => setCreateTaux(e.target.value)}
+              placeholder={createMode === 'MONTANT_FIXE' ? '15.00' : '10.00'}
+              className="tabular-nums"
+              required
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="newTaxApplicableA">Applicable à</Label>
+            <Input
+              id="newTaxApplicableA"
+              value={createApplicableA}
+              onChange={(e) => setCreateApplicableA(e.target.value)}
+              placeholder="Ex. Hébergement, Restauration, Adultes / nuit"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2 rounded-lg border border-[#E6E0D4] bg-[#FAF8F4]/70 p-3 text-xs">
+          <label className="flex cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              checked={createApplicableParDefaut}
+              onChange={(e) => setCreateApplicableParDefaut(e.target.checked)}
+              className="size-4 accent-[#1E2D6B]"
+            />
+            <span>Applicable par défaut à chaque génération de facture</span>
+          </label>
+          <label className="flex cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              checked={createCollectePourTresor}
+              onChange={(e) => setCreateCollectePourTresor(e.target.checked)}
+              className="size-4 accent-[#1E2D6B]"
+            />
+            <span>
+              Collectée pour le compte du Trésor public (isolée dans le rapport
+              DGI)
+            </span>
+          </label>
+          <label className="flex cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              checked={createActif}
+              onChange={(e) => setCreateActif(e.target.checked)}
+              className="size-4 accent-[#1E2D6B]"
+            />
+            <span>Taxe active dès la création</span>
+          </label>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="newTaxMotif">Motif (≥ 10 caractères)</Label>
+          <Input
+            id="newTaxMotif"
+            value={createMotif}
+            onChange={(e) => setCreateMotif(e.target.value)}
+            placeholder="Ex. Délibération communale 2026 instaurant la taxe régionale"
+            required
+          />
+        </div>
+      </FormModal>
+
+      <FormModal
+        open={Boolean(editingRate)}
+        onOpenChange={(open) => {
+          if (!open) setEditingRate(null);
+        }}
+        title={
+          editingRate
+            ? `Modifier — ${TAX_TYPE_LABEL[editingRate.type] ?? editingRate.type}`
+            : 'Modifier la taxe'
+        }
+        description="Le code de taxe est immuable. Tous les autres paramètres (taux, mode, périmètre, statut) sont modifiables avec motif d'audit."
+        onSubmit={handleSaveEdit}
+        submitLabel="Enregistrer"
+        submitting={saving}
+        submitDisabled={!editHasChanges || editMotif.trim().length < 10}
+        submitDisabledReason={saveDisabledReason}
+        error={rowError}
+        size="lg"
+      >
+        <div className="grid grid-cols-2 gap-3">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="editTaxMode">Mode de calcul</Label>
+            <Select
+              value={modeDraft}
+              onValueChange={(v) => {
+                if (v === 'POURCENTAGE' || v === 'MONTANT_FIXE')
+                  setModeDraft(v);
+              }}
+            >
+              <SelectTrigger id="editTaxMode">
+                <SelectValue>
+                  {(v: string | null) =>
+                    v === 'MONTANT_FIXE'
+                      ? TAX_MODE_LABEL.MONTANT_FIXE
+                      : TAX_MODE_LABEL.POURCENTAGE
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="POURCENTAGE">
+                  {TAX_MODE_LABEL.POURCENTAGE}
+                </SelectItem>
+                <SelectItem value="MONTANT_FIXE">
+                  {TAX_MODE_LABEL.MONTANT_FIXE}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="tauxDraft">
+              {modeDraft === 'MONTANT_FIXE'
+                ? 'Nouveau montant (MAD)'
+                : 'Nouveau taux (%)'}
+            </Label>
+            <Input
+              id="tauxDraft"
+              value={tauxDraft}
+              onChange={(e) => setTauxDraft(e.target.value)}
+              className="tabular-nums"
+              required
+            />
+          </div>
+          <div className="col-span-2 flex flex-col gap-1.5">
+            <Label htmlFor="editTaxApplicableA">Applicable à</Label>
+            <Input
+              id="editTaxApplicableA"
+              value={applicableADraft}
+              onChange={(e) => setApplicableADraft(e.target.value)}
+              placeholder="Ex. Hébergement, Restauration, Toutes prestations"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2 rounded-lg border border-[#E6E0D4] bg-[#FAF8F4]/70 p-3 text-xs">
+          <label className="flex cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              checked={applicableParDefautDraft}
+              onChange={(e) => setApplicableParDefautDraft(e.target.checked)}
+              className="size-4 accent-[#1E2D6B]"
+            />
+            <span>Applicable par défaut à la facturation</span>
+          </label>
+          <label className="flex cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              checked={collectePourTresorDraft}
+              onChange={(e) => setCollectePourTresorDraft(e.target.checked)}
+              className="size-4 accent-[#1E2D6B]"
+            />
+            <span>Collectée pour le compte du Trésor public (DGI)</span>
+          </label>
+          <label className="flex cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              checked={actifDraft}
+              onChange={(e) => setActifDraft(e.target.checked)}
+              className="size-4 accent-[#1E2D6B]"
+            />
+            <span>Taxe active (décocher pour suspendre sans supprimer)</span>
+          </label>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="taxMotif">Motif (≥ 10 caractères)</Label>
+          <Input
+            id="taxMotif"
+            value={editMotif}
+            onChange={(e) => setEditMotif(e.target.value)}
+            placeholder="Ex. Révision annuelle, arrêté municipal 2026"
+            required
+          />
+        </div>
+      </FormModal>
     </div>
   );
 }
@@ -1797,87 +2143,106 @@ function ChannelManagerSection() {
   );
 }
 
-type NiveauAcces = 'none' | 'read' | 'write' | 'total';
-
-const NIVEAU_LABEL: Record<NiveauAcces, string> = {
-  none: 'Aucun accès',
+const ACTION_SHORT_LABEL: Record<string, string> = {
   read: 'Lecture',
   write: 'Écriture',
-  total: 'Total (validation/suppression)',
+  delete: 'Suppr.',
+  export: 'Export',
+  validate: 'Valid.',
 };
 
-function RbacAccessBadge({ niveau }: { niveau: NiveauAcces }) {
-  if (niveau === 'none') {
-    return (
-      <span
-        aria-label={NIVEAU_LABEL.none}
-        className="inline-flex size-6 items-center justify-center rounded-full border border-[#E6E0D4] bg-[#FAF8F4] text-[10px] text-[#535C6E]/50"
-      >
-        —
-      </span>
-    );
-  }
-  if (niveau === 'read') {
-    return (
-      <span
-        aria-label={NIVEAU_LABEL.read}
-        className="inline-flex size-6 items-center justify-center rounded-full border border-[#1E2D6B]/30 bg-[#1E2D6B]/10 text-[#1E2D6B]"
-      >
-        <Eye className="size-3.5" />
-      </span>
-    );
-  }
-  if (niveau === 'write') {
-    return (
-      <span
-        aria-label={NIVEAU_LABEL.write}
-        className="inline-flex size-6 items-center justify-center rounded-full bg-[#1E2D6B] text-white shadow-xs"
-      >
-        <Check className="size-3.5" />
-      </span>
-    );
-  }
-  return (
-    <span
-      aria-label={NIVEAU_LABEL.total}
-      className="inline-flex size-6 items-center justify-center rounded-full bg-[#C29B59] text-white shadow-xs ring-2 ring-[#C29B59]/25"
-    >
-      <ShieldCheck className="size-3.5" />
-    </span>
-  );
-}
-
-function niveauAcces(actions: string[]): NiveauAcces {
-  if (actions.length === 0) return 'none';
-  if (actions.some((a) => a !== 'read' && a !== 'write')) return 'total';
-  if (actions.includes('write')) return 'write';
-  return 'read';
-}
-
-// Handoff design final, lot 6 (Parametres.dc.html, matrice RBAC) —
-// lecture seule stricte : aucune case n'est cliquable, aucune mutation
-// possible depuis cet écran (INV : le seul chemin d'écriture de
-// RolePermission reste `backend/prisma/seed.ts`, CLAUDE.md « RBAC »).
-// Contrairement au mockup, les rôles/modules affichés sont les vrais
-// (7 rôles seedés, 15 modules réels) — jamais les libellés d'exemple
-// « Réception/Housekeep./Direction » du mockup, qui ne correspondent à
-// aucun rôle réel de ce projet.
-function RbacMatrixSection() {
+function UsersAndRolesSection() {
   const [matrix, setMatrix] = useState<RbacMatrix | null>(null);
+  const [users, setUsers] = useState<UserAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Comptes utilisateurs
+  const [userActionError, setUserActionError] = useState<string | null>(null);
+  const [updatingUserId, setUpdatingUserId] = useState<number | null>(null);
+  const [createUserOpen, setCreateUserOpen] = useState(false);
+  const [newNom, setNewNom] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [newRoleId, setNewRoleId] = useState('');
+  const [creatingUser, setCreatingUser] = useState(false);
+  const [createUserError, setCreateUserError] = useState<string | null>(null);
+
+  // Matrice RBAC interactive
   const [moduleFilter, setModuleFilter] = useState('');
+  const [draftByRole, setDraftByRole] = useState<Record<number, string[]>>({});
+  const [savingRoleId, setSavingRoleId] = useState<number | null>(null);
+  const [rbacFeedback, setRbacFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+
+  const buildRoleDrafts = useCallback((m: RbacMatrix) => {
+    const next: Record<number, string[]> = {};
+    for (const role of m.roles) {
+      const keys: string[] = [];
+      for (const [mod, actions] of Object.entries(role.actionsParModule)) {
+        for (const action of actions) {
+          keys.push(`${mod}:${action}`);
+        }
+      }
+      next[role.id] = keys.sort();
+    }
+    return next;
+  }, []);
+
+  const refetchAll = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [matrixData, usersData] = await Promise.all([
+        getRbacMatrix(),
+        listUsers(),
+      ]);
+      setMatrix(matrixData);
+      setUsers(usersData);
+      setDraftByRole(buildRoleDrafts(matrixData));
+      setNewRoleId(
+        (prev) => prev || (matrixData.roles[0] ? String(matrixData.roles[0].id) : ''),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erreur de chargement');
+    } finally {
+      setLoading(false);
+    }
+  }, [buildRoleDrafts]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLoading(true);
-    getRbacMatrix()
-      .then(setMatrix)
-      .catch((err) =>
-        setError(err instanceof Error ? err.message : 'Erreur de chargement'),
-      )
-      .finally(() => setLoading(false));
-  }, []);
+    void refetchAll();
+  }, [refetchAll]);
+
+  const actionsByModule = useMemo(() => {
+    if (!matrix) return {} as Record<string, string[]>;
+    const map: Record<string, Set<string>> = {};
+    for (const mod of matrix.modules) {
+      map[mod] = new Set<string>();
+    }
+    if (matrix.allPermissions && matrix.allPermissions.length > 0) {
+      for (const p of matrix.allPermissions) {
+        if (!map[p.module]) map[p.module] = new Set<string>();
+        map[p.module].add(p.action);
+      }
+    } else {
+      for (const role of matrix.roles) {
+        for (const [mod, actions] of Object.entries(role.actionsParModule)) {
+          if (!map[mod]) map[mod] = new Set<string>();
+          for (const action of actions) map[mod].add(action);
+        }
+      }
+    }
+    const result: Record<string, string[]> = {};
+    for (const mod of matrix.modules) {
+      const list = [...(map[mod] ?? [])];
+      result[mod] = list.length > 0 ? list.sort() : ['read', 'write'];
+    }
+    return result;
+  }, [matrix]);
 
   const filteredModules = useMemo(() => {
     if (!matrix) return [];
@@ -1886,34 +2251,262 @@ function RbacMatrixSection() {
     return matrix.modules.filter((m) => m.toLowerCase().includes(q));
   }, [matrix, moduleFilter]);
 
-  return (
-    <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
-        <div>
+  function openCreateUserModal() {
+    setNewNom('');
+    setNewEmail('');
+    setNewPassword('');
+    setNewRoleId(matrix?.roles[0] ? String(matrix.roles[0].id) : '');
+    setCreateUserError(null);
+    setCreateUserOpen(true);
+  }
+
+  async function handleCreateUser(e: React.FormEvent) {
+    e.preventDefault();
+    if (
+      !newNom.trim() ||
+      !newEmail.trim() ||
+      newPassword.length < 8 ||
+      !newRoleId
+    )
+      return;
+    setCreatingUser(true);
+    setCreateUserError(null);
+    try {
+      await createUser({
+        nom: newNom.trim(),
+        email: newEmail.trim(),
+        motDePasse: newPassword,
+        roleId: Number(newRoleId),
+      });
+      setCreateUserOpen(false);
+      await refetchAll();
+    } catch (err) {
+      setCreateUserError(err instanceof Error ? err.message : 'Erreur');
+    } finally {
+      setCreatingUser(false);
+    }
+  }
+
+  async function handleChangeUserRole(user: UserAccount, nextRoleId: number) {
+    if (nextRoleId === user.roleId) return;
+    setUpdatingUserId(user.id);
+    setUserActionError(null);
+    try {
+      const updated = await updateUser(user.id, { roleId: nextRoleId });
+      setUsers((prev) => prev.map((u) => (u.id === user.id ? updated : u)));
+    } catch (err) {
+      setUserActionError(err instanceof Error ? err.message : 'Erreur');
+    } finally {
+      setUpdatingUserId(null);
+    }
+  }
+
+  async function handleToggleUserActif(user: UserAccount) {
+    setUpdatingUserId(user.id);
+    setUserActionError(null);
+    try {
+      const updated = await updateUser(user.id, { actif: !user.actif });
+      setUsers((prev) => prev.map((u) => (u.id === user.id ? updated : u)));
+    } catch (err) {
+      setUserActionError(err instanceof Error ? err.message : 'Erreur');
+    } finally {
+      setUpdatingUserId(null);
+    }
+  }
+
+  function togglePermission(roleId: number, module: string, action: string) {
+    const key = `${module}:${action}`;
+    setRbacFeedback(null);
+    setDraftByRole((prev) => {
+      const current = prev[roleId] ?? [];
+      const exists = current.includes(key);
+      const next = exists
+        ? current.filter((k) => k !== key)
+        : [...current, key].sort();
+      return { ...prev, [roleId]: next };
+    });
+  }
+
+  function isRoleDirty(role: RbacMatrix['roles'][number]): boolean {
+    const original: string[] = [];
+    for (const [mod, actions] of Object.entries(role.actionsParModule)) {
+      for (const action of actions) original.push(`${mod}:${action}`);
+    }
+    original.sort();
+    const draft = [...(draftByRole[role.id] ?? [])].sort();
+    if (original.length !== draft.length) return true;
+    return original.some((k, idx) => k !== draft[idx]);
+  }
+
+  async function handleSaveRolePermissions(role: RbacMatrix['roles'][number]) {
+    setSavingRoleId(role.id);
+    setRbacFeedback(null);
+    try {
+      const keys = draftByRole[role.id] ?? [];
+      const permissions = keys.map((k) => {
+        const idx = k.indexOf(':');
+        return { module: k.slice(0, idx), action: k.slice(idx + 1) };
+      });
+      await updateRolePermissions(role.id, { permissions });
+      const fresh = await getRbacMatrix();
+      setMatrix(fresh);
+      setDraftByRole(buildRoleDrafts(fresh));
+      setRbacFeedback({
+        type: 'success',
+        message: `Permissions du rôle « ${role.nom} » enregistrées.`,
+      });
+    } catch (err) {
+      setRbacFeedback({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Erreur',
+      });
+    } finally {
+      setSavingRoleId(null);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
+        <div className="border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
           <h2 className="font-serif text-base font-semibold text-[#141C2F]">
-            Rôles &amp; permissions
+            Utilisateurs &amp; rôles
           </h2>
-          <p className="text-xs text-[#535C6E]">
-            Matrice d&apos;accès par module (lecture seule)
+        </div>
+        <p className="px-5 py-4 text-sm text-[#535C6E]">Chargement…</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
+        <div className="border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
+          <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+            Utilisateurs &amp; rôles
+          </h2>
+        </div>
+        <p className="text-destructive px-5 py-4 text-sm">{error}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      {/* Carte 1 : Comptes utilisateurs & Attribution des rôles */}
+      <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
+          <div>
+            <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+              Comptes utilisateurs &amp; Attribution des rôles
+            </h2>
+            <p className="text-xs text-[#535C6E]">
+              Créez des comptes, réassignez un rôle ou activez / désactivez un
+              accès
+            </p>
+          </div>
+          <Button type="button" size="sm" onClick={openCreateUserModal}>
+            <UserPlus className="mr-1.5 size-3.5" />
+            Nouvel utilisateur
+          </Button>
+        </div>
+
+        {userActionError && (
+          <div className="border-b border-[#F6C8C5] bg-[#FDECEB] px-5 py-2.5 text-xs font-medium text-[#8F241D]">
+            {userActionError}
+          </div>
+        )}
+
+        {users.length === 0 ? (
+          <p className="px-5 py-4 text-sm text-[#535C6E]">
+            Aucun compte utilisateur enregistré.
           </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#535C6E]">
-          {(Object.keys(NIVEAU_LABEL) as NiveauAcces[]).map((niveau) => (
-            <span key={niveau} className="flex items-center gap-1.5">
-              <RbacAccessBadge niveau={niveau} />
-              <span>{NIVEAU_LABEL[niveau]}</span>
-            </span>
-          ))}
-        </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <div className="grid min-w-[700px] grid-cols-[1.2fr_1.5fr_200px_90px_115px] gap-2 bg-[#FAF8F4]/60 px-5 py-2.5 text-[11px] font-semibold tracking-wide text-[#535C6E] uppercase">
+              <span>Nom</span>
+              <span>Email</span>
+              <span>Rôle attribué</span>
+              <span>Statut</span>
+              <span className="text-right">Action</span>
+            </div>
+            {users.map((u) => {
+              const busy = updatingUserId === u.id;
+              return (
+                <div
+                  key={u.id}
+                  className="grid min-w-[700px] grid-cols-[1.2fr_1.5fr_200px_90px_115px] items-center gap-2 border-t border-[#E6E0D4] px-5 py-2.5 text-sm"
+                >
+                  <span className="font-medium text-[#141C2F]">{u.nom}</span>
+                  <span className="truncate text-xs text-[#535C6E]">
+                    {u.email}
+                  </span>
+                  <div>
+                    <Select
+                      value={String(u.roleId)}
+                      disabled={busy}
+                      onValueChange={(val) => {
+                        if (val) void handleChangeUserRole(u, Number(val));
+                      }}
+                    >
+                      <SelectTrigger
+                        aria-label={`Rôle de ${u.nom}`}
+                        className="h-8 text-xs"
+                      >
+                        <SelectValue>
+                          {(val: string | null) =>
+                            matrix?.roles.find((r) => String(r.id) === val)
+                              ?.nom ?? u.role.nom
+                          }
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(matrix?.roles ?? []).map((r) => (
+                          <SelectItem key={r.id} value={String(r.id)}>
+                            {r.nom}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Badge variant={u.actif ? 'success' : 'secondary'}>
+                      {u.actif ? 'Actif' : 'Inactif'}
+                    </Badge>
+                  </div>
+                  <div className="flex justify-end">
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant={u.actif ? 'outline' : 'default'}
+                      disabled={busy}
+                      onClick={() => void handleToggleUserActif(u)}
+                    >
+                      {u.actif ? 'Désactiver' : 'Activer'}
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {loading && (
-        <p className="px-5 py-4 text-sm text-[#535C6E]">Chargement…</p>
-      )}
-      {error && <p className="text-destructive px-5 py-4 text-sm">{error}</p>}
-
+      {/* Carte 2 : Matrice des permissions par rôle (RBAC) */}
       {matrix && (
-        <>
+        <div className="overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
+            <div>
+              <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+                Matrice des permissions par rôle (RBAC)
+              </h2>
+              <p className="text-xs text-[#535C6E]">
+                Ajustez les habilitations des rôles opérationnels ; le rôle
+                Administrateur reste verrouillé en accès total
+              </p>
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6E0D4] bg-white px-5 py-3">
             <div className="relative w-full max-w-xs">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[#535C6E]" />
@@ -1931,21 +2524,58 @@ function RbacMatrixSection() {
             </span>
           </div>
 
+          {rbacFeedback && (
+            <div
+              role={rbacFeedback.type === 'error' ? 'alert' : 'status'}
+              className={`border-b px-5 py-2.5 text-xs font-medium ${
+                rbacFeedback.type === 'error'
+                  ? 'border-[#F6C8C5] bg-[#FDECEB] text-[#8F241D]'
+                  : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              }`}
+            >
+              {rbacFeedback.message}
+            </div>
+          )}
+
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] border-collapse text-xs">
+            <table className="w-full min-w-[780px] border-collapse text-xs">
               <thead>
                 <tr>
                   <th className="sticky left-0 border-b border-[#E6E0D4] bg-[#FAF8F4] px-5 py-2.5 text-left font-semibold tracking-wide text-[#535C6E] uppercase">
                     Module
                   </th>
-                  {matrix.roles.map((role) => (
-                    <th
-                      key={role.id}
-                      className="border-b border-l border-[#E6E0D4] bg-[#FAF8F4] px-2.5 py-2.5 text-center font-semibold tracking-wide text-[#1E2D6B] uppercase"
-                    >
-                      {role.nom}
-                    </th>
-                  ))}
+                  {matrix.roles.map((role) => {
+                    const isAdmin = role.nom === 'Administrateur';
+                    const dirty = !isAdmin && isRoleDirty(role);
+                    const isSaving = savingRoleId === role.id;
+                    return (
+                      <th
+                        key={role.id}
+                        className="border-b border-l border-[#E6E0D4] bg-[#FAF8F4] px-2.5 py-2.5 text-center align-top font-semibold tracking-wide text-[#1E2D6B]"
+                      >
+                        <div className="flex flex-col items-center gap-1.5">
+                          <span className="uppercase">{role.nom}</span>
+                          {isAdmin ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#C29B59]/15 px-2 py-0.5 text-[10px] font-medium text-[#8C6D32]">
+                              <Lock className="size-2.5" />
+                              Accès total
+                            </span>
+                          ) : (
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant={dirty ? 'default' : 'outline'}
+                              disabled={!dirty || isSaving}
+                              aria-label={`Enregistrer les permissions de ${role.nom}`}
+                              onClick={() => void handleSaveRolePermissions(role)}
+                            >
+                              {isSaving ? 'Enregistrement…' : 'Enregistrer'}
+                            </Button>
+                          )}
+                        </div>
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
               <tbody>
@@ -1959,40 +2589,176 @@ function RbacMatrixSection() {
                     </td>
                   </tr>
                 ) : (
-                  filteredModules.map((module) => (
-                    <tr
-                      key={module}
-                      className="transition-colors hover:bg-[#FAF8F4]/70"
-                    >
-                      <td className="sticky left-0 border-b border-[#E6E0D4] bg-white px-5 py-2.5 font-medium text-[#141C2F]">
-                        {module}
-                      </td>
-                      {matrix.roles.map((role) => {
-                        const niveau = niveauAcces(
-                          role.actionsParModule[module] ?? [],
-                        );
-                        return (
-                          <td
-                            key={role.id}
-                            className="border-b border-l border-[#E6E0D4] px-2.5 py-2 text-center"
-                            title={`${role.nom} · ${module} : ${NIVEAU_LABEL[niveau]}`}
-                          >
-                            <RbacAccessBadge niveau={niveau} />
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))
+                  filteredModules.map((module) => {
+                    const availableActions = actionsByModule[module] ?? [
+                      'read',
+                      'write',
+                    ];
+                    return (
+                      <tr
+                        key={module}
+                        className="transition-colors hover:bg-[#FAF8F4]/70"
+                      >
+                        <td className="sticky left-0 border-b border-[#E6E0D4] bg-white px-5 py-2.5 font-medium text-[#141C2F]">
+                          {module}
+                        </td>
+                        {matrix.roles.map((role) => {
+                          const isAdmin = role.nom === 'Administrateur';
+                          if (isAdmin) {
+                            return (
+                              <td
+                                key={role.id}
+                                className="border-b border-l border-[#E6E0D4] px-2.5 py-2 text-center"
+                                title="Administrateur — accès total non modifiable"
+                              >
+                                <span className="inline-flex size-6 items-center justify-center rounded-full bg-[#C29B59] text-white shadow-xs">
+                                  <ShieldCheck className="size-3.5" />
+                                </span>
+                              </td>
+                            );
+                          }
+                          const roleKeys = draftByRole[role.id] ?? [];
+                          return (
+                            <td
+                              key={role.id}
+                              className="border-b border-l border-[#E6E0D4] px-2.5 py-2"
+                            >
+                              <div className="flex flex-wrap items-center justify-center gap-2">
+                                {availableActions.map((action) => {
+                                  const checked = roleKeys.includes(
+                                    `${module}:${action}`,
+                                  );
+                                  return (
+                                    <label
+                                      key={action}
+                                      className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-[#141C2F]"
+                                      title={`${role.nom} · ${module}:${action}`}
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={checked}
+                                        aria-label={`${role.nom} ${module} ${action}`}
+                                        onChange={() =>
+                                          togglePermission(
+                                            role.id,
+                                            module,
+                                            action,
+                                          )
+                                        }
+                                        className="size-3.5 accent-[#1E2D6B]"
+                                      />
+                                      <span>
+                                        {ACTION_SHORT_LABEL[action] ?? action}
+                                      </span>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
           </div>
-        </>
+          <p className="border-t border-[#E6E0D4] bg-[#FAF8F4]/50 px-5 py-3 text-[11px] text-[#535C6E]">
+            Les changements de permissions s&apos;appliquent immédiatement aux
+            prochaines requêtes des utilisateurs concernés et sont tracés dans
+            le journal d&apos;audit.
+          </p>
+        </div>
       )}
-      <p className="border-t border-[#E6E0D4] bg-[#FAF8F4]/50 px-5 py-3 text-[11px] text-[#535C6E]">
-        Lecture seule — reflet direct des droits configurés par la direction
-        système.
-      </p>
+
+      <FormModal
+        open={createUserOpen}
+        onOpenChange={setCreateUserOpen}
+        title="Nouvel utilisateur"
+        description="Créez un compte de connexion et attribuez-lui son rôle métier."
+        onSubmit={handleCreateUser}
+        submitLabel="Créer le compte"
+        submitting={creatingUser}
+        submittingLabel="Création…"
+        submitDisabled={
+          !newNom.trim() ||
+          !newEmail.trim() ||
+          newPassword.length < 8 ||
+          !newRoleId
+        }
+        submitDisabledReason={
+          !newNom.trim()
+            ? 'Saisissez le nom complet'
+            : !newEmail.trim()
+              ? "Saisissez l'adresse email"
+              : newPassword.length < 8
+                ? 'Le mot de passe doit contenir au moins 8 caractères'
+                : undefined
+        }
+        error={createUserError}
+      >
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="newUserNom">Nom complet</Label>
+          <Input
+            id="newUserNom"
+            value={newNom}
+            onChange={(e) => setNewNom(e.target.value)}
+            placeholder="Ex. Nadia Benali"
+            required
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="newUserEmail">Email</Label>
+          <Input
+            id="newUserEmail"
+            type="email"
+            value={newEmail}
+            onChange={(e) => setNewEmail(e.target.value)}
+            placeholder="nadia@hotelmakarim.ma"
+            required
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="newUserPassword">
+            Mot de passe initial (≥ 8 caractères)
+          </Label>
+          <Input
+            id="newUserPassword"
+            type="password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="Minimum 8 caractères"
+            minLength={8}
+            required
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="newUserRole">Rôle</Label>
+          <Select
+            value={newRoleId}
+            onValueChange={(v) => {
+              if (v) setNewRoleId(v);
+            }}
+          >
+            <SelectTrigger id="newUserRole">
+              <SelectValue>
+                {(v: string | null) =>
+                  matrix?.roles.find((r) => String(r.id) === v)?.nom ??
+                  'Sélectionner un rôle'
+                }
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {(matrix?.roles ?? []).map((r) => (
+                <SelectItem key={r.id} value={String(r.id)}>
+                  {r.nom}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </FormModal>
     </div>
   );
 }

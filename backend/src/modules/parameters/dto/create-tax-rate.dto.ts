@@ -26,6 +26,10 @@ export class CreateTaxRateDto {
   taux: string;
 
   @IsOptional()
+  @IsString()
+  applicableA?: string;
+
+  @IsOptional()
   @IsBoolean()
   actif?: boolean;
 

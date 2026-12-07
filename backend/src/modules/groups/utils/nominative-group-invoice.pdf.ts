@@ -1,15 +1,16 @@
 import PDFDocument from 'pdfkit';
 import { montantEnLettres } from '../../../common/fiscal/montant-en-lettres';
 import {
-  drawMakarimFootersOnAllPages,
-  drawMakarimHeader,
+  drawPalaceFootersOnAllPages,
+  drawPalaceLetterhead,
   drawWatermark,
   formatPdfDate,
   formatPdfMoney,
   MAKARIM_PDF,
+  resolveHotelLogoDataUri,
 } from '../../../common/pdf/makarim-pdf-theme';
 
-// Lot B3 + Refonte Gabarit Marketing Makarim — Facture Nominative de Groupe avec CIN
+// Lot B3 + Refonte Gabarit Palace 5* Makarim — Facture Nominative de Groupe avec CIN
 export interface NominativeGroupBeneficiaryRow {
   roomNumero: string;
   nomComplet: string;
@@ -62,7 +63,7 @@ export function buildNominativeGroupInvoicePdf(
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: 'A4',
-      margin: 40,
+      margin: 42,
       bufferPages: true,
     });
     const chunks: Buffer[] = [];
@@ -71,7 +72,11 @@ export function buildNominativeGroupInvoicePdf(
     doc.on('error', reject);
 
     const { hotel, group, invoice, beneficiaries } = data;
-    const marginX = 40;
+    const hotelHeader = {
+      ...hotel,
+      logoUrl: resolveHotelLogoDataUri(hotel.logoUrl),
+    };
+    const marginX = 42;
     const contentW = doc.page.width - marginX * 2;
 
     if (invoice.isProforma) {
@@ -79,55 +84,65 @@ export function buildNominativeGroupInvoicePdf(
     }
 
     const docTitle = invoice.isProforma
-      ? 'FACTURE NOMINATIVE'
-      : `FACTURE NOMINATIVE ${invoice.numero}`;
+      ? 'FACTURE NOMINATIVE PRO-FORMA'
+      : `FACTURE NOMINATIVE N° ${invoice.numero}`;
 
-    let y = drawMakarimHeader(doc, hotel, {
+    const docSubtitle = `ÉTAT NOMINATIF GROUPE  ·  DOSSIER ${group.code}`;
+
+    let y = drawPalaceLetterhead(doc, hotelHeader, {
       docTitle,
-      docNumber: `Dossier ${group.code}`,
+      docSubtitle,
       docDate: formatPdfDate(invoice.createdAt),
-      badgeText: invoice.isProforma ? 'Document non comptable' : 'ÉTAT NOMINATIF CIN',
+      badgeText: invoice.isProforma
+        ? 'PRO-FORMA · DOCUMENT NON COMPTABLE'
+        : 'ÉTAT NOMINATIF CIN · CONFORME CGI ART. 145',
+      badgeTone: invoice.isProforma ? 'warning' : 'gold',
     });
 
-    // Bloc Organisme / Groupe
+    // Bloc Organisme / Groupe (carte Palace Ivoire + filet gauche Or brossé)
+    const boxH = 68;
     doc
-      .roundedRect(marginX, y, contentW, 64, 6)
+      .roundedRect(marginX, y, contentW, boxH, 4)
       .fillAndStroke(MAKARIM_PDF.ivory, MAKARIM_PDF.border);
+    doc.rect(marginX, y, 3, boxH).fill(MAKARIM_PDF.gold);
+
     doc
       .font('Helvetica-Bold')
-      .fontSize(8)
+      .fontSize(7.5)
       .fillColor(MAKARIM_PDF.gold)
-      .text('CLIENT / ORGANISME & DOSSIER GROUPE', marginX + 12, y + 9);
+      .text('CLIENT / ORGANISME & DOSSIER GROUPE', marginX + 14, y + 9, {
+        characterSpacing: 0.6,
+      });
     doc
-      .font('Helvetica-Bold')
-      .fontSize(11)
-      .fillColor(MAKARIM_PDF.ink)
-      .text(group.companyRaisonSociale ?? group.nom, marginX + 12, y + 22);
+      .font('Times-Bold')
+      .fontSize(12)
+      .fillColor(MAKARIM_PDF.navy)
+      .text(group.companyRaisonSociale ?? group.nom, marginX + 14, y + 21);
     doc
       .font('Helvetica')
-      .fontSize(8.5)
+      .fontSize(8.3)
       .fillColor(MAKARIM_PDF.muted)
       .text(
-        `Groupe : ${group.nom} (${group.code})   •   Du ${formatPdfDate(group.dateArrivee)} au ${formatPdfDate(group.dateDepart)}`,
-        marginX + 12,
-        y + 38,
+        `Groupe : ${group.nom} (${group.code})   ·   Séjour du ${formatPdfDate(group.dateArrivee)} au ${formatPdfDate(group.dateDepart)}`,
+        marginX + 14,
+        y + 39,
       );
     doc
       .font('Helvetica-Bold')
-      .fontSize(8.5)
-      .fillColor(MAKARIM_PDF.navy)
+      .fontSize(8.3)
+      .fillColor(MAKARIM_PDF.ink)
       .text(
-        `ICE Client : ${group.companyIce ?? '—'}${group.companyAdresse ? `   •   ${group.companyAdresse}` : ''}`,
-        marginX + 12,
-        y + 50,
+        `ICE Client : ${group.companyIce ?? '—'}${group.companyAdresse ? `   ·   ${group.companyAdresse}` : ''}`,
+        marginX + 14,
+        y + 52,
       );
 
-    y += 80;
+    y += boxH + 16;
 
-    // Tableau nominatif des bénéficiaires avec CIN
+    // Titre de section tableau nominatif
     doc
-      .font('Helvetica-Bold')
-      .fontSize(10)
+      .font('Times-Bold')
+      .fontSize(10.5)
       .fillColor(MAKARIM_PDF.navy)
       .text(
         `État nominatif des bénéficiaires (${beneficiaries.length} chambre${beneficiaries.length > 1 ? 's' : ''})`,
@@ -139,20 +154,21 @@ export function buildNominativeGroupInvoicePdf(
     const cols = {
       room: marginX,
       name: marginX + 44,
-      cin: marginX + 214,
-      dates: marginX + 310,
-      nights: marginX + 414,
-      amount: marginX + 446,
+      cin: marginX + 212,
+      dates: marginX + 306,
+      nights: marginX + 410,
+      amount: marginX + 442,
     };
 
     const drawHeader = (topY: number) => {
-      doc.roundedRect(marginX, topY, contentW, 22, 4).fill(MAKARIM_PDF.navy);
-      doc.font('Helvetica-Bold').fontSize(8).fillColor(MAKARIM_PDF.white);
+      doc.rect(marginX, topY, contentW, 22).fill(MAKARIM_PDF.navy);
+      doc.rect(marginX, topY + 22, contentW, 1.5).fill(MAKARIM_PDF.gold);
+      doc.font('Helvetica-Bold').fontSize(7.8).fillColor(MAKARIM_PDF.white);
       doc.text('Ch.', cols.room + 6, topY + 7, { width: 38 });
       doc.text('Bénéficiaire (Nom & Prénom)', cols.name + 4, topY + 7, {
-        width: 165,
+        width: 162,
       });
-      doc.text('N° CIN / Passeport', cols.cin + 4, topY + 7, { width: 92 });
+      doc.text('N° CIN / Passeport', cols.cin + 4, topY + 7, { width: 90 });
       doc.text('Séjour', cols.dates + 4, topY + 7, { width: 100 });
       doc.text('Nuits', cols.nights, topY + 7, { width: 30, align: 'center' });
       doc.text('Montant TTC', cols.amount, topY + 7, {
@@ -167,65 +183,85 @@ export function buildNominativeGroupInvoicePdf(
     beneficiaries.forEach((b, idx) => {
       if (y > doc.page.height - 190) {
         doc.addPage();
-        y = drawMakarimHeader(doc, hotel, {
+        if (invoice.isProforma) {
+          drawWatermark(doc, 'PRO-FORMA');
+        }
+        y = drawPalaceLetterhead(doc, hotelHeader, {
           docTitle,
-          docNumber: `Suite — ${group.code}`,
+          docSubtitle: `SUITE — DOSSIER ${group.code}`,
           docDate: formatPdfDate(invoice.createdAt),
+          compact: true,
         });
         y = drawHeader(y);
       }
       if (idx % 2 === 1) {
-        doc.rect(marginX, y, contentW, 19).fill(MAKARIM_PDF.ivory);
+        doc.rect(marginX, y, contentW, 20).fill(MAKARIM_PDF.ivory);
+      } else {
+        doc.rect(marginX, y, contentW, 20).fill(MAKARIM_PDF.white);
       }
+      doc
+        .moveTo(marginX, y + 20)
+        .lineTo(marginX + contentW, y + 20)
+        .lineWidth(0.4)
+        .strokeColor(MAKARIM_PDF.sand)
+        .stroke();
+
       doc.font('Helvetica-Bold').fontSize(8.5).fillColor(MAKARIM_PDF.navy);
-      doc.text(b.roomNumero || '—', cols.room + 6, y + 5, { width: 38 });
+      doc.text(b.roomNumero || '—', cols.room + 6, y + 6, { width: 38 });
       doc.font('Helvetica').fillColor(MAKARIM_PDF.ink);
-      doc.text(b.nomComplet, cols.name + 4, y + 5, {
-        width: 165,
+      doc.text(b.nomComplet, cols.name + 4, y + 6, {
+        width: 162,
         ellipsis: true,
       });
       doc
         .font('Helvetica-Bold')
         .fillColor(MAKARIM_PDF.ink)
-        .text(b.cin || '—', cols.cin + 4, y + 5, { width: 92 });
+        .text(b.cin || '—', cols.cin + 4, y + 6, { width: 90 });
       doc
         .font('Helvetica')
-        .fontSize(8)
+        .fontSize(7.8)
         .fillColor(MAKARIM_PDF.muted)
         .text(
           `${formatPdfDate(b.dateCheckin)} - ${formatPdfDate(b.dateCheckout)}`,
           cols.dates + 4,
-          y + 5,
+          y + 6,
           { width: 100 },
         );
       doc
         .fontSize(8.5)
         .fillColor(MAKARIM_PDF.ink)
-        .text(String(b.nuits), cols.nights, y + 5, {
+        .text(String(b.nuits), cols.nights, y + 6, {
           width: 30,
           align: 'center',
         });
-      doc.font('Helvetica-Bold').text(formatPdfMoney(b.montantTtc), cols.amount, y + 5, {
-        width: contentW - (cols.amount - marginX) - 6,
-        align: 'right',
-      });
-      y += 19;
+      doc
+        .font('Helvetica-Bold')
+        .fillColor(MAKARIM_PDF.ink)
+        .text(formatPdfMoney(b.montantTtc), cols.amount, y + 6, {
+          width: contentW - (cols.amount - marginX) - 6,
+          align: 'right',
+        });
+      y += 20;
     });
 
     doc
-      .moveTo(marginX, y + 2)
-      .lineTo(marginX + contentW, y + 2)
-      .lineWidth(0.8)
-      .strokeColor(MAKARIM_PDF.border)
+      .moveTo(marginX, y + 1)
+      .lineTo(marginX + contentW, y + 1)
+      .lineWidth(0.9)
+      .strokeColor(MAKARIM_PDF.gold)
       .stroke();
     y += 14;
 
     if (y > doc.page.height - 195) {
       doc.addPage();
-      y = drawMakarimHeader(doc, hotel, {
+      if (invoice.isProforma) {
+        drawWatermark(doc, 'PRO-FORMA');
+      }
+      y = drawPalaceLetterhead(doc, hotelHeader, {
         docTitle,
-        docNumber: `Total — ${group.code}`,
+        docSubtitle: `TOTAL & VENTILATION — DOSSIER ${group.code}`,
         docDate: formatPdfDate(invoice.createdAt),
+        compact: true,
       });
     }
 
@@ -233,25 +269,30 @@ export function buildNominativeGroupInvoicePdf(
     const rightW = contentW * 0.48;
     const rightX = marginX + contentW - rightW;
 
+    // Encadré Arrêté en toutes lettres
     doc
-      .roundedRect(marginX, y, leftW, 74, 6)
+      .roundedRect(marginX, y, leftW, 76, 4)
       .fillAndStroke(MAKARIM_PDF.ivory, MAKARIM_PDF.border);
+    doc.rect(marginX, y, 2.5, 76).fill(MAKARIM_PDF.gold);
     doc
       .font('Helvetica-Bold')
-      .fontSize(8)
+      .fontSize(7.5)
       .fillColor(MAKARIM_PDF.gold)
-      .text('ARRÊTÉ DE LA FACTURE NOMINATIVE', marginX + 12, y + 10);
+      .text('ARRÊTÉ DE LA FACTURE NOMINATIVE', marginX + 12, y + 10, {
+        characterSpacing: 0.5,
+      });
     doc
-      .font('Helvetica-Oblique')
-      .fontSize(8.8)
+      .font('Times-Italic')
+      .fontSize(9)
       .fillColor(MAKARIM_PDF.ink)
       .text(
         `Arrêtée la présente facture nominative à la somme de : ${montantEnLettres(invoice.montantTotal)}.`,
         marginX + 12,
         y + 24,
-        { width: leftW - 24 },
+        { width: leftW - 22 },
       );
 
+    // Ventilation fiscale droite
     let fy = y;
     doc.font('Helvetica').fontSize(8.5).fillColor(MAKARIM_PDF.muted);
     doc.text(`Total HT : ${formatPdfMoney(invoice.totalHt)}`, rightX, fy, {
@@ -287,22 +328,24 @@ export function buildNominativeGroupInvoicePdf(
       fy += 15;
     }
 
-    doc.roundedRect(rightX, fy, rightW, 26, 5).fill(MAKARIM_PDF.navy);
+    // Cartouche Total TTC Palace
+    doc.rect(rightX, fy, rightW, 2).fill(MAKARIM_PDF.gold);
+    doc.rect(rightX, fy + 2, rightW, 26).fill(MAKARIM_PDF.navy);
     doc
-      .font('Helvetica-Bold')
-      .fontSize(11)
+      .font('Times-Bold')
+      .fontSize(11.5)
       .fillColor(MAKARIM_PDF.white)
       .text(
         `Total TTC : ${formatPdfMoney(invoice.montantTotal)}`,
         rightX + 10,
-        fy + 7,
+        fy + 8,
         { width: rightW - 20, align: 'right' },
       );
 
-    const sigY = Math.max(y + 92, fy + 40);
+    const sigY = Math.max(y + 92, fy + 42);
     if (sigY < doc.page.height - 95) {
       doc
-        .font('Helvetica')
+        .font('Times-Italic')
         .fontSize(8.5)
         .fillColor(MAKARIM_PDF.muted)
         .text('Cachet et signature de la Direction', rightX, sigY, {
@@ -311,7 +354,7 @@ export function buildNominativeGroupInvoicePdf(
         });
     }
 
-    drawMakarimFootersOnAllPages(doc, hotel);
+    drawPalaceFootersOnAllPages(doc, hotelHeader);
     doc.end();
   });
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 vi.mock('../api', () => ({
@@ -17,18 +17,213 @@ vi.mock('../api', () => ({
 
 import { ReportingPage } from './ReportingPage';
 import {
+  exportDgiJournal,
+  getCashierControl,
   getFinancialSummary,
+  getMainCourante,
   getPoliceRegister,
+  getRestaurantPrep,
   getTaxesReport,
   getYieldForecast,
 } from '../api';
 
-// CH-054 (taxes, registre police, yield management) — refonte batch 3
-// (CH-066) : plage de dates unique pré-remplie (mois en cours à
-// aujourd'hui), fetch automatique au montage — plus besoin de saisir des
-// dates ni de cliquer un bouton par carte pour déclencher le chargement.
-describe('ReportingPage — CH-054/CH-066 (taxes, registre police, yield management)', () => {
-  it('affiche le détail des taxes avec la section Trésor isolée', async () => {
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(getFinancialSummary).mockResolvedValue({
+    periode: { dateDebut: '2026-12-01', dateFin: '2026-12-07' },
+    caNetHtHebergement: '0.00',
+    caNetHtExtras: '0.00',
+    tvaHebergementCollectee: '0.00',
+    tvaExtrasCollectee: '0.00',
+    taxeSejourCollectee: '0.00',
+    soldeBrutEncaisse: '0.00',
+  });
+  vi.mocked(getTaxesReport).mockResolvedValue({
+    periode: { dateDebut: '2026-12-01', dateFin: '2026-12-07' },
+    tresor: [],
+    detail: [],
+  });
+  vi.mocked(getPoliceRegister).mockResolvedValue([]);
+  vi.mocked(getYieldForecast).mockResolvedValue({
+    periode: { dateDebut: '2026-12-01', dateFin: '2026-12-07' },
+    typesChambre: [],
+  });
+  vi.mocked(getMainCourante).mockResolvedValue({
+    date: '2026-12-07',
+    rows: [],
+    totaux: {
+      chambres: 0,
+      adultes: 0,
+      enfants: 0,
+      hebergement: 0,
+      restauration: 0,
+      extras: 0,
+      taxes: 0,
+      totalTtc: 0,
+      paiements: 0,
+      soldeDu: 0,
+    },
+  });
+  vi.mocked(getCashierControl).mockResolvedValue({
+    periode: { dateDebut: '2026-12-07', dateFin: '2026-12-07' },
+    totalGeneral: 0,
+    nbTransactions: 0,
+    parMoyen: [],
+    parCaissier: [],
+    encaissements: [],
+  });
+  vi.mocked(getRestaurantPrep).mockResolvedValue({
+    date: '2026-12-07',
+    totaux: {
+      chambres: 0,
+      adultes: 0,
+      enfants: 0,
+      couvertsTotal: 0,
+      petitDejeuner: 0,
+      dejeuner: 0,
+      diner: 0,
+    },
+    chambres: [],
+  });
+});
+
+// Refonte Parcours Reporting Directeur (4 onglets) + CH-054/CH-066
+describe('ReportingPage — Parcours Reporting Directeur (4 onglets)', () => {
+  it('affiche le Rapport Journalier (Date X) par défaut avec les 4 KPI, Z-Caisse, séjours et actions Print/DGI', async () => {
+    vi.mocked(getFinancialSummary).mockResolvedValue({
+      periode: { dateDebut: '2026-12-07', dateFin: '2026-12-07' },
+      caNetHtHebergement: '3200.00',
+      caNetHtExtras: '450.00',
+      tvaHebergementCollectee: '320.00',
+      tvaExtrasCollectee: '90.00',
+      taxeSejourCollectee: '80.00',
+      soldeBrutEncaisse: '4140.00',
+    });
+    vi.mocked(getMainCourante).mockResolvedValue({
+      date: '2026-12-07',
+      rows: [
+        {
+          stayId: 42,
+          chambre: '305',
+          categorie: 'Suite',
+          client: 'Karim Tazi',
+          societe: 'Groupe Atlas',
+          formule: 'HALF_BOARD',
+          adultes: 2,
+          enfants: 1,
+          statut: 'EN_COURS',
+          dateCheckin: '2026-12-06',
+          dateCheckoutPrevue: '2026-12-09',
+          hebergement: 1800,
+          restauration: 300,
+          extras: 150,
+          taxes: 40,
+          totalTtc: 2290,
+          paiements: 1500,
+          soldeDu: 790,
+        },
+      ],
+      totaux: {
+        chambres: 1,
+        adultes: 2,
+        enfants: 1,
+        hebergement: 1800,
+        restauration: 300,
+        extras: 150,
+        taxes: 40,
+        totalTtc: 2290,
+        paiements: 1500,
+        soldeDu: 790,
+      },
+    });
+    vi.mocked(getCashierControl).mockResolvedValue({
+      periode: { dateDebut: '2026-12-07', dateFin: '2026-12-07' },
+      totalGeneral: 1500,
+      nbTransactions: 2,
+      parMoyen: [
+        { moyen: 'CARTE', count: 1, total: 1000 },
+        { moyen: 'ESPECES', count: 1, total: 500 },
+      ],
+      parCaissier: [],
+      encaissements: [],
+    });
+    vi.mocked(getRestaurantPrep).mockResolvedValue({
+      date: '2026-12-07',
+      totaux: {
+        chambres: 1,
+        adultes: 2,
+        enfants: 1,
+        couvertsTotal: 3,
+        petitDejeuner: 3,
+        dejeuner: 0,
+        diner: 3,
+      },
+      chambres: [],
+    });
+    vi.mocked(exportDgiJournal).mockResolvedValue(undefined);
+
+    render(<ReportingPage />);
+
+    // 4 onglets Directeur visibles
+    expect(
+      screen.getByRole('tab', { name: /Rapport Journalier/i }),
+    ).toHaveAttribute('aria-selected', 'true');
+    expect(
+      screen.getByRole('tab', { name: /Pilotage Analytique/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('tab', { name: /Exploitation & Contrôle Caisse/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('tab', { name: /Fiscalité & Registre de Police/i }),
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByTestId('daily-director-report-view'),
+    ).toBeInTheDocument();
+
+    // Vérifier les 4 KPI exécutifs + Z-Caisse + Main Courante
+    await waitFor(() => {
+      expect(screen.getByText('3650.00 MAD')).toBeInTheDocument();
+    });
+    expect(screen.getByText('CA du jour')).toBeInTheDocument();
+    expect(screen.getByText('Total encaissé Z-Caisse')).toBeInTheDocument();
+    expect(screen.getByText('Chambres occupées / Séjours')).toBeInTheDocument();
+    expect(screen.getByText('Repas & Cuisine')).toBeInTheDocument();
+    expect(screen.getByText('3 couverts')).toBeInTheDocument();
+    expect(screen.getByText('Karim Tazi')).toBeInTheDocument();
+    expect(screen.getByText('Carte bancaire')).toBeInTheDocument();
+
+    // Boutons d'action Date X
+    expect(
+      screen.getByRole('button', { name: /Imprimer le rapport du jour/i }),
+    ).toBeInTheDocument();
+
+    // Changement de date via le sélecteur Date du rapport
+    const dateInput = screen.getByLabelText('Date du rapport');
+    fireEvent.change(dateInput, { target: { value: '2026-12-05' } });
+
+    await waitFor(() => {
+      expect(getMainCourante).toHaveBeenCalledWith('2026-12-05');
+      expect(getCashierControl).toHaveBeenCalledWith(
+        '2026-12-05',
+        '2026-12-05',
+      );
+      expect(getRestaurantPrep).toHaveBeenCalledWith('2026-12-05');
+      expect(getFinancialSummary).toHaveBeenCalledWith(
+        '2026-12-05',
+        '2026-12-05',
+      );
+    });
+
+    // Export Comptable DGI sur la date X
+    fireEvent.click(
+      screen.getByRole('button', { name: /Export Comptable DGI/i }),
+    );
+    expect(exportDgiJournal).toHaveBeenCalledWith('2026-12-05', '2026-12-05');
+  });
+
+  it('affiche le détail des taxes avec la section Trésor isolée dans onglet Fiscalité', async () => {
     vi.mocked(getTaxesReport).mockResolvedValue({
       periode: { dateDebut: '2026-01-01', dateFin: '2026-12-31' },
       detail: [
@@ -62,6 +257,10 @@ describe('ReportingPage — CH-054/CH-066 (taxes, registre police, yield managem
     });
     render(<ReportingPage />);
 
+    fireEvent.click(
+      screen.getByRole('tab', { name: /Fiscalité & Registre de Police/i }),
+    );
+
     await waitFor(() => {
       expect(screen.getAllByText('TAXE_SEJOUR').length).toBeGreaterThan(0);
     });
@@ -76,6 +275,10 @@ describe('ReportingPage — CH-054/CH-066 (taxes, registre police, yield managem
     vi.mocked(getPoliceRegister).mockResolvedValue([]);
     render(<ReportingPage />);
 
+    fireEvent.click(
+      screen.getByRole('tab', { name: /Fiscalité & Registre de Police/i }),
+    );
+
     await waitFor(() => {
       expect(
         screen.getByText('Aucune fiche de police sur cette période.'),
@@ -83,7 +286,7 @@ describe('ReportingPage — CH-054/CH-066 (taxes, registre police, yield managem
     });
   });
 
-  it('affiche une ligne du registre de police avec client/chambre/pièce', async () => {
+  it('affiche une ligne du registre de police pleine largeur avec client/chambre/pièce', async () => {
     vi.mocked(getPoliceRegister).mockResolvedValue([
       {
         id: 1,
@@ -92,7 +295,7 @@ describe('ReportingPage — CH-054/CH-066 (taxes, registre police, yield managem
         nationalite: 'Marocaine',
         dateNaissance: '1990-01-01',
         paysProvenance: null,
-        villeProvenance: null,
+        villeProvenance: 'Tétouan',
         paysDestination: null,
         villeDestination: null,
         dateArrivee: '2026-07-29T00:00:00.000Z',
@@ -103,14 +306,19 @@ describe('ReportingPage — CH-054/CH-066 (taxes, registre police, yield managem
     ]);
     render(<ReportingPage />);
 
+    fireEvent.click(
+      screen.getByRole('tab', { name: /Fiscalité & Registre de Police/i }),
+    );
+
     await waitFor(() => {
       expect(screen.getByText('Sara Alami')).toBeInTheDocument();
     });
     expect(screen.getByText('101')).toBeInTheDocument();
     expect(screen.getByText('CIN')).toBeInTheDocument();
+    expect(screen.getByTestId('police-register-table')).toHaveClass('w-full');
   });
 
-  it('affiche la recommandation tarifaire par jour et par type de chambre', async () => {
+  it('affiche la recommandation tarifaire et le tableau Yield redesigné (Occupation, RevPAR, CA prévisionnel)', async () => {
     vi.mocked(getYieldForecast).mockResolvedValue({
       periode: { dateDebut: '2026-07-29', dateFin: '2026-07-29' },
       typesChambre: [
@@ -118,13 +326,13 @@ describe('ReportingPage — CH-054/CH-066 (taxes, registre police, yield managem
           roomTypeId: 1,
           nom: 'Single',
           totalChambres: 6,
-          tauxOccupationMoyen: 0,
+          tauxOccupationMoyen: 50,
           previsions: [
             {
               date: '2026-07-29',
-              chambresOccupees: 0,
+              chambresOccupees: 3,
               totalChambres: 6,
-              tauxOccupation: 0,
+              tauxOccupation: 50,
               prixActuel: '700.00',
               recommandation: 'BAISSE',
               ajustementSuggerePct: -10,
@@ -136,11 +344,19 @@ describe('ReportingPage — CH-054/CH-066 (taxes, registre police, yield managem
     });
     render(<ReportingPage />);
 
+    fireEvent.click(
+      screen.getByRole('tab', { name: /Pilotage Analytique/i }),
+    );
+
     await waitFor(() => {
       expect(screen.getByText('Baisse')).toBeInTheDocument();
     });
+    expect(screen.getByTestId('yield-forecast-table-section')).toBeInTheDocument();
     expect(screen.getByText('630.00 MAD')).toBeInTheDocument();
     expect(screen.getByText('Single')).toBeInTheDocument();
+    // RevPAR (700 * 50% = 350.00 MAD) et CA prévisionnel (3 * 700 = 2100.00 MAD)
+    expect(screen.getAllByText('350.00 MAD').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('2100.00 MAD').length).toBeGreaterThan(0);
   });
 
   it('affiche les raccourcis de période, les KPI financiers et la section analytique graphique', async () => {
@@ -159,6 +375,11 @@ describe('ReportingPage — CH-054/CH-066 (taxes, registre police, yield managem
     expect(
       screen.getByRole('heading', { name: /Reporting & Pilotage Financier/i }),
     ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('tab', { name: /Pilotage Analytique/i }),
+    );
+
     expect(screen.getByTestId('reporting-charts-section')).toBeInTheDocument();
 
     await waitFor(() => {

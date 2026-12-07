@@ -2,15 +2,21 @@ import {
   Injectable,
   UnauthorizedException,
   BadRequestException,
+  ConflictException,
+  NotFoundException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { Prisma } from '@prisma/client';
+import { AuditAction, AuditEntity, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
 import { MailerService } from '../notifications/mailer.service';
 import { LoginDto } from './dto/login.dto';
+import { CreateUserDto } from './dto/create-user.dto';
+import { UpdateUserDto } from './dto/update-user.dto';
+import { UpdateRolePermissionsDto } from './dto/update-role-permissions.dto';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
 
 const RESET_TOKEN_TTL_MINUTES = 30;
@@ -36,6 +42,7 @@ export class AuthService {
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
     private readonly mailerService: MailerService,
+    private readonly auditService: AuditService,
   ) {}
 
   // Vérifie le mot de passe (bcrypt, jamais en clair) et journalise la
@@ -350,13 +357,16 @@ ${resetLink ? `<p>Ou cliquez sur ce lien pour préremplir le code : <a href="${r
           id: true,
           nom: true,
           permissions: {
-            select: { permission: { select: { module: true, action: true } } },
+            select: {
+              permission: { select: { id: true, module: true, action: true } },
+            },
           },
         },
         orderBy: { nom: 'asc' },
       }),
       this.prisma.permission.findMany({
-        select: { module: true, action: true },
+        select: { id: true, module: true, action: true },
+        orderBy: [{ module: 'asc' }, { action: 'asc' }],
       }),
     ]);
 
@@ -364,6 +374,7 @@ ${resetLink ? `<p>Ou cliquez sur ce lien pour préremplir le code : <a href="${r
 
     return {
       modules,
+      allPermissions: permissions,
       roles: roles.map((role) => ({
         id: role.id,
         nom: role.nom,
@@ -378,6 +389,295 @@ ${resetLink ? `<p>Ou cliquez sur ce lien pour préremplir le code : <a href="${r
           {},
         ),
       })),
+    };
+  }
+
+  // --- Administration des comptes utilisateurs & rôles (Option A) --------
+
+  private readonly userSafeSelect = {
+    id: true,
+    nom: true,
+    email: true,
+    actif: true,
+    roleId: true,
+    role: { select: { id: true, nom: true } },
+    createdAt: true,
+  } as const;
+
+  async listUsers() {
+    return this.prisma.user.findMany({
+      where: { deletedAt: null },
+      select: this.userSafeSelect,
+      orderBy: { nom: 'asc' },
+    });
+  }
+
+  async createUser(dto: CreateUserDto, actorUserId?: number) {
+    const email = dto.email.trim().toLowerCase();
+    const nom = dto.nom.trim();
+
+    const [role, existing] = await Promise.all([
+      this.prisma.role.findUnique({ where: { id: dto.roleId } }),
+      this.prisma.user.findUnique({ where: { email } }),
+    ]);
+
+    if (!role) {
+      throw new NotFoundException(`Rôle ${dto.roleId} introuvable.`);
+    }
+    if (existing) {
+      throw new ConflictException(
+        `Un compte utilisateur existe déjà avec l'adresse ${email}.`,
+      );
+    }
+
+    const motDePasseHash = await bcrypt.hash(
+      dto.motDePasse,
+      BCRYPT_SALT_ROUNDS,
+    );
+    const auditMotif =
+      dto.motif?.trim() || `Création du compte utilisateur ${email} (${role.nom})`;
+
+    return this.prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          nom,
+          email,
+          motDePasseHash,
+          roleId: role.id,
+          actif: true,
+        },
+        select: this.userSafeSelect,
+      });
+
+      await this.auditService.writeLog(tx, {
+        userId: actorUserId,
+        action: AuditAction.UPDATE_HOTEL_CONFIG,
+        targetEntity: AuditEntity.HotelConfig,
+        targetId: created.id,
+        newValue: {
+          operation: 'CREATE_USER',
+          nom: created.nom,
+          email: created.email,
+          roleId: created.roleId,
+          roleNom: created.role.nom,
+          actif: created.actif,
+        },
+        motif: auditMotif,
+      });
+
+      return created;
+    });
+  }
+
+  async updateUser(
+    id: number,
+    dto: UpdateUserDto,
+    currentUser: AuthenticatedUser,
+  ) {
+    const existing = await this.prisma.user.findFirst({
+      where: { id, deletedAt: null },
+      select: this.userSafeSelect,
+    });
+    if (!existing) {
+      throw new NotFoundException(`Utilisateur ${id} introuvable.`);
+    }
+
+    if (
+      id === currentUser.sub &&
+      (dto.actif === false ||
+        (dto.roleId !== undefined && dto.roleId !== existing.roleId))
+    ) {
+      throw new BadRequestException(
+        'Vous ne pouvez pas désactiver votre propre compte ni modifier votre propre rôle Administrateur.',
+      );
+    }
+
+    let targetRoleName = existing.role.nom;
+    if (dto.roleId !== undefined && dto.roleId !== existing.roleId) {
+      const role = await this.prisma.role.findUnique({
+        where: { id: dto.roleId },
+      });
+      if (!role) {
+        throw new NotFoundException(`Rôle ${dto.roleId} introuvable.`);
+      }
+      targetRoleName = role.nom;
+    }
+
+    const auditMotif =
+      dto.motif?.trim() ||
+      `Mise à jour du compte utilisateur ${existing.email}`;
+
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.user.update({
+        where: { id },
+        data: {
+          ...(dto.nom !== undefined ? { nom: dto.nom.trim() } : {}),
+          ...(dto.roleId !== undefined ? { roleId: dto.roleId } : {}),
+          ...(dto.actif !== undefined ? { actif: dto.actif } : {}),
+        },
+        select: this.userSafeSelect,
+      });
+
+      if (dto.actif === false) {
+        await tx.refreshToken.updateMany({
+          where: { userId: id, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+      }
+
+      const oldValue: Record<string, string | number | boolean> = {
+        operation: 'UPDATE_USER',
+      };
+      const newValue: Record<string, string | number | boolean> = {
+        operation: 'UPDATE_USER',
+      };
+      if (dto.nom !== undefined) {
+        oldValue.nom = existing.nom;
+        newValue.nom = updated.nom;
+      }
+      if (dto.roleId !== undefined) {
+        oldValue.roleId = existing.roleId;
+        oldValue.roleNom = existing.role.nom;
+        newValue.roleId = updated.roleId;
+        newValue.roleNom = targetRoleName;
+      }
+      if (dto.actif !== undefined) {
+        oldValue.actif = existing.actif;
+        newValue.actif = updated.actif;
+      }
+
+      await this.auditService.writeLog(tx, {
+        userId: currentUser.sub,
+        action: AuditAction.UPDATE_HOTEL_CONFIG,
+        targetEntity: AuditEntity.HotelConfig,
+        targetId: id,
+        oldValue,
+        newValue,
+        motif: auditMotif,
+      });
+
+      return updated;
+    });
+  }
+
+  async updateRolePermissions(
+    roleId: number,
+    dto: UpdateRolePermissionsDto,
+    actorUserId?: number,
+  ) {
+    const role = await this.prisma.role.findUnique({
+      where: { id: roleId },
+      include: {
+        permissions: {
+          include: { permission: { select: { id: true, module: true, action: true } } },
+        },
+      },
+    });
+    if (!role) {
+      throw new NotFoundException(`Rôle ${roleId} introuvable.`);
+    }
+    if (role.nom === 'Administrateur') {
+      throw new BadRequestException(
+        'Les permissions du rôle Administrateur ne peuvent pas être restreintes.',
+      );
+    }
+
+    let targetPermissions: Array<{ id: number; module: string; action: string }> =
+      [];
+
+    if (dto.permissionIds !== undefined) {
+      const uniqueIds = [...new Set(dto.permissionIds)];
+      targetPermissions =
+        uniqueIds.length > 0
+          ? await this.prisma.permission.findMany({
+              where: { id: { in: uniqueIds } },
+              select: { id: true, module: true, action: true },
+            })
+          : [];
+      if (targetPermissions.length !== uniqueIds.length) {
+        throw new BadRequestException(
+          'Un ou plusieurs identifiants de permission sont introuvables.',
+        );
+      }
+    } else if (dto.permissions !== undefined) {
+      const allPerms = await this.prisma.permission.findMany({
+        select: { id: true, module: true, action: true },
+      });
+      const permByKey = new Map(
+        allPerms.map((p) => [`${p.module}:${p.action}`, p]),
+      );
+      const seenIds = new Set<number>();
+      for (const pair of dto.permissions) {
+        const found = permByKey.get(`${pair.module}:${pair.action}`);
+        if (!found) {
+          throw new BadRequestException(
+            `Permission inconnue : ${pair.module}:${pair.action}.`,
+          );
+        }
+        if (!seenIds.has(found.id)) {
+          seenIds.add(found.id);
+          targetPermissions.push(found);
+        }
+      }
+    } else {
+      throw new BadRequestException(
+        'Fournissez permissions ou permissionIds pour mettre à jour ce rôle.',
+      );
+    }
+
+    const oldKeys = role.permissions
+      .map((rp) => `${rp.permission.module}:${rp.permission.action}`)
+      .sort();
+    const newKeys = targetPermissions
+      .map((p) => `${p.module}:${p.action}`)
+      .sort();
+    const auditMotif =
+      dto.motif?.trim() || `Mise à jour des permissions du rôle ${role.nom}`;
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.rolePermission.deleteMany({ where: { roleId } });
+      if (targetPermissions.length > 0) {
+        await tx.rolePermission.createMany({
+          data: targetPermissions.map((p) => ({
+            roleId,
+            permissionId: p.id,
+          })),
+          skipDuplicates: true,
+        });
+      }
+
+      await this.auditService.writeLog(tx, {
+        userId: actorUserId,
+        action: AuditAction.UPDATE_HOTEL_CONFIG,
+        targetEntity: AuditEntity.HotelConfig,
+        targetId: roleId,
+        oldValue: {
+          operation: 'UPDATE_ROLE_PERMISSIONS',
+          roleNom: role.nom,
+          permissions: oldKeys,
+        },
+        newValue: {
+          operation: 'UPDATE_ROLE_PERMISSIONS',
+          roleNom: role.nom,
+          permissions: newKeys,
+        },
+        motif: auditMotif,
+      });
+    });
+
+    const actionsParModule = targetPermissions.reduce<Record<string, string[]>>(
+      (acc, p) => {
+        if (!acc[p.module]) acc[p.module] = [];
+        acc[p.module].push(p.action);
+        return acc;
+      },
+      {},
+    );
+
+    return {
+      id: role.id,
+      nom: role.nom,
+      actionsParModule,
     };
   }
 

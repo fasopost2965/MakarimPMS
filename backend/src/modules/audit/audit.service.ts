@@ -63,6 +63,16 @@ export class AuditService {
             : undefined,
         },
       },
+      include: {
+        user: {
+          select: {
+            id: true,
+            nom: true,
+            email: true,
+            role: { select: { nom: true } },
+          },
+        },
+      },
       orderBy: { createdAt: 'desc' },
     });
   }

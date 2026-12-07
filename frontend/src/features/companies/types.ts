@@ -14,6 +14,8 @@ export interface Company {
   id: number;
   raisonSociale: string;
   ice: string | null;
+  identifiantFiscal?: string | null;
+  rc?: string | null;
   adresse?: string | null;
   conditionsPaiement: string | null;
   delaiPaiementJours?: number;

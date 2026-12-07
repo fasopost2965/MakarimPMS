@@ -26,14 +26,14 @@ export interface CreateNotificationTemplateInput {
   sujet?: string;
   corps: string;
   actif?: boolean;
-  motif: string;
+  motif?: string;
 }
 
 export interface UpdateNotificationTemplateInput {
   sujet?: string;
   corps?: string;
   actif?: boolean;
-  motif: string;
+  motif?: string;
 }
 
 export interface NotificationLog {

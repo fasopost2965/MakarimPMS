@@ -1,10 +1,4 @@
-import {
-  IsBoolean,
-  IsNotEmpty,
-  IsOptional,
-  IsString,
-  MinLength,
-} from 'class-validator';
+import { IsBoolean, IsOptional, IsString } from 'class-validator';
 
 // `evenement`/`canal` ne sont jamais réassignables (identifiant métier de
 // la ligne, @@unique([evenement, canal]) — même convention que
@@ -22,8 +16,7 @@ export class UpdateNotificationTemplateDto {
   @IsBoolean()
   actif?: boolean;
 
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  @MinLength(10)
-  motif: string;
+  motif?: string;
 }

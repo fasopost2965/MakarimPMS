@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowRight,
   ClipboardList,
   Download,
+  Eye,
   Printer,
   UtensilsCrossed,
   Wallet,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { FormModal } from '@/components/ui/form-modal';
 import {
   exportDgiJournal,
   getCashierControl,
@@ -17,6 +20,7 @@ import {
 import type {
   CashierControlReport,
   MainCouranteReport,
+  MainCouranteRow,
   RestaurantPrepReport,
 } from '../types';
 
@@ -34,6 +38,24 @@ const FORMULE_COURT: Record<string, string> = {
   HALF_BOARD: 'DP',
   FULL_BOARD: 'PC',
 };
+
+const FORMULE_LABEL: Record<string, string> = {
+  ROOM_ONLY: 'Chambre seule (RO)',
+  BED_AND_BREAKFAST: 'Petit-déjeuner (BB)',
+  HALF_BOARD: 'Demi-pension (DP)',
+  FULL_BOARD: 'Pension complète (PC)',
+};
+
+type EncaissementRow = CashierControlReport['encaissements'][number];
+
+function formatDateTime(iso: string): string {
+  if (!iso) return '—';
+  if (iso.includes('T')) {
+    const [d, t] = iso.split('T');
+    return `${d} à ${t.slice(0, 5)}`;
+  }
+  return iso;
+}
 
 interface Props {
   dateDebut: string;
@@ -57,6 +79,17 @@ export function OperationalReportsSection({
   const [loading, setLoading] = useState(false);
   const [exportingDgi, setExportingDgi] = useState(false);
 
+  // Drill-down modal state
+  const [selectedEncaissement, setSelectedEncaissement] =
+    useState<EncaissementRow | null>(null);
+  const [selectedStay, setSelectedStay] = useState<MainCouranteRow | null>(
+    null,
+  );
+  const [highlightedTarget, setHighlightedTarget] = useState<{
+    chambre: string;
+    client: string;
+  } | null>(null);
+
   const hasPeriod = Boolean(dateDebut && dateFin);
 
   const load = useCallback(async () => {
@@ -74,6 +107,7 @@ export function OperationalReportsSection({
   }, [dateDebut, dateFin]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load, refreshTick]);
 
@@ -85,6 +119,47 @@ export function OperationalReportsSection({
     } finally {
       setExportingDgi(false);
     }
+  }
+
+  const matchedStayForEncaissement = useMemo(() => {
+    if (!selectedEncaissement || !mainCourante) return null;
+    return (
+      mainCourante.rows.find(
+        (r) =>
+          r.chambre === selectedEncaissement.chambre &&
+          r.client.toLowerCase() === selectedEncaissement.client.toLowerCase(),
+      ) ??
+      mainCourante.rows.find(
+        (r) => r.chambre === selectedEncaissement.chambre,
+      ) ??
+      null
+    );
+  }, [selectedEncaissement, mainCourante]);
+
+  const linkedEncaissementsForStay = useMemo(() => {
+    if (!selectedStay || !cashier) return [];
+    return cashier.encaissements.filter(
+      (e) =>
+        e.chambre === selectedStay.chambre ||
+        e.client.toLowerCase() === selectedStay.client.toLowerCase(),
+    );
+  }, [selectedStay, cashier]);
+
+  function handleJumpToMainCourante(encaissement: EncaissementRow) {
+    setHighlightedTarget({
+      chambre: encaissement.chambre,
+      client: encaissement.client,
+    });
+    setSelectedEncaissement(null);
+    setTab('main-courante');
+  }
+
+  function isRowHighlighted(row: MainCouranteRow): boolean {
+    if (!highlightedTarget) return false;
+    return (
+      row.chambre === highlightedTarget.chambre ||
+      row.client.toLowerCase() === highlightedTarget.client.toLowerCase()
+    );
   }
 
   return (
@@ -134,7 +209,7 @@ export function OperationalReportsSection({
         </div>
       </div>
 
-      {/* Onglets */}
+      {/* Sous-onglets */}
       <div className="flex flex-wrap items-center gap-2 border-b border-[#E6E0D4]">
         <button
           type="button"
@@ -183,6 +258,25 @@ export function OperationalReportsSection({
       {/* 1. MAIN COURANTE */}
       {tab === 'main-courante' && mainCourante && (
         <div className="space-y-3">
+          {highlightedTarget && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#C29B59]/50 bg-[#FAF8F4] px-3.5 py-2 text-xs text-[#141C2F]">
+              <span>
+                Ligne mise en évidence depuis le Contrôle Caisse :{' '}
+                <strong className="text-[#1E2D6B]">
+                  Chambre {highlightedTarget.chambre} —{' '}
+                  {highlightedTarget.client}
+                </strong>
+              </span>
+              <button
+                type="button"
+                className="font-medium text-[#535C6E] underline hover:text-[#141C2F]"
+                onClick={() => setHighlightedTarget(null)}
+              >
+                Effacer la sélection
+              </button>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-xl border border-[#E6E0D4] bg-[#FAF8F4]/70 p-3.5">
               <p className="text-xs font-medium text-[#535C6E]">
@@ -259,63 +353,98 @@ export function OperationalReportsSection({
                     </td>
                   </tr>
                 ) : (
-                  mainCourante.rows.map((r) => (
-                    <tr
-                      key={r.stayId}
-                      className="transition-colors hover:bg-[#FAF8F4]/60"
-                    >
-                      <td className="px-3 py-2 font-semibold text-[#1E2D6B] tabular-nums">
-                        {r.chambre}
-                      </td>
-                      <td className="px-3 py-2">
-                        <div className="font-medium text-[#141C2F]">
-                          {r.client}
-                        </div>
-                        {r.societe && (
-                          <div className="text-[11px] text-[#535C6E]">
-                            {r.societe}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-3 py-2">
-                        <Badge
-                          variant="outline"
-                          className="border-[#E6E0D4] bg-[#FAF8F4] text-[11px] text-[#141C2F]"
-                        >
-                          {FORMULE_COURT[r.formule] ?? r.formule}
-                        </Badge>
-                      </td>
-                      <td className="px-3 py-2 text-right tabular-nums">
-                        {r.hebergement.toFixed(2)}
-                      </td>
-                      <td className="px-3 py-2 text-right tabular-nums">
-                        {r.restauration.toFixed(2)}
-                      </td>
-                      <td className="px-3 py-2 text-right tabular-nums">
-                        {r.extras.toFixed(2)}
-                      </td>
-                      <td className="px-3 py-2 text-right tabular-nums">
-                        {r.taxes.toFixed(2)}
-                      </td>
-                      <td className="px-3 py-2 text-right font-semibold tabular-nums">
-                        {r.totalTtc.toFixed(2)}
-                      </td>
-                      <td className="px-3 py-2 text-right text-[#166E4D] tabular-nums">
-                        {r.paiements.toFixed(2)}
-                      </td>
-                      <td
-                        className={`px-3 py-2 text-right font-semibold tabular-nums ${
-                          r.soldeDu > 0 ? 'text-[#9A742E]' : 'text-[#166E4D]'
+                  mainCourante.rows.map((r) => {
+                    const highlighted = isRowHighlighted(r);
+                    return (
+                      <tr
+                        key={r.stayId}
+                        data-highlighted={highlighted ? 'true' : undefined}
+                        tabIndex={0}
+                        role="button"
+                        aria-label={`Voir le détail du séjour chambre ${r.chambre} — ${r.client}`}
+                        onClick={() => setSelectedStay(r)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedStay(r);
+                          }
+                        }}
+                        className={`cursor-pointer transition-colors ${
+                          highlighted
+                            ? 'bg-[#C29B59]/15 ring-1 ring-inset ring-[#C29B59] hover:bg-[#C29B59]/20'
+                            : 'hover:bg-[#FAF8F4]/80'
                         }`}
                       >
-                        {r.soldeDu.toFixed(2)}
-                      </td>
-                    </tr>
-                  ))
+                        <td className="px-3 py-2 font-semibold text-[#1E2D6B] tabular-nums">
+                          <div className="flex items-center gap-1.5">
+                            <span>{r.chambre}</span>
+                            {highlighted && (
+                              <span className="h-2 w-2 rounded-full bg-[#C29B59]" />
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2">
+                          <div className="flex items-center gap-1.5 font-medium text-[#141C2F]">
+                            <span>{r.client}</span>
+                            {highlighted && (
+                              <Badge
+                                variant="outline"
+                                className="border-[#C29B59] bg-[#FAF8F4] text-[10px] text-[#9A742E]"
+                              >
+                                Sélectionné
+                              </Badge>
+                            )}
+                          </div>
+                          {r.societe && (
+                            <div className="text-[11px] text-[#535C6E]">
+                              {r.societe}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-3 py-2">
+                          <Badge
+                            variant="outline"
+                            className="border-[#E6E0D4] bg-[#FAF8F4] text-[11px] text-[#141C2F]"
+                          >
+                            {FORMULE_COURT[r.formule] ?? r.formule}
+                          </Badge>
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums">
+                          {r.hebergement.toFixed(2)}
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums">
+                          {r.restauration.toFixed(2)}
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums">
+                          {r.extras.toFixed(2)}
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums">
+                          {r.taxes.toFixed(2)}
+                        </td>
+                        <td className="px-3 py-2 text-right font-semibold tabular-nums">
+                          {r.totalTtc.toFixed(2)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-[#166E4D] tabular-nums">
+                          {r.paiements.toFixed(2)}
+                        </td>
+                        <td
+                          className={`px-3 py-2 text-right font-semibold tabular-nums ${
+                            r.soldeDu > 0 ? 'text-[#9A742E]' : 'text-[#166E4D]'
+                          }`}
+                        >
+                          {r.soldeDu.toFixed(2)}
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
           </div>
+          <p className="text-[11px] text-[#535C6E]">
+            Cliquez sur une ligne de séjour pour consulter la fiche justificative
+            détaillée.
+          </p>
         </div>
       )}
 
@@ -416,6 +545,99 @@ export function OperationalReportsSection({
                 )}
               </tbody>
             </table>
+          </div>
+
+          {/* Détail des encaissements — lignes cliquables pour justificatif */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-serif text-sm font-semibold text-[#141C2F]">
+                Journal des encaissements ({cashier.encaissements.length})
+              </h3>
+              <span className="text-[11px] text-[#535C6E]">
+                Cliquez sur un règlement client pour ouvrir le justificatif
+                complet
+              </span>
+            </div>
+
+            <div className="overflow-x-auto rounded-xl border border-[#E6E0D4]">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-[#E6E0D4] bg-[#FAF8F4] text-[#535C6E] uppercase">
+                  <tr>
+                    <th className="px-3 py-2.5 font-semibold">Date &amp; Heure</th>
+                    <th className="px-3 py-2.5 font-semibold">Client</th>
+                    <th className="px-3 py-2.5 font-semibold">Chambre</th>
+                    <th className="px-3 py-2.5 font-semibold">Facture</th>
+                    <th className="px-3 py-2.5 font-semibold">Moyen</th>
+                    <th className="px-3 py-2.5 font-semibold">Caissier</th>
+                    <th className="px-3 py-2.5 text-right font-semibold">
+                      Montant
+                    </th>
+                    <th className="w-10 px-3 py-2.5 text-right font-semibold">
+                      <span className="sr-only">Détail</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E6E0D4]/70 text-[#141C2F]">
+                  {cashier.encaissements.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={8}
+                        className="px-3 py-6 text-center text-[#535C6E]"
+                      >
+                        Aucun encaissement détaillé sur cette période.
+                      </td>
+                    </tr>
+                  ) : (
+                    cashier.encaissements.map((enc) => (
+                      <tr
+                        key={enc.id}
+                        tabIndex={0}
+                        role="button"
+                        aria-label={`Justificatif encaissement ${enc.client} chambre ${enc.chambre} ${enc.montant.toFixed(2)} MAD`}
+                        onClick={() => setSelectedEncaissement(enc)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedEncaissement(enc);
+                          }
+                        }}
+                        className="cursor-pointer transition-colors hover:bg-[#FAF8F4]"
+                      >
+                        <td className="px-3 py-2 whitespace-nowrap text-[#535C6E] tabular-nums">
+                          {formatDateTime(enc.date)}
+                        </td>
+                        <td className="px-3 py-2 font-medium text-[#141C2F]">
+                          {enc.client}
+                        </td>
+                        <td className="px-3 py-2 font-semibold text-[#1E2D6B] tabular-nums">
+                          {enc.chambre}
+                        </td>
+                        <td className="px-3 py-2 text-[#535C6E] tabular-nums">
+                          {enc.facture ?? '—'}
+                        </td>
+                        <td className="px-3 py-2">
+                          <Badge
+                            variant="outline"
+                            className="border-[#E6E0D4] bg-[#FAF8F4] text-[11px] text-[#141C2F]"
+                          >
+                            {MOYEN_LABEL[enc.moyen] ?? enc.moyen}
+                          </Badge>
+                        </td>
+                        <td className="px-3 py-2 text-[#535C6E]">
+                          {enc.caissier}
+                        </td>
+                        <td className="px-3 py-2 text-right font-semibold text-[#166E4D] tabular-nums">
+                          {enc.montant.toFixed(2)} MAD
+                        </td>
+                        <td className="px-3 py-2 text-right text-[#1E2D6B]">
+                          <Eye className="inline h-3.5 w-3.5" />
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
@@ -531,6 +753,310 @@ export function OperationalReportsSection({
           </div>
         </div>
       )}
+
+      {/* Modale Justificatif Encaissement (Contrôle Caisse) */}
+      <FormModal
+        open={selectedEncaissement !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelectedEncaissement(null);
+        }}
+        size="lg"
+        title={
+          selectedEncaissement
+            ? `Justificatif d'encaissement #${selectedEncaissement.id}`
+            : "Justificatif d'encaissement"
+        }
+        description="Détail complet du règlement constaté en caisse et rapprochement Main Courante."
+        footer={
+          selectedEncaissement ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setSelectedEncaissement(null)}
+              >
+                Fermer
+              </Button>
+              <Button
+                type="button"
+                variant="default"
+                className="bg-[#1E2D6B] text-white hover:bg-[#1E2D6B]/90"
+                onClick={() => handleJumpToMainCourante(selectedEncaissement)}
+              >
+                Voir dans la Main Courante
+                <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+              </Button>
+            </>
+          ) : undefined
+        }
+      >
+        {selectedEncaissement && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1E2D6B]/20 bg-[#1E2D6B]/[0.04] px-4 py-3">
+              <div>
+                <p className="text-[11px] font-semibold tracking-wide text-[#535C6E] uppercase">
+                  Montant encaissé
+                </p>
+                <p className="font-serif text-2xl font-semibold text-[#166E4D] tabular-nums">
+                  {selectedEncaissement.montant.toFixed(2)} MAD
+                </p>
+              </div>
+              <Badge
+                variant="outline"
+                className="border-[#C29B59]/60 bg-white px-3 py-1 text-xs font-semibold text-[#1E2D6B]"
+              >
+                {MOYEN_LABEL[selectedEncaissement.moyen] ??
+                  selectedEncaissement.moyen}
+              </Badge>
+            </div>
+
+            <dl className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+              <div className="rounded-lg border border-[#E6E0D4] bg-[#FAF8F4]/60 px-3.5 py-2.5">
+                <dt className="text-[11px] text-[#535C6E]">Client</dt>
+                <dd className="mt-0.5 font-semibold text-[#141C2F]">
+                  {selectedEncaissement.client}
+                </dd>
+              </div>
+              <div className="rounded-lg border border-[#E6E0D4] bg-[#FAF8F4]/60 px-3.5 py-2.5">
+                <dt className="text-[11px] text-[#535C6E]">Chambre</dt>
+                <dd className="mt-0.5 font-semibold text-[#1E2D6B] tabular-nums">
+                  Chambre {selectedEncaissement.chambre}
+                </dd>
+              </div>
+              <div className="rounded-lg border border-[#E6E0D4] bg-[#FAF8F4]/60 px-3.5 py-2.5">
+                <dt className="text-[11px] text-[#535C6E]">
+                  Référence facture / séjour
+                </dt>
+                <dd className="mt-0.5 font-semibold text-[#141C2F] tabular-nums">
+                  {selectedEncaissement.facture ??
+                    (matchedStayForEncaissement
+                      ? `Séjour #${matchedStayForEncaissement.stayId}`
+                      : 'Non facturé')}
+                </dd>
+              </div>
+              <div className="rounded-lg border border-[#E6E0D4] bg-[#FAF8F4]/60 px-3.5 py-2.5">
+                <dt className="text-[11px] text-[#535C6E]">
+                  Caissier &amp; horodatage
+                </dt>
+                <dd className="mt-0.5 font-medium text-[#141C2F] tabular-nums">
+                  {selectedEncaissement.caissier} ·{' '}
+                  {formatDateTime(selectedEncaissement.date)}
+                </dd>
+              </div>
+            </dl>
+
+            {matchedStayForEncaissement ? (
+              <div className="space-y-2 rounded-xl border border-[#E6E0D4] bg-white p-3.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-[#141C2F]">
+                    Prestations &amp; ventilation séjour (Main Courante)
+                  </span>
+                  <span className="text-[#535C6E]">
+                    {FORMULE_LABEL[matchedStayForEncaissement.formule] ??
+                      matchedStayForEncaissement.formule}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                  <div className="rounded-lg bg-[#FAF8F4] px-2.5 py-1.5">
+                    <span className="block text-[10px] text-[#535C6E]">
+                      Hébergement
+                    </span>
+                    <span className="font-semibold tabular-nums">
+                      {matchedStayForEncaissement.hebergement.toFixed(2)} MAD
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-[#FAF8F4] px-2.5 py-1.5">
+                    <span className="block text-[10px] text-[#535C6E]">
+                      Restauration
+                    </span>
+                    <span className="font-semibold tabular-nums">
+                      {matchedStayForEncaissement.restauration.toFixed(2)} MAD
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-[#FAF8F4] px-2.5 py-1.5">
+                    <span className="block text-[10px] text-[#535C6E]">
+                      Extras &amp; Taxes
+                    </span>
+                    <span className="font-semibold tabular-nums">
+                      {(
+                        matchedStayForEncaissement.extras +
+                        matchedStayForEncaissement.taxes
+                      ).toFixed(2)}{' '}
+                      MAD
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-[#FAF8F4] px-2.5 py-1.5">
+                    <span className="block text-[10px] text-[#535C6E]">
+                      Solde restant
+                    </span>
+                    <span
+                      className={`font-semibold tabular-nums ${
+                        matchedStayForEncaissement.soldeDu > 0
+                          ? 'text-[#9A742E]'
+                          : 'text-[#166E4D]'
+                      }`}
+                    >
+                      {matchedStayForEncaissement.soldeDu.toFixed(2)} MAD
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <p className="rounded-lg border border-dashed border-[#E6E0D4] bg-[#FAF8F4]/60 px-3.5 py-2.5 text-xs text-[#535C6E]">
+                Règlement rattaché à la chambre {selectedEncaissement.chambre} (
+                {selectedEncaissement.client}). Cliquez sur « Voir dans la Main
+                Courante » pour vérifier la position du séjour.
+              </p>
+            )}
+          </div>
+        )}
+      </FormModal>
+
+      {/* Modale Justificatif Séjour (Main Courante) */}
+      <FormModal
+        open={selectedStay !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelectedStay(null);
+        }}
+        size="lg"
+        title={
+          selectedStay
+            ? `Fiche Main Courante — Chambre ${selectedStay.chambre}`
+            : 'Fiche Main Courante'
+        }
+        description={
+          selectedStay
+            ? `${selectedStay.client}${selectedStay.societe ? ` · ${selectedStay.societe}` : ''} — Séjour #${selectedStay.stayId}`
+            : undefined
+        }
+        cancelLabel="Fermer"
+      >
+        {selectedStay && (
+          <div className="space-y-4 text-xs">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div className="rounded-lg border border-[#E6E0D4] bg-[#FAF8F4]/70 px-3 py-2">
+                <span className="block text-[10px] text-[#535C6E] uppercase">
+                  Formule &amp; Catégorie
+                </span>
+                <span className="font-semibold text-[#141C2F]">
+                  {FORMULE_LABEL[selectedStay.formule] ?? selectedStay.formule}{' '}
+                  · {selectedStay.categorie}
+                </span>
+              </div>
+              <div className="rounded-lg border border-[#E6E0D4] bg-[#FAF8F4]/70 px-3 py-2">
+                <span className="block text-[10px] text-[#535C6E] uppercase">
+                  Dates séjour
+                </span>
+                <span className="font-semibold text-[#141C2F] tabular-nums">
+                  {selectedStay.dateCheckin.slice(0, 10)} →{' '}
+                  {selectedStay.dateCheckoutPrevue.slice(0, 10)}
+                </span>
+              </div>
+              <div className="rounded-lg border border-[#E6E0D4] bg-[#FAF8F4]/70 px-3 py-2">
+                <span className="block text-[10px] text-[#535C6E] uppercase">
+                  Occupants
+                </span>
+                <span className="font-semibold text-[#141C2F] tabular-nums">
+                  {selectedStay.adultes} adulte(s), {selectedStay.enfants}{' '}
+                  enfant(s)
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <div className="rounded-lg border border-[#E6E0D4] bg-white px-3 py-2">
+                <span className="block text-[10px] text-[#535C6E]">
+                  Hébergement
+                </span>
+                <span className="font-semibold tabular-nums">
+                  {selectedStay.hebergement.toFixed(2)} MAD
+                </span>
+              </div>
+              <div className="rounded-lg border border-[#E6E0D4] bg-white px-3 py-2">
+                <span className="block text-[10px] text-[#535C6E]">
+                  Restauration
+                </span>
+                <span className="font-semibold tabular-nums">
+                  {selectedStay.restauration.toFixed(2)} MAD
+                </span>
+              </div>
+              <div className="rounded-lg border border-[#E6E0D4] bg-white px-3 py-2">
+                <span className="block text-[10px] text-[#535C6E]">Extras</span>
+                <span className="font-semibold tabular-nums">
+                  {selectedStay.extras.toFixed(2)} MAD
+                </span>
+              </div>
+              <div className="rounded-lg border border-[#E6E0D4] bg-white px-3 py-2">
+                <span className="block text-[10px] text-[#535C6E]">Taxes</span>
+                <span className="font-semibold tabular-nums">
+                  {selectedStay.taxes.toFixed(2)} MAD
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5 rounded-xl border border-[#1E2D6B]/20 bg-[#FAF8F4] p-3">
+              <div>
+                <span className="block text-[10px] text-[#535C6E] uppercase">
+                  Total TTC
+                </span>
+                <span className="text-sm font-bold text-[#141C2F] tabular-nums">
+                  {selectedStay.totalTtc.toFixed(2)} MAD
+                </span>
+              </div>
+              <div>
+                <span className="block text-[10px] text-[#535C6E] uppercase">
+                  Encaissé
+                </span>
+                <span className="text-sm font-bold text-[#166E4D] tabular-nums">
+                  {selectedStay.paiements.toFixed(2)} MAD
+                </span>
+              </div>
+              <div>
+                <span className="block text-[10px] text-[#535C6E] uppercase">
+                  Solde dû
+                </span>
+                <span
+                  className={`text-sm font-bold tabular-nums ${
+                    selectedStay.soldeDu > 0
+                      ? 'text-[#9A742E]'
+                      : 'text-[#166E4D]'
+                  }`}
+                >
+                  {selectedStay.soldeDu.toFixed(2)} MAD
+                </span>
+              </div>
+            </div>
+
+            {linkedEncaissementsForStay.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="font-semibold text-[#141C2F]">
+                  Règlements enregistrés ({linkedEncaissementsForStay.length})
+                </p>
+                <div className="divide-y divide-[#E6E0D4]/70 rounded-xl border border-[#E6E0D4]">
+                  {linkedEncaissementsForStay.map((enc) => (
+                    <div
+                      key={enc.id}
+                      className="flex items-center justify-between gap-2 px-3 py-2"
+                    >
+                      <div>
+                        <span className="font-medium text-[#141C2F]">
+                          {MOYEN_LABEL[enc.moyen] ?? enc.moyen}
+                        </span>{' '}
+                        <span className="text-[#535C6E]">
+                          · {enc.caissier} ({formatDateTime(enc.date)})
+                        </span>
+                      </div>
+                      <span className="font-semibold text-[#166E4D] tabular-nums">
+                        {enc.montant.toFixed(2)} MAD
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </FormModal>
     </section>
   );
 }
