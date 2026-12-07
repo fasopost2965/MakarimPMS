@@ -4,6 +4,7 @@ import { AttendanceWidget } from '@/features/hr/components/AttendanceWidget';
 import { NAV_CATEGORIES, NAV_ITEMS } from './nav-items';
 import { NotificationCenter } from './NotificationCenter';
 import { GlobalSearch } from './GlobalSearch';
+import { TopbarClockShift } from './TopbarClockShift';
 import type { Tab } from '@/App';
 
 interface Props {
@@ -58,6 +59,7 @@ export function AppTopbar({
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+        <TopbarClockShift />
         <GlobalSearch permissions={permissions} onNavigate={onNavigate} />
         {permissions?.includes('checkin:write') && activeTab !== 'checkin' && (
           <Button
