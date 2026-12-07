@@ -216,4 +216,63 @@ describe('FloatingWindowsHost & useFloatingWindows', () => {
     const dock = document.querySelector('[data-slot="floating-dock"]');
     expect(dock?.className).toContain('z-[39]');
   });
+
+  it('affiche le libellé Plein écran, Retour au tableau, Fermer et le sélecteur rapide entre fenêtres', () => {
+    const onNavigate = vi.fn();
+    render(<TestHarness onNavigate={onNavigate} />);
+
+    fireEvent.click(screen.getByText('Open Restaurant'));
+    fireEvent.click(screen.getByText('Open Checkin'));
+
+    // Bouton explicite « Plein écran » dans la barre de titre
+    const integrateBtn = screen.getByRole('button', {
+      name: 'Intégrer Check-in & séjours en plein écran',
+    });
+    expect(integrateBtn).toHaveTextContent('Plein écran');
+
+    // Réduire Restaurant puis le restaurer depuis la barre de navigation rapide de Check-in
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Réduire Restaurant & Room Service',
+      }),
+    );
+    expect(
+      document.querySelector(
+        '[data-slot="floating-window"][data-module-id="restaurant"]',
+      ),
+    ).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Basculer vers Restaurant & Room Service (réduite)',
+      }),
+    );
+    expect(
+      document.querySelector(
+        '[data-slot="floating-window"][data-module-id="restaurant"]',
+      ),
+    ).not.toBeNull();
+
+    // Bouton « Retour au tableau » ferme la fenêtre flottante
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Retour au tableau depuis Restaurant & Room Service',
+      }),
+    );
+    expect(
+      document.querySelector(
+        '[data-slot="floating-window"][data-module-id="restaurant"]',
+      ),
+    ).toBeNull();
+
+    // Bouton « Fermer » dans le pied de fenêtre ferme la dernière fenêtre
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Fermer la fenêtre Check-in & séjours',
+      }),
+    );
+    expect(
+      document.querySelector('[data-slot="floating-window"]'),
+    ).toBeNull();
+  });
 });

@@ -64,4 +64,44 @@ describe('AppTopbar — CH-034 & Fenêtres flottantes', () => {
       document.querySelector('[data-slot="floating-launcher-portal"]'),
     ).toBeNull();
   });
+
+  it("n'affiche pas le bouton Retour si canGoBack est faux ou absent", () => {
+    render(
+      <AppTopbar
+        activeTab="reservations"
+        onLogout={vi.fn()}
+        onOpenMobileNav={vi.fn()}
+        onNavigate={vi.fn()}
+        permissions={null}
+      />,
+    );
+    expect(
+      screen.queryByRole('button', { name: /Retour/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('affiche le bouton Retour avec tooltip vers la vue précédente et appelle onGoBack', () => {
+    const onGoBack = vi.fn();
+    render(
+      <AppTopbar
+        activeTab="reservations"
+        onLogout={vi.fn()}
+        onOpenMobileNav={vi.fn()}
+        onNavigate={vi.fn()}
+        canGoBack
+        previousTabLabel="Tableau de bord"
+        onGoBack={onGoBack}
+        permissions={null}
+      />,
+    );
+
+    const backBtn = screen.getByRole('button', {
+      name: 'Retour vers Tableau de bord',
+    });
+    expect(backBtn).toBeInTheDocument();
+    expect(backBtn).toHaveAttribute('title', 'Retour vers Tableau de bord');
+
+    fireEvent.click(backBtn);
+    expect(onGoBack).toHaveBeenCalledTimes(1);
+  });
 });

@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  ArrowLeft,
   CalendarPlus,
   LogIn,
   Phone,
@@ -86,6 +87,7 @@ export function ReservationContextPanel({
             reservation={reservation}
             today={today}
             permissions={permissions}
+            onClose={onClose}
             onEdit={onEdit}
             onCancel={onCancel}
             onCheckin={onCheckin}
@@ -101,11 +103,12 @@ function PanelBody({
   reservation,
   today,
   permissions,
+  onClose,
   onEdit,
   onCancel,
   onCheckin,
   onNoShow,
-}: Omit<Props, 'onClose' | 'reservation'> & { reservation: Reservation }) {
+}: Omit<Props, 'reservation'> & { reservation: Reservation }) {
   const canWrite = permissions.includes('reservations:write');
   const canDelete = permissions.includes('reservations:delete');
   const canCheckin = permissions.includes('checkin:write');
@@ -152,9 +155,22 @@ function PanelBody({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>
-          {reservation.guest.nom} {reservation.guest.prenom}
-        </DialogTitle>
+        <div className="flex items-center gap-2 pr-8">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onClose}
+            aria-label="Retour"
+            className="-ml-2 h-7 gap-1 px-2 text-xs text-[#1E2D6B] hover:bg-[#FAF8F4]"
+          >
+            <ArrowLeft className="size-3.5 text-[#C29B59]" aria-hidden="true" />
+            <span>Retour</span>
+          </Button>
+          <DialogTitle>
+            {reservation.guest.nom} {reservation.guest.prenom}
+          </DialogTitle>
+        </div>
       </DialogHeader>
 
       <div className="bg-muted/30 flex flex-col gap-2 rounded-lg border p-3">

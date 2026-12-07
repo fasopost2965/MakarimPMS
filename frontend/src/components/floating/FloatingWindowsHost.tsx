@@ -1,6 +1,7 @@
 import { lazy, Suspense, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  ArrowLeft,
   ExternalLink,
   Maximize2,
   Minimize2,
@@ -59,12 +60,14 @@ export interface FloatingWindowsHostProps {
 
 interface FloatingWindowCardProps {
   win: FloatingWindowState;
+  allWindows: FloatingWindowState[];
   permissions: string[] | null;
   userName?: string | null;
   userRole?: string | null;
   onFocus: (id: FloatingModuleId) => void;
   onMove: (id: FloatingModuleId, x: number, y: number) => void;
   onMinimize: (id: FloatingModuleId) => void;
+  onRestore: (id: FloatingModuleId) => void;
   onToggleExpand: (id: FloatingModuleId) => void;
   onIntegrate: (id: FloatingModuleId, tab: Tab) => void;
   onClose: (id: FloatingModuleId) => void;
@@ -73,12 +76,14 @@ interface FloatingWindowCardProps {
 
 function FloatingWindowCard({
   win,
+  allWindows,
   permissions,
   userName,
   userRole,
   onFocus,
   onMove,
   onMinimize,
+  onRestore,
   onToggleExpand,
   onIntegrate,
   onClose,
@@ -86,6 +91,7 @@ function FloatingWindowCard({
 }: FloatingWindowCardProps) {
   const meta = FLOATING_MODULE_MAP[win.id];
   const Icon = meta.icon;
+  const otherWindows = allWindows.filter((w) => w.id !== win.id);
   const dragOriginRef = useRef<{
     mouseX: number;
     mouseY: number;
@@ -229,9 +235,10 @@ function FloatingWindowCard({
             onClick={() => onIntegrate(win.id, meta.tab)}
             title="Intégrer (Plein écran)"
             aria-label={`Intégrer ${meta.title} en plein écran`}
-            className="flex size-7 items-center justify-center rounded-md text-[#E6D2A8] transition-colors hover:bg-white/15 hover:text-white"
+            className="flex h-7 items-center gap-1.5 rounded-md border border-[#E6D2A8]/35 bg-white/10 px-2 text-xs font-medium text-[#E6D2A8] transition-colors hover:bg-white/20 hover:text-white"
           >
-            <ExternalLink className="size-3.5" />
+            <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline">Plein écran</span>
           </button>
 
           <button
@@ -256,6 +263,76 @@ function FloatingWindowCard({
             {renderContent()}
           </Suspense>
         </ErrorBoundary>
+      </div>
+
+      <div
+        data-slot="floating-window-footer"
+        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#E6E0D4] bg-white/95 px-3 py-1.5"
+      >
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onClose(win.id)}
+            aria-label={`Retour au tableau depuis ${meta.title}`}
+            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[#E6E0D4] bg-[#FAF8F4] px-2.5 text-xs font-medium text-[#1E2D6B] transition-colors hover:border-[#1E2D6B]/40 hover:bg-white"
+          >
+            <ArrowLeft className="size-3.5 text-[#C29B59]" aria-hidden="true" />
+            <span>Retour au tableau</span>
+          </button>
+
+          {otherWindows.length > 0 && (
+            <div
+              data-slot="floating-window-switcher"
+              className="flex flex-wrap items-center gap-1 border-l border-[#E6E0D4] pl-1.5"
+            >
+              {otherWindows.map((other) => {
+                const otherMeta = FLOATING_MODULE_MAP[other.id];
+                const OtherIcon = otherMeta.icon;
+                return (
+                  <button
+                    key={other.id}
+                    type="button"
+                    onClick={() =>
+                      other.minimized
+                        ? onRestore(other.id)
+                        : onFocus(other.id)
+                    }
+                    title={
+                      other.minimized
+                        ? `Restaurer ${otherMeta.title}`
+                        : `Basculer vers ${otherMeta.title}`
+                    }
+                    aria-label={
+                      other.minimized
+                        ? `Basculer vers ${otherMeta.title} (réduite)`
+                        : `Basculer vers ${otherMeta.title}`
+                    }
+                    className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E6E0D4] bg-white px-2 text-[11px] font-medium text-[#141C2F] transition-colors hover:border-[#1E2D6B]/40 hover:bg-[#FAF8F4]"
+                  >
+                    <OtherIcon
+                      className="size-3 text-[#1E2D6B]"
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">{otherMeta.shortTitle}</span>
+                    {other.minimized && (
+                      <span className="text-[10px] text-[#8C7242]">•</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onClose(win.id)}
+          aria-label={`Fermer la fenêtre ${meta.title}`}
+          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium text-[#64748B] transition-colors hover:bg-rose-50 hover:text-rose-700"
+        >
+          <X className="size-3.5" aria-hidden="true" />
+          <span>Fermer</span>
+        </button>
       </div>
     </section>
   );
@@ -286,12 +363,14 @@ export function FloatingWindowsHost({
         <FloatingWindowCard
           key={win.id}
           win={win}
+          allWindows={windows}
           permissions={permissions}
           userName={userName}
           userRole={userRole}
           onFocus={onFocus}
           onMove={onMove}
           onMinimize={onMinimize}
+          onRestore={onRestore}
           onToggleExpand={onToggleExpand}
           onIntegrate={onIntegrate}
           onClose={onClose}

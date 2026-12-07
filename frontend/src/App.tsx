@@ -184,19 +184,57 @@ export type Tab =
   | 'my-activity';
 type AuthScreen = 'login' | 'forgot-password';
 
+const MAX_TAB_HISTORY = 20;
+
 // Coquille applicative : sidebar repliable (navigation principale) + topbar
 // (titre de page, pointage self-service, déconnexion). Pas de routeur —
 // sera introduit avec le module core (layout/routing), voir
 // docs/plan-execution-claude-code.md §1 ; un simple switch d'onglet suffit
 // tant qu'il n'y a pas d'URL profonde à adresser.
 function App() {
-  const [tab, setTab] = useState<Tab>('dashboard');
+  const [navState, setNavState] = useState<{ tab: Tab; history: Tab[] }>({
+    tab: 'dashboard',
+    history: [],
+  });
+  const { tab, history: tabHistory } = navState;
+
+  const navigateToTab = useCallback((nextTab: Tab) => {
+    setNavState((prev) => {
+      if (prev.tab === nextTab) return prev;
+      return {
+        tab: nextTab,
+        history: [...prev.history, prev.tab].slice(-MAX_TAB_HISTORY),
+      };
+    });
+  }, []);
+
   const [navigationIntent, setNavigationIntent] =
     useState<NavigationIntent | null>(null);
-  const handleNavigateIntent = useCallback((intent: NavigationIntent) => {
-    setTab(intent.tab);
-    setNavigationIntent(intent);
+  const handleGoBack = useCallback(() => {
+    setNavState((prev) => {
+      if (prev.history.length === 0) return prev;
+      const previousTab = prev.history[prev.history.length - 1];
+      return {
+        tab: previousTab,
+        history: prev.history.slice(0, -1),
+      };
+    });
+    setNavigationIntent(null);
   }, []);
+
+  const previousTab =
+    tabHistory.length > 0 ? tabHistory[tabHistory.length - 1] : null;
+  const previousTabLabel = previousTab
+    ? NAV_ITEMS.find((item) => item.tab === previousTab)?.label
+    : undefined;
+
+  const handleNavigateIntent = useCallback(
+    (intent: NavigationIntent) => {
+      navigateToTab(intent.tab);
+      setNavigationIntent(intent);
+    },
+    [navigateToTab],
+  );
   const clearNavigationIntent = useCallback(() => {
     setNavigationIntent(null);
   }, []);
@@ -271,6 +309,7 @@ function App() {
       setPermissions(null);
       setCurrentUser(null);
       setNavigationIntent(null);
+      setNavState({ tab: 'dashboard', history: [] });
       closeAllFloating();
     });
   }, [closeAllFloating]);
@@ -327,7 +366,9 @@ function App() {
         const firstVisible = NAV_ITEMS.find(
           (item) => !item.permission || permissions.includes(item.permission),
         );
-        if (firstVisible) setTab(firstVisible.tab);
+        if (firstVisible) {
+          setNavState({ tab: firstVisible.tab, history: [] });
+        }
       }
     }
   }
@@ -345,6 +386,7 @@ function App() {
     setPermissions(null);
     setCurrentUser(null);
     setNavigationIntent(null);
+    setNavState({ tab: 'dashboard', history: [] });
     floating.closeAll();
   }
 
@@ -391,7 +433,7 @@ function App() {
     <div className="flex h-screen">
       <AppSidebar
         activeTab={tab}
-        onNavigate={setTab}
+        onNavigate={navigateToTab}
         collapsed={sidebarCollapsed}
         onToggleCollapsed={() => setSidebarCollapsed((c) => !c)}
         mobileOpen={mobileNavOpen}
@@ -404,8 +446,11 @@ function App() {
           activeTab={tab}
           onLogout={handleLogout}
           onOpenMobileNav={() => setMobileNavOpen(true)}
-          onNavigate={setTab}
+          onNavigate={navigateToTab}
           onNavigateIntent={handleNavigateIntent}
+          canGoBack={tabHistory.length > 0}
+          previousTabLabel={previousTabLabel}
+          onGoBack={handleGoBack}
           permissions={permissions}
           onOpenFloating={floating.openWindow}
           openFloatingIds={floating.windows.map((w) => w.id)}
@@ -418,7 +463,10 @@ function App() {
                   PHASE_11_FRONTEND_QUALITE.md §4.5). resetKey=tab : changer
                   d'onglet réarme automatiquement la limite, même sans passer
                   par le bouton « Revenir au tableau de bord ». */}
-              <ErrorBoundary resetKey={tab} onReset={() => setTab('dashboard')}>
+              <ErrorBoundary
+                resetKey={tab}
+                onReset={() => navigateToTab('dashboard')}
+              >
                 {/* CH-030 — état de chargement explicite pendant le
                     téléchargement du chunk de l'onglet (EXIGENCES_UX.md :
                     jamais un écran blanc), même patron textuel que les états
@@ -439,7 +487,7 @@ function App() {
                     <>
                       {tab === 'dashboard' && (
                         <DashboardPage
-                          onNavigate={setTab}
+                          onNavigate={navigateToTab}
                           permissions={permissions}
                           userName={currentUser?.nom}
                           userRole={currentUser?.role}
@@ -463,13 +511,13 @@ function App() {
                       {tab === 'checkin' && (
                         <CheckinPage
                           permissions={permissions}
-                          onNavigate={setTab}
+                          onNavigate={navigateToTab}
                         />
                       )}
                       {tab === 'housekeeping' && (
                         <HousekeepingPage
                           permissions={permissions}
-                          onNavigate={setTab}
+                          onNavigate={navigateToTab}
                           navigationIntent={navigationIntent}
                           onClearNavigationIntent={clearNavigationIntent}
                         />
@@ -529,7 +577,7 @@ function App() {
         onToggleExpand={floating.toggleExpandWindow}
         onIntegrate={(id, targetTab) => {
           floating.closeWindow(id);
-          setTab(targetTab);
+          navigateToTab(targetTab);
         }}
         onClose={floating.closeWindow}
       />

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AppWindow, KeyRound, LogOut, Menu, Plus } from 'lucide-react';
+import { AppWindow, ArrowLeft, KeyRound, LogOut, Menu, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { AttendanceWidget } from '@/features/hr/components/AttendanceWidget';
 import {
@@ -21,6 +21,9 @@ interface Props {
   onOpenMobileNav: () => void;
   onNavigate: (tab: Tab) => void;
   onNavigateIntent?: (intent: NavigationIntent) => void;
+  canGoBack?: boolean;
+  previousTabLabel?: string;
+  onGoBack?: () => void;
   permissions: string[] | null;
   onOpenFloating?: (id: FloatingModuleId) => void;
   openFloatingIds?: FloatingModuleId[];
@@ -32,6 +35,9 @@ export function AppTopbar({
   onOpenMobileNav,
   onNavigate,
   onNavigateIntent,
+  canGoBack = false,
+  previousTabLabel,
+  onGoBack,
   permissions,
   onOpenFloating,
   openFloatingIds = [],
@@ -102,6 +108,22 @@ export function AppTopbar({
         >
           <Menu />
         </Button>
+        {canGoBack && onGoBack && (
+          <button
+            type="button"
+            onClick={onGoBack}
+            title={
+              previousTabLabel ? `Retour vers ${previousTabLabel}` : 'Retour'
+            }
+            aria-label={
+              previousTabLabel ? `Retour vers ${previousTabLabel}` : 'Retour'
+            }
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-[#E6E0D4] bg-white/90 px-2.5 text-xs font-medium text-[#1E2D6B] transition-colors hover:border-[#1E2D6B]/40 hover:bg-[#FAF8F4]"
+          >
+            <ArrowLeft className="size-3.5 text-[#C29B59]" aria-hidden="true" />
+            <span className="hidden sm:inline">Retour</span>
+          </button>
+        )}
         <div className="min-w-0">
           {categoryLabel && (
             <p className="text-[#8C7242] hidden truncate text-[10.5px] leading-3 font-semibold tracking-[0.06em] uppercase sm:block">

@@ -1,4 +1,17 @@
+import { notifyApiError } from './app-notifications';
 import { clearLoggedInHint, getCsrfToken, setCsrfToken } from './token-storage';
+
+export interface ApiRequestOptions extends RequestInit {
+  /** Désactive l'émission automatique d'une notification (toast/popup) en cas d'erreur API ou réseau. */
+  silent?: boolean;
+}
+
+function isAbortError(error: unknown): boolean {
+  if (typeof DOMException !== 'undefined' && error instanceof DOMException) {
+    return error.name === 'AbortError';
+  }
+  return error instanceof Error && error.name === 'AbortError';
+}
 
 // MX-002A — avant cette classe, apiRequest ne préservait que `body.message`
 // sur une erreur HTTP : toute donnée métier structurée renvoyée par le
@@ -131,9 +144,11 @@ async function refreshAccessToken(): Promise<boolean> {
 
 export async function apiRequest<T>(
   path: string,
-  init?: RequestInit,
+  init?: ApiRequestOptions,
   _retried = false,
 ): Promise<T> {
+  const { silent = false, ...fetchInit } = init ?? {};
+
   // Les routes publiques du module auth (login, refresh, forgot/reset-
   // password, roles-actifs) ne doivent jamais déclencher une tentative de
   // refresh sur un 401 (ex. mauvais mot de passe) — l'erreur réelle doit
@@ -145,23 +160,35 @@ export async function apiRequest<T>(
   // jamais recevoir un Content-Type imposé manuellement — fetch calcule
   // lui-même l'en-tête exact (avec la boundary) à partir du FormData. Fixer
   // 'application/json' ici casserait silencieusement tout upload de fichier.
-  const isFormData = init?.body instanceof FormData;
+  const isFormData = fetchInit.body instanceof FormData;
 
-  const res = await fetch(`${API_URL}${path}`, {
-    ...init,
-    // CH-026(e) — les cookies d'authentification httpOnly ne partent que si
-    // le navigateur y est explicitement autorisé sur une requête
-    // cross-origin (frontend et backend sur des origines distinctes en dev
-    // comme en prod, voir docs/operations/CH-026E_DEPLOIEMENT_DOMAINE.md).
-    credentials: 'include',
-    headers: {
-      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
-      ...(needsCsrfHeader(init?.method)
-        ? { 'X-CSRF-Token': getCsrfToken() ?? '' }
-        : {}),
-      ...init?.headers,
-    },
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      ...fetchInit,
+      // CH-026(e) — les cookies d'authentification httpOnly ne partent que si
+      // le navigateur y est explicitement autorisé sur une requête
+      // cross-origin (frontend et backend sur des origines distinctes en dev
+      // comme en prod, voir docs/operations/CH-026E_DEPLOIEMENT_DOMAINE.md).
+      credentials: 'include',
+      headers: {
+        ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+        ...(needsCsrfHeader(fetchInit.method)
+          ? { 'X-CSRF-Token': getCsrfToken() ?? '' }
+          : {}),
+        ...fetchInit.headers,
+      },
+    });
+  } catch (error) {
+    if (!silent && !isAbortError(error)) {
+      notifyApiError(
+        0,
+        'Impossible de joindre le serveur MakarimPMS. Vérifiez votre connexion réseau.',
+        path,
+      );
+    }
+    throw error;
+  }
 
   if (res.status === 401 && !isAuthEndpoint && !_retried) {
     refreshPromise ??= refreshAccessToken().finally(() => {
@@ -173,11 +200,19 @@ export async function apiRequest<T>(
     }
     clearLoggedInHint();
     authFailureListener?.();
-    throw new Error('Session expirée, veuillez vous reconnecter.');
+    const expiredMessage = 'Session expirée, veuillez vous reconnecter.';
+    if (!silent) {
+      notifyApiError(401, expiredMessage, path);
+    }
+    throw new Error(expiredMessage);
   }
 
   if (!res.ok) {
-    throw await parseErrorBody(res);
+    const apiError = await parseErrorBody(res);
+    if (!silent) {
+      notifyApiError(apiError.status, apiError.message, path);
+    }
+    throw apiError;
   }
 
   // NestJS envoie un corps vide (pas le littéral "null") aussi bien pour un
@@ -200,7 +235,7 @@ export async function apiRequest<T>(
 // propre cookie httpOnly, plus par un corps de requête explicite.
 export async function logoutRequest(): Promise<void> {
   try {
-    await apiRequest<void>('/auth/logout', { method: 'POST' });
+    await apiRequest<void>('/auth/logout', { method: 'POST', silent: true });
   } catch {
     // Ignoré volontairement — voir commentaire ci-dessus.
   }
@@ -213,11 +248,29 @@ export async function logoutRequest(): Promise<void> {
 export async function apiRequestBlob(
   path: string,
   filename: string,
+  options?: { silent?: boolean },
 ): Promise<void> {
-  const res = await fetch(`${API_URL}${path}`, { credentials: 'include' });
+  const silent = options?.silent ?? false;
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, { credentials: 'include' });
+  } catch (error) {
+    if (!silent && !isAbortError(error)) {
+      notifyApiError(
+        0,
+        'Impossible de télécharger le document. Vérifiez votre connexion réseau.',
+        path,
+      );
+    }
+    throw error;
+  }
 
   if (!res.ok) {
-    throw await parseErrorBody(res);
+    const apiError = await parseErrorBody(res);
+    if (!silent) {
+      notifyApiError(apiError.status, apiError.message, path);
+    }
+    throw apiError;
   }
 
   const blob = await res.blob();
