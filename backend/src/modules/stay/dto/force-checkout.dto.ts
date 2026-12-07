@@ -14,8 +14,8 @@ export class ForceCheckoutDto {
 
   @ValidateIf((o: ForceCheckoutDto) => o.force === true)
   @IsString()
-  @MinLength(10, {
-    message: 'Le motif doit contenir au moins 10 caractères.',
+  @MinLength(3, {
+    message: 'Le motif doit contenir au moins 3 caractères.',
   })
   motif?: string;
 

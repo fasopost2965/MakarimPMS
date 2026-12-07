@@ -6,7 +6,7 @@ export class ChangeRoomDto {
   newRoomId: number;
 
   @IsString()
-  @MinLength(10)
+  @MinLength(3)
   motif: string;
 
   // DESIGN-009B — fingerprint renvoyé par POST /stays/:id/change-room/preview,

@@ -68,16 +68,7 @@ export function BillingPage({ permissions }: Props) {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[1700px] flex-col gap-4 p-4 sm:p-6">
-      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-        <p className="text-muted-foreground text-[11px] font-bold tracking-[0.03em] uppercase">
-          Exploitation hôtel
-        </p>
-        <h1 className="truncate text-xl font-extrabold tracking-[-0.01em]">
-          Facturation
-        </h1>
-      </div>
-
+    <div className="mx-auto flex w-full max-w-[1700px] flex-col gap-5 p-4 sm:p-6">
       <BillingKpiStrip
         kpis={kpis}
         loading={kpisLoading}

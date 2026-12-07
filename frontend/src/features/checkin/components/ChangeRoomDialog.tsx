@@ -10,6 +10,10 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  MOTIF_PRESETS,
+  QuickMotifChips,
+} from '@/components/shared/QuickMotifChips';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ApiError } from '@/lib/api-client';
 import { previewChangeRoom } from '../api';
@@ -261,11 +265,17 @@ function MotifSection({
 }) {
   return (
     <section className="grid gap-2">
-      <Label htmlFor="change-room-motif">Motif (minimum 10 caractères)</Label>
+      <Label htmlFor="change-room-motif">Motif du changement</Label>
+      <QuickMotifChips
+        presets={MOTIF_PRESETS.changeRoom}
+        value={motif}
+        onSelect={onChange}
+      />
       <Input
         id="change-room-motif"
         value={motif}
         onChange={(e) => onChange(e.target.value)}
+        placeholder="Choisir un motif rapide ou saisir…"
         disabled={disabled}
         required
       />
@@ -444,7 +454,7 @@ export function ChangeRoomDialog({
   const selectedRoom =
     candidateRooms.find((room) => room.id === newRoomId) ?? null;
 
-  const isSelectionValid = selectedRoom !== null && motif.trim().length >= 10;
+  const isSelectionValid = selectedRoom !== null && motif.trim().length >= 3;
 
   // DESIGN-009B — seule la traduction CHANGE_ROOM_PREVIEW_STALE porte un
   // aperçu de remplacement (`.preview`) : une fois qu'un nouvel aperçu a été

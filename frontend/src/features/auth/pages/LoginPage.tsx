@@ -129,16 +129,9 @@ export function LoginPage({
     roles.some((r) => r.nom === espace.roleName),
   );
 
-  // Le formulaire n'apparaît qu'après sélection d'un espace — sauf si
-  // aucun espace n'est disponible UNE FOIS les rôles chargés (`rolesLoaded`)
-  // : dans ce cas, aucune sélection n'est possible, le formulaire reste
-  // donc directement accessible plutôt que de bloquer la connexion derrière
-  // une étape impossible à franchir. Avant que les rôles n'aient résolu,
-  // `espacesDisponibles` est vide sans qu'on sache encore s'il le restera —
-  // le formulaire ne doit donc pas s'afficher prématurément (voir le
-  // commentaire sur `rolesLoaded` plus haut).
-  const showForm =
-    selectedEspace !== null || (rolesLoaded && espacesDisponibles.length === 0);
+  // Formulaire immédiatement accessible sans clic préalable sur un espace
+  // (les espaces à gauche restent cliquables pour info visuelle).
+  const showForm = true;
   const selected = espacesDisponibles.find(
     (e) => e.roleName === selectedEspace,
   );

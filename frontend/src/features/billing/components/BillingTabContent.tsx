@@ -3,6 +3,10 @@ import { ArrowRightLeft, Download, Plus, Printer, Send } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+  MOTIF_PRESETS,
+  QuickMotifChips,
+} from '@/components/shared/QuickMotifChips';
 import { toastManager } from '@/components/ui/toast';
 import {
   listFoliosByStay,
@@ -606,10 +610,15 @@ export function BillingTabContent({
                       <div className="mt-2 w-full basis-full">
                         {avoirInvoiceId === invoice.id ? (
                           <div className="flex flex-col gap-2">
+                            <QuickMotifChips
+                              presets={MOTIF_PRESETS.billing}
+                              value={avoirMotif}
+                              onSelect={setAvoirMotif}
+                            />
                             <Input
                               value={avoirMotif}
                               onChange={(e) => setAvoirMotif(e.target.value)}
-                              placeholder="Motif de l’avoir (minimum 10 caractères)"
+                              placeholder="Choisir un motif rapide ou saisir le motif de l’avoir…"
                               aria-label="Motif de l’avoir"
                               disabled={avoirSubmitting}
                             />
@@ -619,7 +628,7 @@ export function BillingTabContent({
                                 size="sm"
                                 variant="destructive"
                                 disabled={
-                                  avoirMotif.trim().length < 10 ||
+                                  avoirMotif.trim().length < 3 ||
                                   avoirSubmitting
                                 }
                                 onClick={() =>

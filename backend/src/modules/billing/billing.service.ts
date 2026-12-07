@@ -43,6 +43,7 @@ import {
   resolveTauxTvaForLineType,
 } from './utils/invoice-calc';
 import { buildInvoicePdf, InvoicePdfFormat } from './utils/invoice.pdf';
+import { resolveHotelLogoDataUri } from '../../common/pdf/makarim-pdf-theme';
 import { FactureEnvoiDemandeEvent } from './events/facture-envoi-demande.event';
 
 // CH-050 suite — durée de vie d'un lien de téléchargement de facture
@@ -787,6 +788,7 @@ export class BillingService {
         folio: {
           include: {
             lignes: true,
+            payments: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' } },
             stay: {
               include: { guest: true, room: { include: { roomType: true } } },
             },
@@ -797,6 +799,7 @@ export class BillingService {
             folio: {
               include: {
                 lignes: true,
+                payments: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' } },
                 stay: {
                   include: {
                     guest: true,
@@ -827,6 +830,7 @@ export class BillingService {
             tauxTva: l.tauxTva.toString(),
             annulee: l.annulee,
             type: l.type,
+            createdAt: l.createdAt,
           }));
         })
       : invoice.folio.lignes.map((l) => ({
@@ -835,6 +839,7 @@ export class BillingService {
           tauxTva: l.tauxTva.toString(),
           annulee: l.annulee,
           type: l.type,
+          createdAt: l.createdAt,
         }));
 
     return buildInvoicePdf({
@@ -851,7 +856,7 @@ export class BillingService {
         email: hotelConfig.email,
         siteWeb: hotelConfig.siteWeb,
         categorieEtoiles: hotelConfig.categorieEtoiles,
-        logoUrl: hotelConfig.logoUrl,
+        logoUrl: resolveHotelLogoDataUri(hotelConfig.logoUrl),
       },
       guest: invoice.company
         ? {
@@ -897,6 +902,19 @@ export class BillingService {
         statut: invoice.statut,
       },
       lignes,
+      payments: isConsolidated
+        ? invoice.folioLinks.flatMap((link) =>
+            link.folio.payments.map((p) => ({
+              date: p.createdAt,
+              moyen: p.moyen,
+              montant: p.montant.toString(),
+            })),
+          )
+        : invoice.folio.payments.map((p) => ({
+            date: p.createdAt,
+            moyen: p.moyen,
+            montant: p.montant.toString(),
+          })),
       format,
     });
   }

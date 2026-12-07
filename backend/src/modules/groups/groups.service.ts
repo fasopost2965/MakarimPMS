@@ -39,6 +39,7 @@ import {
   buildNominativeGroupInvoicePdf,
   NominativeGroupBeneficiaryRow,
 } from './utils/nominative-group-invoice.pdf';
+import { resolveHotelLogoDataUri } from '../../common/pdf/makarim-pdf-theme';
 
 const GROUP_DETAIL_INCLUDE = {
   company: true,
@@ -978,6 +979,7 @@ export class GroupsService {
         telephone: hotelConfig.telephone,
         email: hotelConfig.email,
         categorieEtoiles: hotelConfig.categorieEtoiles,
+        logoUrl: resolveHotelLogoDataUri(hotelConfig.logoUrl),
       },
       group: {
         code: group.code,

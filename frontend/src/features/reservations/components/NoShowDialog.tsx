@@ -9,6 +9,10 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  MOTIF_PRESETS,
+  QuickMotifChips,
+} from '@/components/shared/QuickMotifChips';
 import type { Reservation } from '../types';
 
 interface Props {
@@ -52,19 +56,22 @@ export function NoShowDialog({
               : undefined
           }
         />
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-2">
           <Label htmlFor="no-show-motif">Motif</Label>
+          <QuickMotifChips
+            presets={MOTIF_PRESETS.noShow}
+            value={motif}
+            onSelect={setMotif}
+          />
           <Input
             id="no-show-motif"
             value={motif}
             onChange={(event) => setMotif(event.target.value)}
-            minLength={10}
+            placeholder="Choisir un motif rapide ci-dessus ou saisir…"
+            minLength={3}
             required
             disabled={submitting}
           />
-          <p className="text-muted-foreground text-xs">
-            10 caractères minimum.
-          </p>
         </div>
         {error && (
           <Alert
@@ -85,7 +92,7 @@ export function NoShowDialog({
           <Button
             type="button"
             variant="destructive"
-            disabled={submitting || motif.trim().length < 10}
+            disabled={submitting || motif.trim().length < 3}
             onClick={onConfirm}
           >
             {submitting ? 'Enregistrement…' : 'Confirmer le no-show'}

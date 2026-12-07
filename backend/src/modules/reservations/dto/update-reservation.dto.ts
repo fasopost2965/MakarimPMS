@@ -79,6 +79,6 @@ export class UpdateReservationDto {
   @ValidateIf((o: UpdateReservationDto) => o.prixTotalFinal !== undefined)
   @IsString()
   @IsNotEmpty()
-  @MinLength(10)
+  @MinLength(3)
   motifAjustement?: string;
 }

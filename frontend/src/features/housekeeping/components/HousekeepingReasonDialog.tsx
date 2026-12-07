@@ -10,6 +10,10 @@ import {
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
+import {
+  MOTIF_PRESETS,
+  QuickMotifChips,
+} from '@/components/shared/QuickMotifChips';
 
 interface Props {
   open: boolean;
@@ -40,7 +44,7 @@ export function HousekeepingReasonDialog({
 }: Props) {
   const [motif, setMotif] = useState('');
 
-  const isValid = motif.trim().length >= 10 && !blockedReason;
+  const isValid = motif.trim().length >= 3 && !blockedReason;
 
   function handleConfirm() {
     if (!isValid) return;
@@ -73,11 +77,17 @@ export function HousekeepingReasonDialog({
             </p>
           )}
           <div className="grid gap-2">
-            <Label htmlFor="reason">Motif (minimum 10 caractères)</Label>
+            <Label htmlFor="reason">Motif</Label>
+            <QuickMotifChips
+              presets={MOTIF_PRESETS.housekeeping}
+              value={motif}
+              onSelect={setMotif}
+            />
             <Input
               id="reason"
               value={motif}
               onChange={(e) => setMotif(e.target.value)}
+              placeholder="Choisir un motif rapide ou saisir…"
               disabled={submitting}
             />
           </div>

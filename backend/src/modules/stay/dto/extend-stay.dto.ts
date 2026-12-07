@@ -8,6 +8,6 @@ export class ExtendStayDto {
   nouvelleDateCheckoutPrevue: string;
 
   @IsString()
-  @MinLength(10)
+  @MinLength(3)
   motif: string;
 }

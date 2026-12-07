@@ -10,6 +10,10 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  MOTIF_PRESETS,
+  QuickMotifChips,
+} from '@/components/shared/QuickMotifChips';
 import { ApiError } from '@/lib/api-client';
 import { createExtensionDeposit } from '../api';
 import type { Stay } from '../types';
@@ -272,7 +276,7 @@ export function ExtendStayDialog({
 
   const isDateValid =
     nouvelleDate.length > 0 && !!dateActuelle && nouvelleDate > dateActuelle;
-  const isMotifValid = motif.trim().length >= 10;
+  const isMotifValid = motif.trim().length >= 3;
   const canConfirm = isDateValid && isMotifValid && !submitting;
 
   // GL-003B — état local du bouton "Encaisser le montant requis"
@@ -372,13 +376,17 @@ export function ExtendStayDialog({
             </div>
 
             <div className="grid gap-2">
-              <Label htmlFor="extend-motif">
-                Motif (minimum 10 caractères)
-              </Label>
+              <Label htmlFor="extend-motif">Motif de la prolongation</Label>
+              <QuickMotifChips
+                presets={MOTIF_PRESETS.stayExtend}
+                value={motif}
+                onSelect={setMotif}
+              />
               <Input
                 id="extend-motif"
                 value={motif}
                 onChange={(e) => setMotif(e.target.value)}
+                placeholder="Choisir un motif rapide ou saisir…"
                 disabled={submitting}
                 required
               />

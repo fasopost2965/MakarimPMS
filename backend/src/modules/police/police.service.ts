@@ -6,6 +6,7 @@ import { StayService } from '../stay/stay.service';
 import { ParametersService } from '../parameters/parameters.service';
 import { UpsertPoliceRecordDto } from './dto/upsert-police-record.dto';
 import { buildPoliceRecordPdf } from './utils/police-record.pdf';
+import { resolveHotelLogoDataUri } from '../../common/pdf/makarim-pdf-theme';
 
 // Lot B3 (DGSN Maroc 1-to-N) — gestion de la fiche principale (POST /police/:stayId,
 // 100 % rétrocompatible) ET des co-occupants (GET/POST /police/:stayId/records,
@@ -244,6 +245,7 @@ export class PoliceService {
         identifiantFiscal: hotelConfig.identifiantFiscal,
         rc: hotelConfig.rc,
         categorieEtoiles: hotelConfig.categorieEtoiles,
+        logoUrl: resolveHotelLogoDataUri(hotelConfig.logoUrl),
       },
       guest: {
         nom: displayNom,

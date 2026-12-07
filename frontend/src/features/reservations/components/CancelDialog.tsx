@@ -9,6 +9,10 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  MOTIF_PRESETS,
+  QuickMotifChips,
+} from '@/components/shared/QuickMotifChips';
 import type { Reservation } from '../types';
 
 interface Props {
@@ -51,19 +55,22 @@ export function CancelDialog({
               : undefined
           }
         />
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-2">
           <Label htmlFor="cancel-motif">Motif de l’annulation</Label>
+          <QuickMotifChips
+            presets={MOTIF_PRESETS.reservationCancel}
+            value={motif}
+            onSelect={setMotif}
+          />
           <Input
             id="cancel-motif"
             value={motif}
             onChange={(event) => setMotif(event.target.value)}
-            minLength={10}
+            placeholder="Choisir un motif rapide ci-dessus ou saisir…"
+            minLength={3}
             required
             disabled={cancelling}
           />
-          <p className="text-muted-foreground text-xs">
-            10 caractères minimum.
-          </p>
         </div>
         {error && (
           <Alert
@@ -84,7 +91,7 @@ export function CancelDialog({
           <Button
             type="button"
             variant="destructive"
-            disabled={cancelling || motif.trim().length < 10}
+            disabled={cancelling || motif.trim().length < 3}
             onClick={onConfirm}
           >
             {cancelling ? 'Annulation…' : 'Confirmer l’annulation'}

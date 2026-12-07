@@ -125,11 +125,12 @@ const ACTION_LABEL: Record<string, string> = {
   GROUP_CHECKOUT: 'Check-out groupé',
   BUSINESS_DAY_OPENED: 'Journée ouverte',
   BUSINESS_DAY_CLOSED: 'Journée clôturée',
-  NIGHT_AUDIT_STARTED: 'Night Audit démarré',
-  NIGHT_AUDIT_POSTING_COMPLETED: 'Posting Night Audit',
-  NIGHT_AUDIT_RECONCILED: 'Réconciliation Night Audit',
+  NIGHT_AUDIT_STARTED: 'Audit de nuit démarré',
+  NIGHT_AUDIT_POSTING_COMPLETED: 'Clôture des nuitées',
+  NIGHT_AUDIT_RECONCILED: 'Audit de nuit réconcilié',
+  NIGHT_AUDIT_RECONCILED_WITH_WARNINGS: 'Audit réconcilié (alertes)',
   NIGHT_AUDIT_WARNING_ACKNOWLEDGED: 'Avertissement acquitté',
-  NIGHT_AUDIT_COMPLETED: 'Clôture Night Audit',
+  NIGHT_AUDIT_COMPLETED: 'Clôture audit de nuit',
   MARK_NO_SHOW: 'No-show',
 };
 
