@@ -83,7 +83,7 @@ describe('RestaurantPage (F11)', () => {
     });
   });
 
-  it('ajoute une note restaurant au séjour sélectionné', async () => {
+  it('ajoute un extra libre personnalisé avec quantité au séjour sélectionné', async () => {
     const user = userEvent.setup();
     vi.mocked(listStaysInHouse).mockResolvedValue([
       mockStay({ stayId: 42, roomNumber: '107' }),
@@ -91,8 +91,8 @@ describe('RestaurantPage (F11)', () => {
     vi.mocked(addRestaurantCharge).mockResolvedValue({
       id: 99,
       folioId: 5,
-      libelle: 'Dîner',
-      montant: '150.00',
+      libelle: '2 × Plateau marocain',
+      montant: '300.00',
       annulee: false,
       createdAt: new Date().toISOString(),
     });
@@ -104,17 +104,30 @@ describe('RestaurantPage (F11)', () => {
     );
 
     await user.click(screen.getByRole('button', { name: 'Ajouter une note' }));
-    await user.type(screen.getByLabelText('Libellé'), 'Dîner');
-    fireEvent.change(screen.getByLabelText('Montant (MAD)'), {
+    await user.type(
+      screen.getByLabelText("Libellé de l'extra"),
+      'Plateau marocain',
+    );
+    fireEvent.change(screen.getByLabelText('Prix unitaire (MAD)'), {
       target: { value: '150' },
     });
+    await user.click(
+      screen.getByRole('button', {
+        name: "Augmenter la quantité de l'extra libre",
+      }),
+    );
+
+    expect(screen.getByTestId('charge-amount-preview')).toHaveTextContent(
+      /300,00\s*MAD/,
+    );
+
     await user.click(screen.getByRole('button', { name: 'Ajouter au folio' }));
 
     await waitFor(() => {
       expect(addRestaurantCharge).toHaveBeenCalledWith({
         stayId: 42,
-        libelle: 'Dîner',
-        montant: '150',
+        libelle: '2 × Plateau marocain',
+        montant: '300.00',
         commentaire: undefined,
       });
     });
@@ -211,7 +224,7 @@ describe('RestaurantPage (F11)', () => {
     ).toBeInTheDocument();
   });
 
-  it('pré-remplit le formulaire avec un raccourci Mini-POS 1-clic et permet la surcharge du montant', async () => {
+  it('filtre par catégorie, coche plusieurs articles avec quantité et prix modifiable puis impute au folio', async () => {
     const user = userEvent.setup();
     vi.mocked(listStaysInHouse).mockResolvedValue([
       mockStay({ stayId: 12, roomNumber: '304', guestName: 'Nadia Idrissi' }),
@@ -219,8 +232,8 @@ describe('RestaurantPage (F11)', () => {
     vi.mocked(addRestaurantCharge).mockResolvedValue({
       id: 100,
       folioId: 9,
-      libelle: 'Dîner Palace',
-      montant: '295',
+      libelle: '2 × Thé à la menthe',
+      montant: '60.00',
       annulee: false,
       createdAt: new Date().toISOString(),
     });
@@ -232,34 +245,81 @@ describe('RestaurantPage (F11)', () => {
     );
 
     await user.click(screen.getByRole('button', { name: 'Ajouter une note' }));
-    await user.click(
-      screen.getByRole('button', { name: /Dîner Palace\s*260 MAD/i }),
-    );
 
-    expect(screen.getByLabelText('Libellé')).toHaveValue('Dîner Palace');
-    expect(screen.getByLabelText('Montant (MAD)')).toHaveValue(260);
-    expect(screen.getByTestId('charge-amount-preview')).toHaveTextContent(
-      /260,00\s*MAD/,
-    );
-
-    // Surcharge manuelle du montant
-    fireEvent.change(screen.getByLabelText('Montant (MAD)'), {
-      target: { value: '295' },
+    // Filtrage par puce "Boissons"
+    const filterGroup = screen.getByRole('group', {
+      name: 'Filtrer par catégorie',
     });
-    expect(screen.getByTestId('charge-amount-preview')).toHaveTextContent(
-      /295,00\s*MAD/,
+    await user.click(within(filterGroup).getByRole('button', { name: 'Boissons' }));
+
+    expect(screen.getByLabelText('Thé à la menthe')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Tajine marocain')).not.toBeInTheDocument();
+
+    // Coche Thé à la menthe, quantité -> 2, surcharge prix unitaire -> 30 MAD
+    await user.click(screen.getByLabelText('Thé à la menthe'));
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Augmenter la quantité de Thé à la menthe',
+      }),
     );
+    fireEvent.change(
+      screen.getByLabelText('Prix unitaire (MAD) — Thé à la menthe'),
+      { target: { value: '30' } },
+    );
+
+    // Changement de catégorie via liste déroulante vers "Snack & Fast-Food"
+    await user.selectOptions(screen.getByLabelText('Catégorie'), 'snack');
+    expect(screen.getByLabelText('Burger Halal')).toBeInTheDocument();
+    await user.click(screen.getByLabelText('Burger Halal'));
+
+    // Vérification du récapitulatif : 2 × 30 = 60 + 95 = 155,00 MAD
+    const summary = screen.getByTestId('charge-amount-preview');
+    expect(summary).toHaveTextContent('Chambre 304');
+    expect(summary).toHaveTextContent('Nadia Idrissi');
+    expect(summary).toHaveTextContent('2 × Thé à la menthe');
+    expect(summary).toHaveTextContent('Burger Halal');
+    expect(summary).toHaveTextContent(/155,00\s*MAD/);
 
     await user.click(screen.getByRole('button', { name: 'Ajouter au folio' }));
 
     await waitFor(() => {
-      expect(addRestaurantCharge).toHaveBeenCalledWith({
+      expect(addRestaurantCharge).toHaveBeenCalledTimes(2);
+      expect(addRestaurantCharge).toHaveBeenNthCalledWith(1, {
         stayId: 12,
-        libelle: 'Dîner Palace',
-        montant: '295',
+        libelle: '2 × Thé à la menthe',
+        montant: '60.00',
+        commentaire: undefined,
+      });
+      expect(addRestaurantCharge).toHaveBeenNthCalledWith(2, {
+        stayId: 12,
+        libelle: 'Burger Halal',
+        montant: '95.00',
         commentaire: undefined,
       });
     });
+  });
+
+  it('permet la sélection rapide depuis la liste déroulante des articles', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listStaysInHouse).mockResolvedValue([
+      mockStay({ stayId: 15, roomNumber: '208', guestName: 'Omar Tazi' }),
+    ]);
+
+    render(<RestaurantPage />);
+
+    await waitFor(() =>
+      expect(screen.getByText('Chambre 208')).toBeInTheDocument(),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Ajouter une note' }));
+
+    const quickSelect = screen.getByLabelText("Sélection rapide d'un article");
+    await user.selectOptions(quickSelect, 'tajine-marocain');
+
+    expect(screen.getByLabelText('Tajine marocain')).toBeChecked();
+    expect(screen.getByTestId('charge-amount-preview')).toHaveTextContent(
+      /160,00\s*MAD/,
+    );
   });
 
   it('affiche le rapport du jour avec grand total, sous-totaux et permet de corriger une note', async () => {

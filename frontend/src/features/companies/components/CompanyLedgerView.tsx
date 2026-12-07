@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -67,6 +68,27 @@ const MOYEN_B2B: Array<{ value: MoyenPaiement; label: string }> = [
   { value: 'ESPECES', label: 'Espèces' },
   { value: 'CARTE', label: 'Carte bancaire' },
 ];
+
+const MOYEN_LABELS: Record<string, string> = {
+  VIREMENT: 'Virement bancaire',
+  CHEQUE: 'Chèque',
+  ESPECES: 'Espèces',
+  CARTE: 'Carte bancaire',
+  COMPTE_ENTREPRISE: 'Compte entreprise',
+};
+
+function getMoyenLabel(moyen: string): string {
+  return MOYEN_LABELS[moyen] ?? moyen;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 type LedgerTab = 'folios' | 'factures' | 'paiements' | 'fiche';
 
@@ -155,6 +177,18 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
     () => (ledger?.folios ?? []).filter((f) => Number(f.soldeDu) > 0),
     [ledger],
   );
+  const unpaidFolioItems = useMemo(
+    () =>
+      unpaidFolios.map((f) => ({
+        value: String(f.id),
+        label: `Folio #${f.id} · Ch. ${f.stay.room.numero} (${f.stay.guest.nom}) — Solde ${formatMoney(f.soldeDu)}`,
+      })),
+    [unpaidFolios],
+  );
+  const selectedPayFolio = useMemo(
+    () => unpaidFolios.find((f) => String(f.id) === payFolioId) ?? null,
+    [unpaidFolios, payFolioId],
+  );
 
   const selectedTotal = useMemo(() => {
     if (!ledger) return 0;
@@ -204,6 +238,14 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
     }
   }
 
+  function resetPaymentForm() {
+    setPayFolioId('');
+    setPayMontant('');
+    setPayMoyen('VIREMENT');
+    setPayRef('');
+    setPayError(null);
+  }
+
   function openPaymentModal(defaultFolioId?: number) {
     const target =
       unpaidFolios.find((f) => f.id === defaultFolioId) ?? unpaidFolios[0];
@@ -217,23 +259,32 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
 
   async function handleRecordPayment(e: FormEvent) {
     e.preventDefault();
-    if (!payFolioId || !payMontant) return;
+    const montantNum = Number(payMontant);
+    if (!payFolioId || !Number.isFinite(montantNum) || montantNum <= 0) return;
+    if (
+      selectedPayFolio &&
+      montantNum > Number(selectedPayFolio.soldeDu) + 0.005
+    ) {
+      setPayError('Le montant ne peut pas dépasser le solde dû du folio.');
+      return;
+    }
     setPaying(true);
     setPayError(null);
     try {
       await recordCompanyPayment(companyId, {
         folioId: Number(payFolioId),
-        montant: Number(payMontant),
+        montant: montantNum,
         moyen: payMoyen,
         idempotencyKey: crypto.randomUUID(),
         reference: payRef.trim() || undefined,
       });
       toastManager.add({
         title: 'Règlement B2B enregistré',
-        description: `${Number(payMontant).toFixed(2)} MAD (${payMoyen}) imputé au compte.`,
+        description: `${formatMoney(montantNum)} (${getMoyenLabel(payMoyen)}) imputé au compte.`,
         type: 'success',
       });
       setPayOpen(false);
+      resetPaymentForm();
       await load();
       onUpdated();
     } catch (err) {
@@ -358,12 +409,30 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
       ? Math.min(100, (encoursNum / plafondNum) * 100)
       : 0;
 
-  const paySubmitDisabled = !payFolioId || Number(payMontant) <= 0;
-  const paySubmitDisabledReason = !payFolioId
-    ? 'Sélectionnez un folio à régler'
-    : Number(payMontant) <= 0
-      ? 'Saisissez un montant strictement positif'
-      : undefined;
+  const payMontantNum = Number(payMontant);
+  const selectedSoldeDu = selectedPayFolio
+    ? Number(selectedPayFolio.soldeDu)
+    : null;
+  const payExceedsBalance =
+    selectedSoldeDu !== null &&
+    Number.isFinite(payMontantNum) &&
+    payMontantNum > selectedSoldeDu + 0.005;
+  const paySubmitDisabled =
+    unpaidFolios.length === 0 ||
+    !payFolioId ||
+    !Number.isFinite(payMontantNum) ||
+    payMontantNum <= 0 ||
+    payExceedsBalance;
+  const paySubmitDisabledReason =
+    unpaidFolios.length === 0
+      ? 'Aucun folio impayé à régler'
+      : !payFolioId
+        ? 'Sélectionnez un folio à régler'
+        : !Number.isFinite(payMontantNum) || payMontantNum <= 0
+          ? 'Saisissez un montant strictement positif'
+          : payExceedsBalance
+            ? 'Le montant dépasse le solde dû du folio'
+            : undefined;
 
   return (
     <div className="animate-makarim-in mx-auto flex h-full w-full max-w-[1440px] flex-col gap-5 overflow-auto p-5 sm:p-7">
@@ -842,7 +911,9 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
                         </span>
                       </TableCell>
                       <TableCell>
-                        <Badge variant="outline">{p.moyen}</Badge>
+                        <Badge variant="outline">
+                          {getMoyenLabel(p.moyen)}
+                        </Badge>
                       </TableCell>
                       <TableCell className="text-right font-semibold text-emerald-700 tabular-nums">
                         {formatMoney(p.montant)}
@@ -1037,7 +1108,10 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
       <FormModal
         open={payOpen}
         onOpenChange={(next) => {
-          if (!next && !paying) setPayOpen(false);
+          if (!next && !paying) {
+            setPayOpen(false);
+            resetPaymentForm();
+          }
         }}
         title="Enregistrer un règlement B2B"
         description={company.raisonSociale}
@@ -1050,74 +1124,149 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
         submitDisabledReason={paySubmitDisabledReason}
         error={payError}
       >
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="b2b-folio">Folio à régler</Label>
-          <Select
-            value={payFolioId}
-            onValueChange={(v) => {
-              if (!v) return;
-              setPayFolioId(v);
-              const found = unpaidFolios.find((f) => String(f.id) === v);
-              if (found) setPayMontant(found.soldeDu);
-            }}
-          >
-            <SelectTrigger id="b2b-folio">
-              <SelectValue placeholder="Sélectionner un folio…" />
-            </SelectTrigger>
-            <SelectContent>
-              {unpaidFolios.map((f) => (
-                <SelectItem key={f.id} value={String(f.id)}>
-                  Folio #{f.id} · Ch. {f.stay.room.numero} ({f.stay.guest.nom})
-                  — Solde {f.soldeDu} MAD
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="b2b-moyen">Mode de règlement</Label>
-            <Select
-              value={payMoyen}
-              onValueChange={(v) => v && setPayMoyen(v as MoyenPaiement)}
-            >
-              <SelectTrigger id="b2b-moyen">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {MOYEN_B2B.map((m) => (
-                  <SelectItem key={m.value} value={m.value}>
-                    {m.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+        {unpaidFolios.length === 0 ? (
+          <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs text-emerald-900">
+            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-700" />
+            <div className="flex flex-col gap-0.5">
+              <p className="font-semibold">Aucun folio impayé à régler</p>
+              <p className="text-emerald-800/90">
+                Tous les folios de ce compte entreprise sont soldés. Aucun
+                règlement B2B n&apos;est requis pour le moment.
+              </p>
+            </div>
           </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="b2b-montant">Montant (MAD)</Label>
-            <Input
-              id="b2b-montant"
-              type="number"
-              step="0.01"
-              min="0.01"
-              value={payMontant}
-              onChange={(e) => setPayMontant(e.target.value)}
-              className="tabular-nums"
-              required
-            />
-          </div>
-        </div>
+        ) : (
+          <>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="b2b-folio">Folio à régler</Label>
+              <Select
+                items={unpaidFolioItems}
+                value={payFolioId}
+                onValueChange={(v) => {
+                  if (!v) return;
+                  setPayFolioId(v);
+                  setPayError(null);
+                  const found = unpaidFolios.find((f) => String(f.id) === v);
+                  if (found) setPayMontant(found.soldeDu);
+                }}
+              >
+                <SelectTrigger id="b2b-folio" className="w-full">
+                  <SelectValue placeholder="Sélectionner un folio…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {unpaidFolioItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="b2b-ref">Référence (N° chèque / virement)</Label>
-          <Input
-            id="b2b-ref"
-            value={payRef}
-            onChange={(e) => setPayRef(e.target.value)}
-            placeholder="Ex. Chèque Attijari #458921"
-          />
-        </div>
+            {selectedPayFolio && (
+              <div
+                data-testid="b2b-folio-summary"
+                className="flex flex-col gap-2 rounded-xl border border-[#E6E0D4] bg-[#FAF8F4] p-3"
+              >
+                <div className="flex items-center justify-between gap-2 text-[11px] text-[#535C6E]">
+                  <span className="font-medium text-[#1E2D6B]">
+                    Folio #{selectedPayFolio.id} · Ch.{' '}
+                    {selectedPayFolio.stay.room.numero} (
+                    {`${selectedPayFolio.stay.guest.prenom} ${selectedPayFolio.stay.guest.nom}`.trim()}
+                    )
+                  </span>
+                  {selectedPayFolio.factureActive && (
+                    <span className="rounded bg-white px-1.5 py-0.5 font-medium text-[#1E2D6B] ring-1 ring-[#E6E0D4] tabular-nums">
+                      Facture {selectedPayFolio.factureActive.numero}
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-3 gap-2 border-t border-[#E6E0D4]/80 pt-2 text-xs">
+                  <div>
+                    <p className="text-[11px] text-[#535C6E]">
+                      Montant facturé
+                    </p>
+                    <p className="font-semibold text-[#141C2F] tabular-nums">
+                      {formatMoney(selectedPayFolio.totalCharges)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-[#535C6E]">Déjà réglé</p>
+                    <p className="font-semibold text-emerald-700 tabular-nums">
+                      {formatMoney(selectedPayFolio.totalPaye)}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[11px] text-[#535C6E]">Solde dû</p>
+                    <p className="font-bold text-[#1E2D6B] tabular-nums">
+                      {formatMoney(selectedPayFolio.soldeDu)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="b2b-moyen">Mode de règlement</Label>
+                <Select
+                  items={MOYEN_B2B}
+                  value={payMoyen}
+                  onValueChange={(v) => v && setPayMoyen(v as MoyenPaiement)}
+                >
+                  <SelectTrigger id="b2b-moyen" className="w-full">
+                    <SelectValue placeholder="Sélectionner un mode…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {MOYEN_B2B.map((m) => (
+                      <SelectItem key={m.value} value={m.value}>
+                        {m.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="b2b-montant">Montant (MAD)</Label>
+                <Input
+                  id="b2b-montant"
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  max={
+                    selectedPayFolio
+                      ? Number(selectedPayFolio.soldeDu)
+                      : undefined
+                  }
+                  value={payMontant}
+                  onChange={(e) => {
+                    setPayMontant(e.target.value);
+                    setPayError(null);
+                  }}
+                  aria-invalid={payExceedsBalance || undefined}
+                  className="tabular-nums"
+                  required
+                />
+                {payExceedsBalance && (
+                  <p className="text-destructive text-[11px]">
+                    Ne peut pas dépasser le solde dû (
+                    {formatMoney(selectedPayFolio?.soldeDu)}).
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="b2b-ref">Référence (N° chèque / virement)</Label>
+              <Input
+                id="b2b-ref"
+                value={payRef}
+                onChange={(e) => setPayRef(e.target.value)}
+                placeholder="Ex. Chèque Attijari #458921"
+              />
+            </div>
+          </>
+        )}
       </FormModal>
 
       {/* Modale Relevé de compte Palace 5* (Grand Livre imprimable / PDF) */}
@@ -1209,7 +1358,7 @@ function CompanyStatementModal({
         id: `pay-${p.id}`,
         date: p.createdAt,
         timestamp: Number.isNaN(ts) ? 0 : ts,
-        reference: `Règlement ${p.moyen}`,
+        reference: `Règlement · ${getMoyenLabel(p.moyen)}`,
         libelle: `Encaissement Folio #${p.folioId} — Ch. ${p.roomNumero} (${p.guestNom})`,
         debit: 0,
         credit: Number(p.montant) || 0,
@@ -1235,48 +1384,13 @@ function CompanyStatementModal({
     };
   }, [entries]);
 
-  function handlePrintStatement() {
-    const content = document.getElementById('releve-compte-imprimable');
-    if (!content) return;
-
-    const iframe = document.createElement('iframe');
-    iframe.style.display = 'none';
-    document.body.appendChild(iframe);
-    const doc = iframe.contentWindow?.document;
-    if (!doc) {
-      document.body.removeChild(iframe);
-      return;
-    }
-
-    doc.open();
-    doc.write(
-      `<html><head><title>Relevé de compte — ${company.raisonSociale}</title>`,
-    );
-    document.head
-      .querySelectorAll('style, link[rel="stylesheet"]')
-      .forEach((el) => doc.write(el.outerHTML));
-    doc.write(
-      '<style>@page { size: A4; margin: 12mm; } body { -webkit-print-color-adjust: exact; print-color-adjust: exact; background: white; color: #141C2F; margin: 0; font-family: system-ui, -apple-system, sans-serif; }</style>',
-    );
-    doc.write('</head><body>');
-    doc.write(content.outerHTML);
-    doc.write('</body></html>');
-    doc.close();
-
-    iframe.contentWindow?.focus();
-    setTimeout(() => {
-      iframe.contentWindow?.print();
-      setTimeout(() => {
-        if (document.body.contains(iframe)) document.body.removeChild(iframe);
-      }, 100);
-    }, 300);
-  }
-
   const todayLabel = new Date().toLocaleDateString('fr-FR', {
     day: '2-digit',
     month: 'long',
     year: 'numeric',
   });
+
+  const hotelName = hotelConfig?.raisonSociale ?? 'Hôtel Makarim Tétouan';
 
   const hotelLegalLine = [
     hotelConfig?.ice ? `ICE : ${hotelConfig.ice}` : null,
@@ -1290,13 +1404,344 @@ function CompanyStatementModal({
     .filter(Boolean)
     .join('  •  ');
 
+  function buildPrintHtml(): string {
+    const rowsHtml =
+      entries.length === 0
+        ? `<tr><td colspan="6" class="empty-cell">Aucune écriture enregistrée dans le Grand Livre de ce compte.</td></tr>`
+        : entries
+            .map(
+              (row, idx) => `
+          <tr class="${idx % 2 === 1 ? 'alt-row' : ''}">
+            <td class="nowrap muted">${escapeHtml(new Date(row.date).toLocaleDateString('fr-FR'))}</td>
+            <td class="ref">${escapeHtml(row.reference)}</td>
+            <td class="libelle">${escapeHtml(row.libelle)}</td>
+            <td class="num">${row.debit > 0 ? escapeHtml(formatMoney(row.debit)) : '—'}</td>
+            <td class="num credit">${row.credit > 0 ? escapeHtml(formatMoney(row.credit)) : '—'}</td>
+            <td class="num solde">${escapeHtml(formatMoney(row.solde))}</td>
+          </tr>`,
+            )
+            .join('');
+
+    const enRetardClass =
+      Number(synthese.totalEnRetard) > 0 ? 'kpi-danger' : '';
+
+    return `<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <title>Relevé de compte B2B — ${escapeHtml(company.raisonSociale)}</title>
+  <style>
+    @page { size: A4; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      background: #ffffff;
+      color: #141C2F;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 11px;
+      line-height: 1.45;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .sheet {
+      width: 100%;
+      border: 1px solid #E6E0D4;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #ffffff;
+    }
+    .header {
+      background: #1E2D6B;
+      color: #ffffff;
+      padding: 18px 22px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+    }
+    .header-eyebrow {
+      margin: 0;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: #F0DCAC;
+    }
+    .header-title {
+      margin: 4px 0 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 18px;
+      font-weight: 600;
+      color: #ffffff;
+    }
+    .header-sub {
+      margin: 4px 0 0;
+      font-size: 10px;
+      color: #DCE3F5;
+    }
+    .header-right {
+      text-align: right;
+      white-space: nowrap;
+    }
+    .header-date {
+      margin: 2px 0 0;
+      font-size: 12px;
+      font-weight: 700;
+      color: #ffffff;
+      font-variant-numeric: tabular-nums;
+    }
+    .gold-rule { height: 4px; background: #C29B59; }
+    .ivory-rule { height: 2px; background: #E6E0D4; }
+    .content { padding: 18px 22px; }
+    .company-box {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 14px;
+      border: 1px solid #E6E0D4;
+      border-radius: 8px;
+      background: #FAF8F4;
+      margin-bottom: 14px;
+    }
+    .company-eyebrow {
+      margin: 0;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #C29B59;
+    }
+    .company-name {
+      margin: 3px 0 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 14px;
+      font-weight: 600;
+      color: #1E2D6B;
+    }
+    .company-meta { margin: 2px 0 0; font-size: 10px; color: #535C6E; }
+    .company-fiscal {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .company-fiscal p { margin: 2px 0; font-size: 10px; }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .kpi {
+      border: 1px solid #E6E0D4;
+      border-radius: 6px;
+      padding: 8px 10px;
+      background: #ffffff;
+    }
+    .kpi-label { margin: 0; font-size: 9.5px; color: #535C6E; }
+    .kpi-val {
+      margin: 3px 0 0;
+      font-size: 12px;
+      font-weight: 700;
+      color: #141C2F;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi-primary { color: #1E2D6B; }
+    .kpi-success { color: #047857; }
+    .kpi-danger { color: #B91C1C; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      border: 1px solid #E6E0D4;
+      font-size: 10px;
+    }
+    thead { display: table-header-group; }
+    tfoot { display: table-footer-group; }
+    tr { page-break-inside: avoid; }
+    th {
+      background: #1E2D6B;
+      color: #ffffff;
+      padding: 8px;
+      text-align: left;
+      font-weight: 600;
+      border-bottom: 2px solid #C29B59;
+      white-space: nowrap;
+    }
+    th.num, td.num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    td {
+      padding: 7px 8px;
+      border-bottom: 1px solid #E6E0D4;
+      vertical-align: top;
+    }
+    .alt-row td { background: #FAF8F4; }
+    .nowrap { white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .muted { color: #535C6E; }
+    .ref { font-weight: 600; color: #1E2D6B; white-space: nowrap; }
+    .libelle { word-break: break-word; }
+    .credit { color: #047857; font-weight: 600; }
+    .solde { font-weight: 700; color: #141C2F; }
+    .empty-cell { text-align: center; padding: 20px; color: #535C6E; }
+    tfoot td {
+      border-top: 2px solid #1E2D6B;
+      border-bottom: none;
+      background: #FAF8F4;
+      font-weight: 700;
+      padding: 9px 8px;
+    }
+    .total-label {
+      text-align: right;
+      color: #1E2D6B;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .total-solde { color: #1E2D6B; }
+    .footer {
+      margin-top: 16px;
+      padding-top: 10px;
+      border-top: 1px solid #C29B59;
+      text-align: center;
+      font-size: 9.5px;
+      color: #535C6E;
+    }
+    .footer-tagline {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-style: italic;
+      font-size: 10.5px;
+      color: #1E2D6B;
+    }
+    .footer-legal { margin: 4px 0 0; font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="header">
+      <div>
+        <p class="header-eyebrow">${escapeHtml(hotelName)} · Comptabilité B2B</p>
+        <h1 class="header-title">RELEVÉ DE COMPTE · GRAND LIVRE CLIENT</h1>
+        ${hotelConfig?.adresse ? `<p class="header-sub">${escapeHtml(hotelConfig.adresse)}</p>` : ''}
+      </div>
+      <div class="header-right">
+        <p class="header-eyebrow">Date d'arrêté</p>
+        <p class="header-date">${escapeHtml(todayLabel)}</p>
+        <p class="header-sub">Délai contractuel : ${company.delaiPaiementJours ?? 30} jours</p>
+      </div>
+    </div>
+    <div class="gold-rule"></div>
+    <div class="ivory-rule"></div>
+    <div class="content">
+      <div class="company-box">
+        <div>
+          <p class="company-eyebrow">Société / Organisme</p>
+          <p class="company-name">${escapeHtml(company.raisonSociale)}</p>
+          ${company.adresse ? `<p class="company-meta">${escapeHtml(company.adresse)}</p>` : ''}
+          ${company.conditionsPaiement ? `<p class="company-meta">Conditions : ${escapeHtml(company.conditionsPaiement)}</p>` : ''}
+        </div>
+        <div class="company-fiscal">
+          <p><span class="muted">ICE : </span><strong>${escapeHtml(company.ice ?? '—')}</strong></p>
+          <p><span class="muted">IF : </span><strong>${escapeHtml(company.identifiantFiscal ?? '—')}</strong></p>
+          <p><span class="muted">RC : </span><strong>${escapeHtml(company.rc ?? '—')}</strong></p>
+        </div>
+      </div>
+
+      <div class="kpis">
+        <div class="kpi">
+          <p class="kpi-label">Encours total</p>
+          <p class="kpi-val kpi-primary">${escapeHtml(formatMoney(synthese.encours))}</p>
+        </div>
+        <div class="kpi">
+          <p class="kpi-label">Non échu</p>
+          <p class="kpi-val kpi-success">${escapeHtml(formatMoney(synthese.nonEchu))}</p>
+        </div>
+        <div class="kpi">
+          <p class="kpi-label">En retard</p>
+          <p class="kpi-val ${enRetardClass}">${escapeHtml(formatMoney(synthese.totalEnRetard))}</p>
+        </div>
+        <div class="kpi">
+          <p class="kpi-label">Plafond crédit</p>
+          <p class="kpi-val">${synthese.plafondCredit ? escapeHtml(formatMoney(synthese.plafondCredit)) : 'Non plafonné'}</p>
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Référence</th>
+            <th>Libellé</th>
+            <th class="num">Débit</th>
+            <th class="num">Crédit</th>
+            <th class="num">Solde</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+        <tfoot>
+          <tr>
+            <td colspan="3" class="total-label">Totaux &amp; Solde net dû</td>
+            <td class="num">${escapeHtml(formatMoney(totals.totalDebit))}</td>
+            <td class="num credit">${escapeHtml(formatMoney(totals.totalCredit))}</td>
+            <td class="num total-solde">${escapeHtml(formatMoney(totals.soldeFinal))}</td>
+          </tr>
+        </tfoot>
+      </table>
+
+      <div class="footer">
+        <p class="footer-tagline">Merci de votre confiance — Service Comptabilité Clients B2B.</p>
+        ${hotelLegalLine ? `<p class="footer-legal">${escapeHtml(hotelLegalLine)}</p>` : ''}
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+  }
+
+  function handlePrintStatement() {
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.style.opacity = '0';
+    iframe.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow?.document;
+    if (!doc) {
+      document.body.removeChild(iframe);
+      return;
+    }
+
+    doc.open();
+    doc.write(buildPrintHtml());
+    doc.close();
+
+    iframe.contentWindow?.focus();
+    setTimeout(() => {
+      iframe.contentWindow?.print();
+      setTimeout(() => {
+        if (document.body.contains(iframe)) document.body.removeChild(iframe);
+      }, 250);
+    }, 150);
+  }
+
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="flex max-h-[90vh] max-w-4xl flex-col overflow-hidden border-[#E6E0D4] bg-[#FAF8F4] p-0">
-        <DialogHeader className="border-b border-[#E6E0D4] bg-white px-6 py-4">
+      <DialogContent className="flex max-h-[85vh] w-[calc(100%-2rem)] max-w-4xl flex-col gap-0 overflow-hidden border border-[#E6E0D4] bg-[#FAF8F4] p-0 sm:max-w-4xl">
+        {/* Double filet signature Palace Makarim */}
+        <div className="h-1 w-full shrink-0 bg-[#1E2D6B]" aria-hidden="true" />
+        <div className="h-0.5 w-full shrink-0 bg-[#C29B59]" aria-hidden="true" />
+
+        <DialogHeader className="shrink-0 border-b border-[#E6E0D4] bg-white px-6 py-4 pr-12">
           <DialogTitle className="font-serif text-lg font-semibold text-[#1E2D6B]">
             Relevé de compte B2B — {company.raisonSociale}
           </DialogTitle>
+          <DialogDescription className="text-xs text-[#535C6E]">
+            Grand Livre client · Arrêté au {todayLabel}
+          </DialogDescription>
         </DialogHeader>
 
         <div className="min-h-0 flex-1 overflow-y-auto p-6">
@@ -1309,8 +1754,7 @@ function CompanyStatementModal({
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <p className="text-[10px] font-semibold tracking-[0.18em] text-[#F0DCAC] uppercase">
-                    {hotelConfig?.raisonSociale ?? 'Hôtel Makarim'} · City
-                    Ledger B2B
+                    {hotelName} · Comptabilité B2B
                   </p>
                   <h2 className="mt-1 font-serif text-xl font-semibold tracking-tight text-white">
                     RELEVÉ DE COMPTE · GRAND LIVRE CLIENT
@@ -1416,22 +1860,22 @@ function CompanyStatementModal({
                 <table className="w-full border-collapse text-xs">
                   <thead>
                     <tr className="border-b-2 border-[#C29B59] bg-[#1E2D6B] text-white">
-                      <th className="px-3 py-2.5 text-left font-semibold">
+                      <th className="px-3 py-2.5 text-left font-semibold whitespace-nowrap">
                         Date
                       </th>
-                      <th className="px-3 py-2.5 text-left font-semibold">
+                      <th className="px-3 py-2.5 text-left font-semibold whitespace-nowrap">
                         Référence
                       </th>
                       <th className="px-3 py-2.5 text-left font-semibold">
                         Libellé
                       </th>
-                      <th className="px-3 py-2.5 text-right font-semibold">
+                      <th className="px-3 py-2.5 text-right font-semibold whitespace-nowrap">
                         Débit
                       </th>
-                      <th className="px-3 py-2.5 text-right font-semibold">
+                      <th className="px-3 py-2.5 text-right font-semibold whitespace-nowrap">
                         Crédit
                       </th>
-                      <th className="px-3 py-2.5 text-right font-semibold">
+                      <th className="px-3 py-2.5 text-right font-semibold whitespace-nowrap">
                         Solde
                       </th>
                     </tr>
@@ -1458,19 +1902,19 @@ function CompanyStatementModal({
                           <td className="px-3 py-2 whitespace-nowrap text-[#535C6E] tabular-nums">
                             {new Date(row.date).toLocaleDateString('fr-FR')}
                           </td>
-                          <td className="px-3 py-2 font-medium text-[#1E2D6B] tabular-nums">
+                          <td className="px-3 py-2 font-medium whitespace-nowrap text-[#1E2D6B] tabular-nums">
                             {row.reference}
                           </td>
                           <td className="px-3 py-2 text-[#141C2F]">
                             {row.libelle}
                           </td>
-                          <td className="px-3 py-2 text-right font-medium text-[#141C2F] tabular-nums">
+                          <td className="px-3 py-2 text-right font-medium whitespace-nowrap text-[#141C2F] tabular-nums">
                             {row.debit > 0 ? formatMoney(row.debit) : '—'}
                           </td>
-                          <td className="px-3 py-2 text-right font-medium text-emerald-700 tabular-nums">
+                          <td className="px-3 py-2 text-right font-medium whitespace-nowrap text-emerald-700 tabular-nums">
                             {row.credit > 0 ? formatMoney(row.credit) : '—'}
                           </td>
-                          <td className="px-3 py-2 text-right font-semibold text-[#141C2F] tabular-nums">
+                          <td className="px-3 py-2 text-right font-semibold whitespace-nowrap text-[#141C2F] tabular-nums">
                             {formatMoney(row.solde)}
                           </td>
                         </tr>
@@ -1485,13 +1929,13 @@ function CompanyStatementModal({
                       >
                         Totaux &amp; Solde net dû
                       </td>
-                      <td className="px-3 py-2.5 text-right text-[#141C2F] tabular-nums">
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap text-[#141C2F] tabular-nums">
                         {formatMoney(totals.totalDebit)}
                       </td>
-                      <td className="px-3 py-2.5 text-right text-emerald-700 tabular-nums">
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap text-emerald-700 tabular-nums">
                         {formatMoney(totals.totalCredit)}
                       </td>
-                      <td className="px-3 py-2.5 text-right text-[#1E2D6B] tabular-nums">
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap text-[#1E2D6B] tabular-nums">
                         {formatMoney(totals.soldeFinal)}
                       </td>
                     </tr>
@@ -1502,8 +1946,7 @@ function CompanyStatementModal({
               {/* Pied de page légal Palace */}
               <div className="border-t border-[#C29B59]/70 pt-3 text-center text-[11px] text-[#535C6E]">
                 <p className="font-serif text-xs text-[#1E2D6B] italic">
-                  Merci de votre confiance — Service Comptabilité Clients &amp;
-                  City Ledger.
+                  Merci de votre confiance — Service Comptabilité Clients B2B.
                 </p>
                 {hotelLegalLine && (
                   <p className="mt-1 tabular-nums">{hotelLegalLine}</p>
@@ -1513,7 +1956,7 @@ function CompanyStatementModal({
           </div>
         </div>
 
-        <DialogFooter className="border-t border-[#E6E0D4] bg-white px-6 py-3">
+        <DialogFooter className="mx-0 mb-0 shrink-0 rounded-b-xl border-t border-[#E6E0D4] bg-white px-6 py-3">
           <Button type="button" variant="outline" size="sm" onClick={onClose}>
             Fermer
           </Button>

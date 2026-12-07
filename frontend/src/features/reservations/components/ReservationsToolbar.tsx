@@ -81,7 +81,7 @@ export function ReservationsToolbar({
   return (
     <Card className="shrink-0 rounded-2xl border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
       <CardContent className="flex flex-col gap-3 p-3.5">
-        <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
+        <div className="flex flex-wrap items-center gap-2">
           <div
             role="tablist"
             aria-label="Mode d'affichage"
@@ -119,8 +119,8 @@ export function ReservationsToolbar({
             </button>
           </div>
 
-          <div className="relative flex-1">
-            <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+          <div className="relative min-w-[190px] flex-1">
+            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
             <Input
               aria-label="Rechercher une réservation"
               className="h-9 rounded-xl border-[#E6E0D4] bg-[#FAF8F4]/50 pr-8 pl-9 text-sm focus:bg-white"
@@ -140,59 +140,61 @@ export function ReservationsToolbar({
             )}
           </div>
 
-          <Select
-            value={roomTypeFilter}
-            onValueChange={(value) => value && onRoomTypeFilterChange(value)}
-          >
-            <SelectTrigger
-              aria-label="Filtrer par type de chambre"
-              className="h-9 w-full rounded-xl border-[#E6E0D4] lg:w-44"
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              value={roomTypeFilter}
+              onValueChange={(value) => value && onRoomTypeFilterChange(value)}
             >
-              <SelectValue>
-                {() =>
-                  roomTypeFilter === 'ALL'
-                    ? 'Tous les types'
-                    : (selectedRoomType?.nom ?? 'Type de chambre')
-                }
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">Tous les types</SelectItem>
-              {roomTypes.map((rt) => (
-                <SelectItem key={rt.id} value={String(rt.id)}>
-                  {rt.nom}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+              <SelectTrigger
+                aria-label="Filtrer par type de chambre"
+                className="h-9 w-auto min-w-[145px] rounded-xl border-[#E6E0D4]"
+              >
+                <SelectValue>
+                  {() =>
+                    roomTypeFilter === 'ALL'
+                      ? 'Tous les types'
+                      : (selectedRoomType?.nom ?? 'Type de chambre')
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">Tous les types</SelectItem>
+                {roomTypes.map((rt) => (
+                  <SelectItem key={rt.id} value={String(rt.id)}>
+                    {rt.nom}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
 
-          <Select
-            value={canalFilter}
-            onValueChange={(value) =>
-              value && onCanalFilterChange(value as typeof canalFilter)
-            }
-          >
-            <SelectTrigger
-              aria-label="Filtrer par canal"
-              className="h-9 w-full rounded-xl border-[#E6E0D4] lg:w-40"
+            <Select
+              value={canalFilter}
+              onValueChange={(value) =>
+                value && onCanalFilterChange(value as typeof canalFilter)
+              }
             >
-              <SelectValue>
-                {() =>
-                  canalFilter === 'ALL'
-                    ? 'Tous les canaux'
-                    : CANAL_LABEL[canalFilter]
-                }
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">Tous les canaux</SelectItem>
-              {(Object.keys(CANAL_LABEL) as Reservation['canal'][]).map((c) => (
-                <SelectItem key={c} value={c}>
-                  {CANAL_LABEL[c]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+              <SelectTrigger
+                aria-label="Filtrer par canal"
+                className="h-9 w-auto min-w-[145px] rounded-xl border-[#E6E0D4]"
+              >
+                <SelectValue>
+                  {() =>
+                    canalFilter === 'ALL'
+                      ? 'Tous les canaux'
+                      : CANAL_LABEL[canalFilter]
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">Tous les canaux</SelectItem>
+                {(Object.keys(CANAL_LABEL) as Reservation['canal'][]).map((c) => (
+                  <SelectItem key={c} value={c}>
+                    {CANAL_LABEL[c]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
 
         {/* Puces de statut cliquables */}

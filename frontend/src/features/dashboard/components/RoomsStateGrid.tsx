@@ -1,11 +1,17 @@
 import { useMemo, useState } from 'react';
-import { BedDouble, Sparkles, Wrench } from 'lucide-react';
+import {
+  ArrowRight,
+  BedDouble,
+  CalendarCheck,
+  CheckCircle2,
+  LogOut,
+  Sparkles,
+  Wrench,
+} from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 import type { Room, StatutChambre } from '../../reservations/types';
 
-// Passe Design System Kamra PMS — Room Board par étages avec cartes pastel
-// haute lisibilité (inspiré de Kamra Today / Room Board), 100 % rétrocompatible
-// avec RoomContextModal et les tests existants.
 const STATUT_DOT: Record<StatutChambre, string> = {
   LIBRE_PROPRE: 'bg-emerald-500',
   RESERVEE: 'bg-sky-500',
@@ -16,20 +22,57 @@ const STATUT_DOT: Record<StatutChambre, string> = {
   EN_MAINTENANCE: 'bg-rose-500',
 };
 
-const STATUT_CARD_STYLE: Record<StatutChambre, string> = {
-  LIBRE_PROPRE:
-    'border-[#CBE8DA] bg-[#E8F5EE] text-[#154A34] hover:border-[#166E4D]/50',
-  RESERVEE: 'border-[#C9E2F6] bg-[#E9F3FC] text-[#144369] hover:border-sky-400',
-  OCCUPEE:
-    'border-[#1E2D6B] bg-[#1E2D6B] text-white shadow-xs hover:bg-[#162254]',
-  DEPART_PREVU:
-    'border-[#D2D6F5] bg-[#ECEFFE] text-[#1E2D6B] hover:border-indigo-400',
-  A_NETTOYER:
-    'border-[#F5D79E] bg-[#FEF4E1] text-[#7D4508] hover:border-amber-500',
-  EN_NETTOYAGE:
-    'border-[#D9CEFA] bg-[#F1ECFE] text-[#4C2EA3] hover:border-violet-400',
-  EN_MAINTENANCE:
-    'border-[#F6C8C5] bg-[#FDECEB] text-[#8F241D] hover:border-rose-400',
+const STATUT_CARD_STYLE: Record<
+  StatutChambre,
+  {
+    card: string;
+    accent: string;
+    badge: string;
+    icon: typeof BedDouble;
+  }
+> = {
+  LIBRE_PROPRE: {
+    card: 'border-[#E6E0D4] bg-white hover:border-[#166E4D]/50 hover:bg-[#FAF8F4]/70',
+    accent: 'bg-[#E8F5EE] text-[#154A34]',
+    badge: 'border-[#CBE8DA] bg-[#E8F5EE] text-[#154A34]',
+    icon: CheckCircle2,
+  },
+  RESERVEE: {
+    card: 'border-[#E6E0D4] bg-white hover:border-sky-400/70 hover:bg-[#FAF8F4]/70',
+    accent: 'bg-[#E9F3FC] text-[#144369]',
+    badge: 'border-[#C9E2F6] bg-[#E9F3FC] text-[#144369]',
+    icon: CalendarCheck,
+  },
+  OCCUPEE: {
+    card: 'border-[#1E2D6B]/30 bg-[#FAFBFD] hover:border-[#1E2D6B] hover:bg-[#F3F6FC]',
+    accent: 'bg-[#1E2D6B] text-[#E6D2A8]',
+    badge: 'border-[#1E2D6B] bg-[#1E2D6B] text-white',
+    icon: BedDouble,
+  },
+  DEPART_PREVU: {
+    card: 'border-[#E6E0D4] bg-white hover:border-indigo-400/70 hover:bg-[#FAF8F4]/70',
+    accent: 'bg-[#ECEFFE] text-[#1E2D6B]',
+    badge: 'border-[#D2D6F5] bg-[#ECEFFE] text-[#1E2D6B]',
+    icon: LogOut,
+  },
+  A_NETTOYER: {
+    card: 'border-[#F5D79E] bg-[#FFFDF8] hover:border-amber-500 hover:bg-[#FEF4E1]/40',
+    accent: 'bg-[#FEF4E1] text-[#7D4508]',
+    badge: 'border-[#F5D79E] bg-[#FEF4E1] text-[#7D4508]',
+    icon: Sparkles,
+  },
+  EN_NETTOYAGE: {
+    card: 'border-[#E6E0D4] bg-white hover:border-violet-400/70 hover:bg-[#FAF8F4]/70',
+    accent: 'bg-[#F1ECFE] text-[#4C2EA3]',
+    badge: 'border-[#D9CEFA] bg-[#F1ECFE] text-[#4C2EA3]',
+    icon: Sparkles,
+  },
+  EN_MAINTENANCE: {
+    card: 'border-[#F6C8C5] bg-[#FFFBFB] hover:border-rose-400 hover:bg-[#FDECEB]/40',
+    accent: 'bg-[#FDECEB] text-[#8F241D]',
+    badge: 'border-[#F6C8C5] bg-[#FDECEB] text-[#8F241D]',
+    icon: Wrench,
+  },
 };
 
 const STATUT_LABEL: Record<StatutChambre, string> = {
@@ -51,6 +94,7 @@ const STATUT_ARIA_LABEL: Record<StatutChambre, string> = {
   EN_NETTOYAGE: 'En nettoyage',
   EN_MAINTENANCE: 'Maintenance',
 };
+
 const LEGEND_ORDER: StatutChambre[] = [
   'LIBRE_PROPRE',
   'OCCUPEE',
@@ -162,40 +206,43 @@ export function RoomsStateGrid({
 
   return (
     <Card className="flex flex-col rounded-2xl border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-2">
+      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 border-b border-[#E6E0D4] pb-4">
         <div>
-          <CardTitle className="font-serif text-lg font-semibold text-[#141C2F]">
+          <div className="mb-1.5 h-0.5 w-8 rounded-full bg-[#C29B59]" />
+          <CardTitle className="font-serif text-lg font-semibold text-[#141C2F] sm:text-xl">
             État des chambres
           </CardTitle>
-          <p className="text-muted-foreground text-xs">
-            Vue en temps réel par étage — cliquez sur une chambre pour agir.
+          <p className="text-muted-foreground mt-0.5 text-xs">
+            Vue en temps réel par étage — cliquez sur une chambre pour ouvrir sa
+            fiche et agir.
           </p>
         </div>
         <button
           type="button"
           onClick={onNavigate}
-          className="text-primary focus-visible:ring-ring/50 min-h-11 cursor-pointer rounded-md text-xs font-medium hover:underline focus-visible:ring-3 focus-visible:outline-none sm:min-h-0"
+          className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[#E6E0D4] bg-[#FAF8F4] px-3 py-1.5 text-xs font-semibold text-[#1E2D6B] transition-colors hover:border-[#C29B59] hover:bg-[#F7EFE0] focus-visible:outline-2 focus-visible:outline-[#C29B59]"
         >
           Voir le ménage →
         </button>
       </CardHeader>
 
-      <CardContent className="flex-1 space-y-3 pt-1">
+      <CardContent className="flex-1 space-y-4 pt-4">
         {/* Filtres par étage réel */}
         {floors.length > 1 && (
           <div
             role="group"
             aria-label="Filtrer par étage"
-            className="flex flex-wrap items-center gap-1.5 border-b border-[#E6E0D4] pb-2.5"
+            className="flex flex-wrap items-center gap-1.5 border-b border-[#E6E0D4] pb-3"
           >
             <button
               type="button"
               onClick={() => setSelectedFloor('ALL')}
-              className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium tabular-nums transition-colors ${
+              className={cn(
+                'cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium tabular-nums transition-colors',
                 selectedFloor === 'ALL'
                   ? 'bg-[#1E2D6B] text-white'
-                  : 'text-[#535C6E] hover:bg-[#FAF8F4] hover:text-[#141C2F]'
-              }`}
+                  : 'text-[#535C6E] hover:bg-[#FAF8F4] hover:text-[#141C2F]',
+              )}
             >
               Tous ({rooms.length})
             </button>
@@ -204,11 +251,12 @@ export function RoomsStateGrid({
                 key={String(fl)}
                 type="button"
                 onClick={() => setSelectedFloor(fl)}
-                className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium tabular-nums transition-colors ${
+                className={cn(
+                  'cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium tabular-nums transition-colors',
                   selectedFloor === fl
                     ? 'bg-[#1E2D6B] text-white'
-                    : 'text-[#535C6E] hover:bg-[#FAF8F4] hover:text-[#141C2F]'
-                }`}
+                    : 'text-[#535C6E] hover:bg-[#FAF8F4] hover:text-[#141C2F]',
+                )}
               >
                 {formatFloorLabel(fl, true)} ({floorCounts.get(fl) ?? 0})
               </button>
@@ -225,11 +273,12 @@ export function RoomsStateGrid({
           <button
             type="button"
             onClick={() => setSelectedStatus('ALL')}
-            className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium tabular-nums transition-colors ${
+            className={cn(
+              'cursor-pointer rounded-full border px-3 py-1 text-[11px] font-medium tabular-nums transition-colors',
               selectedStatus === 'ALL'
                 ? 'border-[#C29B59] bg-[#F7EFE0] text-[#7D5E29]'
-                : 'border-[#E6E0D4] bg-white text-[#535C6E] hover:bg-[#FAF8F4]'
-            }`}
+                : 'border-[#E6E0D4] bg-white text-[#535C6E] hover:bg-[#FAF8F4]',
+            )}
           >
             Tous statuts ({rooms.length})
           </button>
@@ -240,18 +289,17 @@ export function RoomsStateGrid({
               <button
                 key={statut}
                 type="button"
-                onClick={() =>
-                  setSelectedStatus(active ? 'ALL' : statut)
-                }
+                onClick={() => setSelectedStatus(active ? 'ALL' : statut)}
                 aria-pressed={active}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium tabular-nums transition-colors ${
+                className={cn(
+                  'inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium tabular-nums transition-colors',
                   active
                     ? 'border-[#1E2D6B] bg-[#EAEFF9] text-[#1E2D6B]'
-                    : 'border-[#E6E0D4] bg-white text-[#535C6E] hover:bg-[#FAF8F4]'
-                }`}
+                    : 'border-[#E6E0D4] bg-white text-[#535C6E] hover:bg-[#FAF8F4]',
+                )}
               >
                 <span
-                  className={`size-2 rounded-full ${STATUT_DOT[statut]}`}
+                  className={cn('size-2 rounded-full', STATUT_DOT[statut])}
                 />
                 {STATUT_LABEL[statut]} ({count})
               </button>
@@ -264,21 +312,24 @@ export function RoomsStateGrid({
             Aucune chambre ne correspond à ce filtre.
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-5">
             {grouped.map(([fl, flRooms]) => (
-              <div key={String(fl)} className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-[11px] font-bold tracking-wider text-[#7D5E29] uppercase">
+              <div key={String(fl)} className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2 border-b border-[#E6E0D4]/70 pb-1.5">
+                  <p className="text-xs font-bold tracking-wider text-[#7D5E29] uppercase">
                     {formatFloorLabel(fl)}
                   </p>
-                  <span className="text-[11px] text-[#535C6E] tabular-nums">
+                  <span className="text-xs text-[#535C6E] tabular-nums">
                     {flRooms.length} chambre{flRooms.length > 1 ? 's' : ''}
                   </span>
                 </div>
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
+
+                {/* Cartes horizontales spacieuses : max 3 colonnes (jamais de petits carrés) */}
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
                   {flRooms.map((room) => {
                     const label = `Chambre ${room.numero} — ${STATUT_ARIA_LABEL[room.statut]}`;
-                    const isDark = room.statut === 'OCCUPEE';
+                    const style = STATUT_CARD_STYLE[room.statut];
+                    const Icon = style.icon;
                     return (
                       <button
                         key={room.id}
@@ -286,36 +337,55 @@ export function RoomsStateGrid({
                         title={label}
                         aria-label={label}
                         onClick={() => onRoomClick?.(room)}
-                        className={`focus-visible:ring-ring/50 flex min-h-[76px] min-w-0 cursor-pointer flex-col items-start justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm focus-visible:ring-2 focus-visible:outline-none ${STATUT_CARD_STYLE[room.statut]}`}
+                        className={cn(
+                          'group flex w-full min-w-0 cursor-pointer items-center justify-between gap-3 rounded-xl border px-4 py-3.5 text-left transition-all duration-150 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C29B59]',
+                          style.card,
+                        )}
                       >
-                        <div className="flex w-full items-center justify-between gap-1">
-                          <span className="text-base font-bold tabular-nums">
-                            {room.numero}
-                          </span>
+                        <div className="flex min-w-0 items-center gap-3">
                           <span
-                            className={`truncate text-[10px] font-medium ${
-                              isDark ? 'text-white/70' : 'opacity-65'
-                            }`}
+                            className={cn(
+                              'flex size-10 shrink-0 items-center justify-center rounded-xl',
+                              style.accent,
+                            )}
                           >
-                            {room.roomType?.nom}
+                            <Icon className="size-4" />
                           </span>
+                          <div className="min-w-0">
+                            <div className="flex items-baseline gap-2">
+                              <span className="font-serif text-lg font-semibold text-[#141C2F] tabular-nums">
+                                {room.numero}
+                              </span>
+                              <span className="truncate text-xs font-medium text-[#535C6E]">
+                                {room.roomType?.nom}
+                              </span>
+                            </div>
+                            {room.roomType?.capacite ? (
+                              <p className="text-[11px] text-[#535C6E]">
+                                Capacité {room.roomType.capacite} pers.
+                              </p>
+                            ) : null}
+                          </div>
                         </div>
-                        <div className="flex w-full items-center justify-between gap-1">
+
+                        <div className="flex shrink-0 items-center gap-2.5">
                           <span
-                            className={`truncate text-xs font-semibold ${
-                              isDark ? 'text-[#E6D2A8]' : ''
-                            }`}
+                            className={cn(
+                              'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap',
+                              style.badge,
+                            )}
                           >
-                            {STATUT_LABEL[room.statut]}
+                            <span
+                              className={cn(
+                                'size-1.5 rounded-full',
+                                room.statut === 'OCCUPEE'
+                                  ? 'bg-[#E6D2A8]'
+                                  : STATUT_DOT[room.statut],
+                              )}
+                            />
+                            {STATUT_ARIA_LABEL[room.statut]}
                           </span>
-                          {room.statut === 'OCCUPEE' ? (
-                            <BedDouble className="size-3.5 text-white/75" />
-                          ) : room.statut === 'EN_MAINTENANCE' ? (
-                            <Wrench className="size-3.5 opacity-75" />
-                          ) : room.statut === 'A_NETTOYER' ||
-                            room.statut === 'EN_NETTOYAGE' ? (
-                            <Sparkles className="size-3.5 opacity-75" />
-                          ) : null}
+                          <ArrowRight className="size-4 text-[#535C6E] transition-transform group-hover:translate-x-0.5 group-hover:text-[#1E2D6B]" />
                         </div>
                       </button>
                     );

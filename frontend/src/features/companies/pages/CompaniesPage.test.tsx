@@ -28,6 +28,7 @@ import {
   createConsolidatedInvoice,
   getCompanyLedger,
   getReceivables,
+  recordCompanyPayment,
 } from '../api';
 import { downloadInvoicePdf } from '@/features/billing/api';
 
@@ -267,6 +268,10 @@ describe('CompaniesPage — Lot B2 (City Ledger, Balance Âgée, Grand Livre)', 
     expect(
       await screen.findByText(/RELEVÉ DE COMPTE · GRAND LIVRE CLIENT/i),
     ).toBeInTheDocument();
+    expect(screen.getByText(/Hôtel Makarim Tétouan/i)).toBeInTheDocument();
+    expect(screen.getByText(/Règlement · Virement bancaire/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Règlement VIREMENT/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Totaux & Solde net dû/i)).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: /Imprimer \/ Enregistrer en PDF/i }),
     ).toBeInTheDocument();
@@ -281,6 +286,82 @@ describe('CompaniesPage — Lot B2 (City Ledger, Balance Âgée, Grand Livre)', 
 
     await waitFor(() => {
       expect(downloadInvoicePdf).toHaveBeenCalledWith(55);
+    });
+  });
+
+  it('affiche les libellés lisibles et le résumé du folio dans la modale Enregistrer un règlement B2B', async () => {
+    vi.mocked(recordCompanyPayment).mockResolvedValue({
+      id: 88,
+      montant: '1500.00',
+      moyen: 'VIREMENT',
+    } as never);
+
+    render(<CompaniesPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Amendis Tétouan')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText('Amendis Tétouan'));
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /Enregistrer un règlement B2B/i }),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Enregistrer un règlement B2B/i }),
+    );
+
+    // Les deux Select affichent les libellés lisibles (et non l'ID brut ou la clé enum)
+    const folioTrigger = await screen.findByRole('combobox', {
+      name: /Folio à régler/i,
+    });
+    expect(folioTrigger.textContent).toContain('Folio #101');
+    expect(folioTrigger.textContent).toContain('Ch. 201');
+    expect(folioTrigger.textContent).toContain('Idrissi');
+
+    const moyenTrigger = screen.getByRole('combobox', {
+      name: /Mode de règlement/i,
+    });
+    expect(moyenTrigger.textContent).toContain('Virement bancaire');
+    expect(moyenTrigger.textContent).not.toContain('VIREMENT');
+
+    // Résumé clair du folio sélectionné
+    const summary = screen.getByTestId('b2b-folio-summary');
+    expect(summary).toHaveTextContent('Montant facturé');
+    expect(summary).toHaveTextContent('Déjà réglé');
+    expect(summary).toHaveTextContent('Solde dû');
+
+    // Validation si le montant dépasse le solde dû
+    const montantInput = screen.getByLabelText(/Montant \(MAD\)/i);
+    fireEvent.change(montantInput, { target: { value: '5000' } });
+    expect(
+      screen.getByText(/Ne peut pas dépasser le solde dû/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Valider le règlement/i }),
+    ).toBeDisabled();
+
+    // Soumission valide
+    fireEvent.change(montantInput, { target: { value: '1500' } });
+    fireEvent.change(screen.getByLabelText(/Référence/i), {
+      target: { value: 'VIR-2026-001' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: /Valider le règlement/i }),
+    );
+
+    await waitFor(() => {
+      expect(recordCompanyPayment).toHaveBeenCalledWith(
+        2,
+        expect.objectContaining({
+          folioId: 101,
+          montant: 1500,
+          moyen: 'VIREMENT',
+          reference: 'VIR-2026-001',
+        }),
+      );
     });
   });
 });

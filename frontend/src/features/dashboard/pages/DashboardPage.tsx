@@ -6,6 +6,7 @@ import {
   Banknote,
   BedDouble,
   Building2,
+  CalendarDays,
   CalendarPlus,
   CheckCircle2,
   KeyRound,
@@ -34,6 +35,7 @@ import type { DashboardResume } from '../types';
 import type { Room } from '../../reservations/types';
 import type { MaintenanceTicket } from '../../maintenance/types';
 import { RoomsStateGrid } from '../components/RoomsStateGrid';
+import { ReceptionAgendaView } from '../components/ReceptionAgendaView';
 import { ATraiterPanel } from '../components/ATraiterPanel';
 import { TodayPanel } from '../components/TodayPanel';
 import { RoomContextModal } from '../components/RoomContextModal';
@@ -143,9 +145,9 @@ export function DashboardPage({
   const [rooms, setRooms] = useState<Room[] | null>(null);
   const [tickets, setTickets] = useState<MaintenanceTicket[] | null>(null);
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
-  const [dashboardView, setDashboardView] = useState<'cockpit' | 'rooms'>(
-    'cockpit',
-  );
+  const [dashboardView, setDashboardView] = useState<
+    'cockpit' | 'agenda' | 'rooms'
+  >('cockpit');
   const [opsTab, setOpsTab] = useState<'today' | 'tasks'>('today');
 
   const navigate = useCallback(
@@ -406,134 +408,126 @@ export function DashboardPage({
   }, [rooms]);
 
   const canReadRooms = can('housekeeping:read');
+  const canReadAgenda =
+    canReadRooms && (can('reservations:read') || can('reservations:write'));
 
   return (
-    <div className="animate-makarim-in mx-auto flex w-full max-w-[1440px] flex-col gap-6 p-5 pb-8 sm:p-7 sm:pb-10">
-      {/* Bannière d'accueil personnalisée Palace 5* */}
+    <div className="animate-makarim-in mx-auto flex w-full max-w-[1440px] flex-col gap-5 p-5 pb-8 sm:p-7 sm:pb-10">
+      {/* En-tête d'accueil compact Palace 5* */}
       <section
         aria-label="Accueil tableau de bord"
-        className="relative shrink-0 overflow-hidden rounded-2xl border border-[#E6E0D4] bg-gradient-to-br from-[#FAF8F4] via-white to-[#F7F0E2] p-5 shadow-[var(--shadow-card)] sm:p-6"
+        className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#E6E0D4] pb-4"
       >
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#1E2D6B] via-[#C29B59] to-[#1E2D6B]"
-        />
-
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0 space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#7D5E29]">
-                <span className="size-1.5 rounded-full bg-[#C29B59]" />
-                <span className="capitalize">{formattedDate}</span>
+        <div className="min-w-0">
+          <h1 className="font-serif text-xl font-semibold tracking-tight text-[#141C2F] sm:text-2xl">
+            Tableau de bord
+            <span className="mx-2 text-[#C29B59]" aria-hidden="true">
+              ·
+            </span>
+            {greeting}
+            {firstName ? (
+              <>
+                {' '}
+                <span className="text-[#1E2D6B]">{firstName}</span>
+              </>
+            ) : null}
+          </h1>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#7D5E29]">
+              <span className="size-1.5 rounded-full bg-[#C29B59]" />
+              <span className="capitalize">{formattedDate}</span>
+            </span>
+            {userRole && (
+              <span className="inline-flex items-center rounded-full border border-[#C29B59]/40 bg-[#F7EFE0] px-2 py-0.5 text-[11px] font-semibold tracking-wide text-[#7D5E29]">
+                {userRole}
               </span>
-              {userRole && (
-                <span className="inline-flex items-center rounded-full border border-[#C29B59]/40 bg-[#F7EFE0] px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-[#7D5E29]">
-                  {userRole}
-                </span>
-              )}
-            </div>
-
-            <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#141C2F] sm:text-[32px]">
-              {greeting}
-              {firstName ? (
-                <>
-                  , <span className="text-[#1E2D6B]">{firstName}</span>
-                </>
-              ) : null}
-            </h1>
-
-            <p className="text-sm text-[#535C6E]">
-              Vue opérationnelle de la réception, de l&apos;état des chambres et
-              des priorités du jour.
-            </p>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2.5">
-            {urgentTickets.length > 0 && (
-              <Badge variant="destructive" className="gap-1 px-2.5 py-1">
-                <AlertTriangle className="size-3.5" />
-                {urgentTickets.length} urgent
-                {urgentTickets.length > 1 ? 's' : ''}
-              </Badge>
             )}
-            <Button
-              type="button"
-              variant="outline"
-              className="h-9 rounded-lg border-[#DED7C9] bg-white px-3.5 text-xs font-medium text-[#141C2F] hover:bg-[#F4F0E8]"
-              onClick={() => void refetch()}
-              disabled={loading}
-              aria-label="Actualiser les indicateurs"
-            >
-              <RefreshCw
-                className={cn('mr-1.5 size-3.5', loading && 'animate-spin')}
-              />
-              Actualiser
-            </Button>
           </div>
         </div>
 
-        {quickActions.length > 0 && (
-          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#E6E0D4]/80 pt-4">
-            {quickActions.map((action) => {
-              const Icon = action.icon;
-              const isFloatingOnly = !action.tab && action.floatingId;
-              return (
-                <div
-                  key={action.id}
-                  className={cn(
-                    'inline-flex items-center overflow-hidden rounded-xl border transition-shadow',
-                    action.primary
-                      ? 'border-[#1E2D6B] bg-[#1E2D6B] text-white shadow-xs hover:bg-[#162254]'
-                      : 'border-[#E6E0D4] bg-white text-[#141C2F] hover:border-[#C29B59]/60 hover:bg-[#FAF8F4]',
-                  )}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {urgentTickets.length > 0 && (
+            <Badge variant="destructive" className="gap-1 px-2.5 py-1">
+              <AlertTriangle className="size-3.5" />
+              {urgentTickets.length} urgent
+              {urgentTickets.length > 1 ? 's' : ''}
+            </Badge>
+          )}
+
+          {quickActions.map((action) => {
+            const Icon = action.icon;
+            const isFloatingOnly = !action.tab && action.floatingId;
+            return (
+              <div
+                key={action.id}
+                className={cn(
+                  'inline-flex items-center overflow-hidden rounded-lg border transition-shadow',
+                  action.primary
+                    ? 'border-[#1E2D6B] bg-[#1E2D6B] text-white shadow-2xs hover:bg-[#162254]'
+                    : 'border-[#E6E0D4] bg-white text-[#141C2F] hover:border-[#C29B59]/60 hover:bg-[#FAF8F4]',
+                )}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (action.tab) {
+                      navigate(action.tab);
+                    } else if (action.floatingId && onOpenFloating) {
+                      onOpenFloating(action.floatingId);
+                    }
+                  }}
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 px-2.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C29B59]"
                 >
+                  <Icon
+                    className={cn(
+                      'size-3.5',
+                      action.primary ? 'text-[#E6D2A8]' : 'text-[#1E2D6B]',
+                    )}
+                  />
+                  {action.label}
+                </button>
+                {onOpenFloating && action.floatingId && !isFloatingOnly && (
                   <button
                     type="button"
-                    onClick={() => {
-                      if (action.tab) {
-                        navigate(action.tab);
-                      } else if (action.floatingId && onOpenFloating) {
-                        onOpenFloating(action.floatingId);
-                      }
-                    }}
-                    className="inline-flex h-9 cursor-pointer items-center gap-2 px-3.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C29B59]"
+                    onClick={() => onOpenFloating(action.floatingId!)}
+                    aria-label={`Ouvrir ${action.label} en fenêtre flottante`}
+                    title="Ouvrir en fenêtre flottante"
+                    className={cn(
+                      'inline-flex h-8 cursor-pointer items-center border-l px-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C29B59]',
+                      action.primary
+                        ? 'border-white/20 text-white/80 hover:bg-white/10 hover:text-white'
+                        : 'border-[#E6E0D4] text-[#535C6E] hover:bg-[#F4F0E8] hover:text-[#1E2D6B]',
+                    )}
                   >
-                    <Icon
-                      className={cn(
-                        'size-3.5',
-                        action.primary ? 'text-[#E6D2A8]' : 'text-[#1E2D6B]',
-                      )}
-                    />
-                    {action.label}
+                    <PictureInPicture2 className="size-3.5" />
                   </button>
-                  {onOpenFloating && action.floatingId && !isFloatingOnly && (
-                    <button
-                      type="button"
-                      onClick={() => onOpenFloating(action.floatingId!)}
-                      aria-label={`Ouvrir ${action.label} en fenêtre flottante`}
-                      title="Ouvrir en fenêtre flottante"
-                      className={cn(
-                        'inline-flex h-9 cursor-pointer items-center border-l px-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C29B59]',
-                        action.primary
-                          ? 'border-white/20 text-white/80 hover:bg-white/10 hover:text-white'
-                          : 'border-[#E6E0D4] text-[#535C6E] hover:bg-[#F4F0E8] hover:text-[#1E2D6B]',
-                      )}
-                    >
-                      <PictureInPicture2 className="size-3.5" />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
+                )}
+              </div>
+            );
+          })}
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-8 rounded-lg border-[#DED7C9] bg-white px-3 text-xs font-medium text-[#141C2F] hover:bg-[#F4F0E8]"
+            onClick={() => void refetch()}
+            disabled={loading}
+            aria-label="Actualiser les indicateurs"
+          >
+            <RefreshCw
+              className={cn('mr-1.5 size-3.5', loading && 'animate-spin')}
+            />
+            Actualiser
+          </Button>
+        </div>
       </section>
 
-      {/* Navigation par onglets Palace 5* : Cockpit Exploitation / Plan des chambres */}
+      {/* Navigation par onglets Palace 5* : Cockpit Exploitation | Agenda Réception | Plan par étage */}
       <div
         role="tablist"
         aria-label="Vues du tableau de bord"
-        className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[#E6E0D4] pb-3"
+        className="flex shrink-0 flex-wrap items-center gap-2"
       >
         <button
           type="button"
@@ -556,6 +550,31 @@ export function DashboardPage({
           Cockpit Exploitation
         </button>
 
+        {canReadAgenda && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={dashboardView === 'agenda'}
+            onClick={() => setDashboardView('agenda')}
+            className={cn(
+              'inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C29B59]',
+              dashboardView === 'agenda'
+                ? 'border-[#1E2D6B] bg-[#1E2D6B] text-white shadow-xs'
+                : 'border-[#E6E0D4] bg-white text-[#535C6E] hover:border-[#C29B59]/60 hover:bg-[#FAF8F4] hover:text-[#141C2F]',
+            )}
+          >
+            <CalendarDays
+              className={cn(
+                'size-4',
+                dashboardView === 'agenda'
+                  ? 'text-[#E6D2A8]'
+                  : 'text-[#1E2D6B]',
+              )}
+            />
+            Agenda Réception
+          </button>
+        )}
+
         {canReadRooms && (
           <button
             type="button"
@@ -575,7 +594,7 @@ export function DashboardPage({
                 dashboardView === 'rooms' ? 'text-[#E6D2A8]' : 'text-[#1E2D6B]',
               )}
             />
-            Plan des chambres (par étage)
+            Plan par étage
             {rooms && rooms.length > 0 && (
               <span
                 className={cn(
@@ -809,21 +828,34 @@ export function DashboardPage({
             </div>
           </div>
 
-          {/* Synthèse rapide du parc chambres avec barre visuelle + accès au plan par étage */}
+          {/* Synthèse rapide du parc chambres — Palace 5* */}
           <section
             aria-label="Synthèse du parc chambres"
-            className="rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[var(--shadow-card)]"
+            className="rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[var(--shadow-card)] sm:p-6"
           >
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E6E0D4] pb-4">
               <div>
+                <div className="mb-1.5 h-0.5 w-8 rounded-full bg-[#C29B59]" />
                 <h2 className="font-serif text-lg font-semibold text-[#141C2F]">
                   Synthèse rapide du parc chambres
                 </h2>
-                <p className="text-xs text-[#535C6E]">
-                  Répartition temps réel des statuts d&apos;hébergement.
+                <p className="mt-0.5 text-xs text-[#535C6E]">
+                  Répartition en temps réel des statuts d&apos;hébergement.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                {canReadAgenda && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 rounded-lg border-[#E6E0D4] text-xs font-medium text-[#1E2D6B] hover:border-[#C29B59] hover:bg-[#FAF8F4]"
+                    onClick={() => setDashboardView('agenda')}
+                  >
+                    <CalendarDays className="mr-1.5 size-3.5 text-[#C29B59]" />
+                    Agenda Réception
+                  </Button>
+                )}
                 {canReadRooms && (
                   <Button
                     type="button"
@@ -851,97 +883,156 @@ export function DashboardPage({
             </div>
 
             {roomStatusBreakdown ? (
-              <div className="space-y-4">
-                {/* Barre visuelle proportionnelle */}
-                <div
-                  role="img"
-                  aria-label={`Répartition visuelle : ${roomStatusBreakdown.free} libres, ${roomStatusBreakdown.occupied} occupées, ${roomStatusBreakdown.dirty} à nettoyer, ${roomStatusBreakdown.maintenance} en maintenance sur ${roomStatusBreakdown.total} chambres`}
-                  className="flex h-3 w-full overflow-hidden rounded-full bg-[#F4F0E8]"
-                >
-                  {roomStatusBreakdown.free > 0 && (
-                    <div
-                      title={`Libres & propres : ${roomStatusBreakdown.free}`}
-                      style={{
-                        width: `${(roomStatusBreakdown.free / roomStatusBreakdown.total) * 100}%`,
-                      }}
-                      className="h-full bg-[#166E4D] transition-all"
-                    />
-                  )}
-                  {roomStatusBreakdown.reserved > 0 && (
-                    <div
-                      title={`Réservées : ${roomStatusBreakdown.reserved}`}
-                      style={{
-                        width: `${(roomStatusBreakdown.reserved / roomStatusBreakdown.total) * 100}%`,
-                      }}
-                      className="h-full bg-sky-500 transition-all"
-                    />
-                  )}
-                  {roomStatusBreakdown.occupied > 0 && (
-                    <div
-                      title={`Occupées / Départs : ${roomStatusBreakdown.occupied}`}
-                      style={{
-                        width: `${(roomStatusBreakdown.occupied / roomStatusBreakdown.total) * 100}%`,
-                      }}
-                      className="h-full bg-[#1E2D6B] transition-all"
-                    />
-                  )}
-                  {roomStatusBreakdown.dirty > 0 && (
-                    <div
-                      title={`À nettoyer / Ménage : ${roomStatusBreakdown.dirty}`}
-                      style={{
-                        width: `${(roomStatusBreakdown.dirty / roomStatusBreakdown.total) * 100}%`,
-                      }}
-                      className="h-full bg-amber-500 transition-all"
-                    />
-                  )}
-                  {roomStatusBreakdown.maintenance > 0 && (
-                    <div
-                      title={`En maintenance : ${roomStatusBreakdown.maintenance}`}
-                      style={{
-                        width: `${(roomStatusBreakdown.maintenance / roomStatusBreakdown.total) * 100}%`,
-                      }}
-                      className="h-full bg-rose-500 transition-all"
-                    />
-                  )}
+              <div className="space-y-5 pt-5">
+                {/* Barre horizontale segmentée + total */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs text-[#535C6E]">
+                    <span className="font-medium text-[#141C2F]">
+                      Parc total
+                    </span>
+                    <span className="font-mono font-semibold text-[#1E2D6B] tabular-nums">
+                      {roomStatusBreakdown.total} chambre
+                      {roomStatusBreakdown.total > 1 ? 's' : ''}
+                    </span>
+                  </div>
+                  <div
+                    role="img"
+                    aria-label={`Répartition visuelle : ${roomStatusBreakdown.free} libres, ${roomStatusBreakdown.occupied} occupées, ${roomStatusBreakdown.dirty} à nettoyer, ${roomStatusBreakdown.maintenance} en maintenance sur ${roomStatusBreakdown.total} chambres`}
+                    className="flex h-3.5 w-full gap-0.5 overflow-hidden rounded-full bg-[#F4F0E8] p-0.5"
+                  >
+                    {roomStatusBreakdown.free > 0 && (
+                      <div
+                        title={`Libres & propres : ${roomStatusBreakdown.free}`}
+                        style={{
+                          width: `${(roomStatusBreakdown.free / roomStatusBreakdown.total) * 100}%`,
+                        }}
+                        className="h-full rounded-full bg-[#166E4D] transition-all"
+                      />
+                    )}
+                    {roomStatusBreakdown.reserved > 0 && (
+                      <div
+                        title={`Réservées : ${roomStatusBreakdown.reserved}`}
+                        style={{
+                          width: `${(roomStatusBreakdown.reserved / roomStatusBreakdown.total) * 100}%`,
+                        }}
+                        className="h-full rounded-full bg-sky-500 transition-all"
+                      />
+                    )}
+                    {roomStatusBreakdown.occupied > 0 && (
+                      <div
+                        title={`Occupées / Départs : ${roomStatusBreakdown.occupied}`}
+                        style={{
+                          width: `${(roomStatusBreakdown.occupied / roomStatusBreakdown.total) * 100}%`,
+                        }}
+                        className="h-full rounded-full bg-[#1E2D6B] transition-all"
+                      />
+                    )}
+                    {roomStatusBreakdown.dirty > 0 && (
+                      <div
+                        title={`À nettoyer / Ménage : ${roomStatusBreakdown.dirty}`}
+                        style={{
+                          width: `${(roomStatusBreakdown.dirty / roomStatusBreakdown.total) * 100}%`,
+                        }}
+                        className="h-full rounded-full bg-amber-500 transition-all"
+                      />
+                    )}
+                    {roomStatusBreakdown.maintenance > 0 && (
+                      <div
+                        title={`En maintenance : ${roomStatusBreakdown.maintenance}`}
+                        style={{
+                          width: `${(roomStatusBreakdown.maintenance / roomStatusBreakdown.total) * 100}%`,
+                        }}
+                        className="h-full rounded-full bg-rose-500 transition-all"
+                      />
+                    )}
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                  <div className="rounded-xl border border-[#CBE8DA] bg-[#E8F5EE]/70 p-3">
-                    <p className="text-[11px] font-semibold text-[#154A34]">
-                      Libres &amp; propres
-                    </p>
-                    <p className="font-serif mt-1 text-2xl font-semibold text-[#154A34] tabular-nums">
+                {/* Tuiles de statut aérées */}
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <div className="rounded-xl border border-[#CBE8DA] bg-[#FAFDFB] p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#154A34]">
+                        <span className="size-2 rounded-full bg-[#166E4D]" />
+                        Libres &amp; propres
+                      </span>
+                      <span className="font-mono text-[11px] text-[#535C6E] tabular-nums">
+                        {Math.round(
+                          (roomStatusBreakdown.free /
+                            roomStatusBreakdown.total) *
+                            100,
+                        )}
+                        %
+                      </span>
+                    </div>
+                    <p className="font-serif mt-2 text-2xl font-semibold text-[#154A34] tabular-nums">
                       {roomStatusBreakdown.free}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-[#1E2D6B]/20 bg-[#EAEFF9]/70 p-3">
-                    <p className="text-[11px] font-semibold text-[#1E2D6B]">
-                      Occupées / Départs
-                    </p>
-                    <p className="font-serif mt-1 text-2xl font-semibold text-[#1E2D6B] tabular-nums">
+
+                  <div className="rounded-xl border border-[#1E2D6B]/20 bg-[#F8FAFE] p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E2D6B]">
+                        <span className="size-2 rounded-full bg-[#1E2D6B]" />
+                        Occupées / Départs
+                      </span>
+                      <span className="font-mono text-[11px] text-[#535C6E] tabular-nums">
+                        {Math.round(
+                          (roomStatusBreakdown.occupied /
+                            roomStatusBreakdown.total) *
+                            100,
+                        )}
+                        %
+                      </span>
+                    </div>
+                    <p className="font-serif mt-2 text-2xl font-semibold text-[#1E2D6B] tabular-nums">
                       {roomStatusBreakdown.occupied}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-[#F5D79E] bg-[#FEF4E1]/70 p-3">
-                    <p className="text-[11px] font-semibold text-[#7D4508]">
-                      À nettoyer / Ménage
-                    </p>
-                    <p className="font-serif mt-1 text-2xl font-semibold text-[#7D4508] tabular-nums">
+
+                  <div className="rounded-xl border border-[#F5D79E] bg-[#FFFDF8] p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#7D4508]">
+                        <span className="size-2 rounded-full bg-amber-500" />
+                        À nettoyer / Ménage
+                      </span>
+                      <span className="font-mono text-[11px] text-[#535C6E] tabular-nums">
+                        {Math.round(
+                          (roomStatusBreakdown.dirty /
+                            roomStatusBreakdown.total) *
+                            100,
+                        )}
+                        %
+                      </span>
+                    </div>
+                    <p className="font-serif mt-2 text-2xl font-semibold text-[#7D4508] tabular-nums">
                       {roomStatusBreakdown.dirty}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-[#F6C8C5] bg-[#FDECEB]/70 p-3">
-                    <p className="text-[11px] font-semibold text-[#8F241D]">
-                      En maintenance
-                    </p>
-                    <p className="font-serif mt-1 text-2xl font-semibold text-[#8F241D] tabular-nums">
+
+                  <div className="rounded-xl border border-[#F6C8C5] bg-[#FFFBFB] p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#8F241D]">
+                        <span className="size-2 rounded-full bg-rose-500" />
+                        En maintenance
+                      </span>
+                      <span className="font-mono text-[11px] text-[#535C6E] tabular-nums">
+                        {Math.round(
+                          (roomStatusBreakdown.maintenance /
+                            roomStatusBreakdown.total) *
+                            100,
+                        )}
+                        %
+                      </span>
+                    </div>
+                    <p className="font-serif mt-2 text-2xl font-semibold text-[#8F241D] tabular-nums">
                       {roomStatusBreakdown.maintenance}
                     </p>
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="rounded-xl border border-[#E6E0D4] bg-[#FAF8F4] px-4 py-6 text-center text-xs text-[#535C6E]">
+              <div className="mt-4 rounded-xl border border-[#E6E0D4] bg-[#FAF8F4] px-4 py-6 text-center text-xs text-[#535C6E]">
                 {resume
                   ? `${resume.chambresOccupees} occupées sur ${resume.totalChambres} chambres (${resume.chambresANettoyer} à nettoyer).`
                   : 'Synthèse du parc indisponible.'}
@@ -951,12 +1042,23 @@ export function DashboardPage({
 
           {can('reporting:read') && (
             <div className="pb-6">
-              <Suspense fallback={<Skeleton className="h-[130px] w-full" />}>
+              <Suspense fallback={<Skeleton className="h-[180px] w-full rounded-2xl" />}>
                 <OperationalForecastStrip />
               </Suspense>
             </div>
           )}
         </>
+      ) : dashboardView === 'agenda' ? (
+        <div className="pb-6">
+          <ReceptionAgendaView
+            rooms={rooms}
+            permissions={permissions}
+            onSelectRoom={setSelectedRoom}
+            onNavigate={(target) => navigate(target)}
+            onOpenFloating={onOpenFloating}
+            onRoomsChanged={refreshRooms}
+          />
+        </div>
       ) : (
         <div className="pb-6">
           {canReadRooms && (

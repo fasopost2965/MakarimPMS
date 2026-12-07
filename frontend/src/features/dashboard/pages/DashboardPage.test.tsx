@@ -6,12 +6,21 @@ vi.mock('../api', () => ({ getDashboardResume: vi.fn() }));
 vi.mock('../../reservations/api', () => ({
   listRooms: vi.fn(),
   arrivalsToday: vi.fn(),
+  listReservations: vi.fn(),
+  createReservation: vi.fn(),
+  updateReservation: vi.fn(),
+  estimatePrice: vi.fn(),
 }));
 vi.mock('../../maintenance/api', () => ({ listTickets: vi.fn() }));
 vi.mock('../../checkin/api', () => ({ listDepartsDuJour: vi.fn() }));
 
 import { getDashboardResume } from '../api';
-import { listRooms, arrivalsToday } from '../../reservations/api';
+import {
+  listRooms,
+  arrivalsToday,
+  listReservations,
+  estimatePrice,
+} from '../../reservations/api';
 import { listTickets } from '../../maintenance/api';
 import { listDepartsDuJour } from '../../checkin/api';
 import { DashboardPage } from './DashboardPage';
@@ -65,6 +74,8 @@ beforeEach(() => {
   vi.mocked(getDashboardResume).mockReset().mockResolvedValue(RESUME);
   vi.mocked(listRooms).mockReset().mockResolvedValue([]);
   vi.mocked(arrivalsToday).mockReset().mockResolvedValue([]);
+  vi.mocked(listReservations).mockReset().mockResolvedValue([]);
+  vi.mocked(estimatePrice).mockReset().mockResolvedValue({ prixEstime: '800.00' });
   vi.mocked(listTickets).mockReset().mockResolvedValue([]);
   vi.mocked(listDepartsDuJour).mockReset().mockResolvedValue([]);
 });
@@ -74,7 +85,7 @@ afterEach(() => {
 });
 
 describe('DashboardPage — accueil personnalisé Palace 5*', () => {
-  it('affiche « Bonjour, Amine » avant 18h avec le badge de rôle', async () => {
+  it('affiche « Tableau de bord · Bonjour Amine » avant 18h avec le badge de rôle', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date(2026, 6, 15, 10, 30, 0));
 
@@ -88,12 +99,12 @@ describe('DashboardPage — accueil personnalisé Palace 5*', () => {
     );
 
     const heading = screen.getByRole('heading', { level: 1 });
-    expect(heading).toHaveTextContent('Bonjour, Amine');
+    expect(heading).toHaveTextContent(/Tableau de bord\s*·\s*Bonjour Amine/);
     expect(screen.getByText('Directeur général')).toBeVisible();
     await screen.findByText("Taux d'occupation");
   });
 
-  it('affiche « Bonsoir, Nadia » à partir de 18h', async () => {
+  it('affiche « Tableau de bord · Bonsoir Nadia » à partir de 18h', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date(2026, 6, 15, 19, 15, 0));
 
@@ -107,19 +118,19 @@ describe('DashboardPage — accueil personnalisé Palace 5*', () => {
     );
 
     const heading = screen.getByRole('heading', { level: 1 });
-    expect(heading).toHaveTextContent('Bonsoir, Nadia');
+    expect(heading).toHaveTextContent(/Tableau de bord\s*·\s*Bonsoir Nadia/);
     expect(screen.getByText('Réceptionniste')).toBeVisible();
     await screen.findByText("Taux d'occupation");
   });
 
-  it('affiche simplement « Bonjour » si userName n’est pas fourni (rétrocompatibilité)', async () => {
+  it('affiche simplement « Tableau de bord · Bonjour » si userName n’est pas fourni (rétrocompatibilité)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date(2026, 6, 15, 9, 0, 0));
 
     render(<DashboardPage permissions={['dashboard:read']} />);
 
     const heading = screen.getByRole('heading', { level: 1 });
-    expect(heading).toHaveTextContent(/^Bonjour$/);
+    expect(heading).toHaveTextContent(/^Tableau de bord\s*·\s*Bonjour$/);
     await screen.findByText("Taux d'occupation");
   });
 
@@ -363,9 +374,7 @@ describe('DashboardPage — KPI, Actions prioritaires et états', () => {
     );
 
     await screen.findByText("Taux d'occupation");
-    await user.click(
-      screen.getByRole('tab', { name: /Plan des chambres \(par étage\)/ }),
-    );
+    await user.click(screen.getByRole('tab', { name: /Plan par étage/ }));
 
     expect(await screen.findByText('1er étage')).toBeVisible();
     expect(screen.getByText('Étage non défini')).toBeVisible();
@@ -433,5 +442,102 @@ describe('DashboardPage — KPI, Actions prioritaires et états', () => {
     expect(
       screen.queryByText(/Occupation — 7 prochains jours/),
     ).not.toBeInTheDocument();
+  });
+
+  it('affiche l’onglet Agenda Réception (Jours × Chambres) et permet les actions directes', async () => {
+    const user = userEvent.setup();
+    const onOpenFloating = vi.fn();
+    const onNavigate = vi.fn();
+
+    const today = new Date();
+    const todayIso = new Date(
+      Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()),
+    )
+      .toISOString()
+      .slice(0, 10);
+    const next2 = new Date(
+      Date.UTC(
+        today.getUTCFullYear(),
+        today.getUTCMonth(),
+        today.getUTCDate() + 2,
+      ),
+    )
+      .toISOString()
+      .slice(0, 10);
+
+    const ch101 = room({ id: 1, numero: '101', etage: 1, statut: 'OCCUPEE' });
+    const ch201 = room({
+      id: 2,
+      numero: '201',
+      etage: 2,
+      statut: 'LIBRE_PROPRE',
+    });
+
+    vi.mocked(listRooms).mockResolvedValue([ch101, ch201]);
+    vi.mocked(listReservations).mockResolvedValue([
+      {
+        id: 77,
+        canal: 'DIRECT',
+        guestId: 10,
+        guest: {
+          id: 10,
+          nom: 'Tazi',
+          prenom: 'Salma',
+          pieceIdentite: null,
+          telephone: null,
+          email: null,
+        },
+        roomId: 1,
+        room: ch101,
+        dateArrivee: `${todayIso}T00:00:00.000Z`,
+        dateDepart: `${next2}T00:00:00.000Z`,
+        statut: 'TRANSFORMEE_EN_SEJOUR',
+        sourceBrute: null,
+        formule: 'BED_AND_BREAKFAST',
+        prixTotalCalcule: '1600.00',
+        prixTotalFinal: '1600.00',
+        ajustementManuel: false,
+        motifAjustement: null,
+        nombreOccupants: 2,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+    ]);
+
+    render(
+      <DashboardPage
+        onNavigate={onNavigate}
+        onOpenFloating={onOpenFloating}
+        permissions={[
+          'dashboard:read',
+          'housekeeping:read',
+          'reservations:read',
+          'reservations:write',
+        ]}
+      />,
+    );
+
+    await screen.findByText("Taux d'occupation");
+
+    await user.click(screen.getByRole('tab', { name: /Agenda Réception/ }));
+
+    expect(
+      await screen.findByText('Agenda Réception (Jours × Chambres)'),
+    ).toBeVisible();
+    expect(await screen.findAllByText('Salma Tazi')).not.toHaveLength(0);
+    expect(screen.getByText('Ch. 101')).toBeVisible();
+    expect(screen.getByText('Ch. 201')).toBeVisible();
+
+    // Clic sur une cellule occupée → modale d'actions rapides → Ajouter une note / extra
+    const occupiedCells = screen.getAllByRole('button', {
+      name: /Chambre 101.*Salma Tazi/,
+    });
+    await user.click(occupiedCells[0]);
+
+    const addExtraBtn = await screen.findByRole('button', {
+      name: /Ajouter une note \/ extra/,
+    });
+    await user.click(addExtraBtn);
+    expect(onOpenFloating).toHaveBeenCalledWith('restaurant');
   });
 });

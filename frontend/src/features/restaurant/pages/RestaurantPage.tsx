@@ -3,12 +3,15 @@ import {
   BedDouble,
   Calendar,
   Clock,
+  Coffee,
+  Minus,
   Plus,
   Printer,
   ReceiptText,
   RefreshCw,
   Search,
   Sparkles,
+  Trash2,
   UtensilsCrossed,
   Wallet,
   X,
@@ -34,19 +37,149 @@ import type {
 
 type RestaurantView = 'sejours' | 'rapport';
 
-interface MiniPosPreset {
+type CatalogCategoryId = 'boissons' | 'repas' | 'snack';
+type CatalogFilterId = 'toutes' | CatalogCategoryId | 'extra';
+
+interface RestaurantCatalogItem {
   id: string;
+  category: CatalogCategoryId;
   label: string;
-  amount: string;
+  defaultPrice: number;
 }
 
-const MINI_POS_PRESETS: readonly MiniPosPreset[] = [
-  { id: 'petit-dejeuner', label: 'Petit-déjeuner Palace', amount: '90' },
-  { id: 'dejeuner', label: 'Déjeuner / Tajine', amount: '180' },
-  { id: 'diner', label: 'Dîner Palace', amount: '260' },
-  { id: 'cafe-the', label: 'Thé à la menthe / Café', amount: '35' },
-  { id: 'boisson', label: 'Jus frais / Eau', amount: '25' },
-  { id: 'room-service', label: 'Room Service', amount: '150' },
+interface SelectedCatalogEntry {
+  quantity: number;
+  unitPrice: string;
+}
+
+interface PendingChargeLine {
+  key: string;
+  label: string;
+  chargeLabel: string;
+  quantity: number;
+  unitPrice: number;
+  total: number;
+  source: 'catalog' | 'extra';
+  catalogId?: string;
+}
+
+const CATALOG_CATEGORIES: readonly {
+  id: CatalogCategoryId;
+  label: string;
+}[] = [
+  { id: 'boissons', label: 'Boissons' },
+  { id: 'repas', label: 'Repas' },
+  { id: 'snack', label: 'Snack & Fast-Food' },
+];
+
+const CATALOG_FILTERS: readonly {
+  id: CatalogFilterId;
+  label: string;
+}[] = [
+  { id: 'toutes', label: 'Toutes' },
+  { id: 'boissons', label: 'Boissons' },
+  { id: 'repas', label: 'Repas' },
+  { id: 'snack', label: 'Snack & Fast-Food' },
+  { id: 'extra', label: 'Extra libre' },
+];
+
+// Catalogue 100 % Halal (Charte Hôtel Makarim Tétouan)
+const RESTAURANT_CATALOG: readonly RestaurantCatalogItem[] = [
+  // Boissons
+  {
+    id: 'cafe-expresso',
+    category: 'boissons',
+    label: 'Café expresso / Cappuccino',
+    defaultPrice: 25,
+  },
+  {
+    id: 'the-menthe',
+    category: 'boissons',
+    label: 'Thé à la menthe',
+    defaultPrice: 25,
+  },
+  {
+    id: 'eau-minerale',
+    category: 'boissons',
+    label: 'Eau minérale (0.5L / 1.5L)',
+    defaultPrice: 15,
+  },
+  {
+    id: 'jus-orange',
+    category: 'boissons',
+    label: "Jus d'orange frais",
+    defaultPrice: 35,
+  },
+  {
+    id: 'soda-boisson',
+    category: 'boissons',
+    label: 'Soda / Boisson fraîche',
+    defaultPrice: 25,
+  },
+
+  // Repas
+  {
+    id: 'petit-dejeuner',
+    category: 'repas',
+    label: 'Petit-déjeuner',
+    defaultPrice: 90,
+  },
+  {
+    id: 'dejeuner',
+    category: 'repas',
+    label: 'Déjeuner',
+    defaultPrice: 180,
+  },
+  {
+    id: 'diner',
+    category: 'repas',
+    label: 'Dîner',
+    defaultPrice: 240,
+  },
+  {
+    id: 'plat-du-jour',
+    category: 'repas',
+    label: 'Plat du jour',
+    defaultPrice: 140,
+  },
+  {
+    id: 'tajine-marocain',
+    category: 'repas',
+    label: 'Tajine marocain',
+    defaultPrice: 160,
+  },
+
+  // Snack & Fast-Food
+  {
+    id: 'sandwich-panini',
+    category: 'snack',
+    label: 'Sandwich / Panini',
+    defaultPrice: 65,
+  },
+  {
+    id: 'burger-halal',
+    category: 'snack',
+    label: 'Burger Halal',
+    defaultPrice: 95,
+  },
+  {
+    id: 'pizza',
+    category: 'snack',
+    label: 'Pizza',
+    defaultPrice: 110,
+  },
+  {
+    id: 'salade-fraiche',
+    category: 'snack',
+    label: 'Salade fraîche',
+    defaultPrice: 75,
+  },
+  {
+    id: 'patisserie-dessert',
+    category: 'snack',
+    label: 'Pâtisserie / Dessert',
+    defaultPrice: 55,
+  },
 ];
 
 const madNumberFormatter = new Intl.NumberFormat('fr-FR', {
@@ -713,25 +846,204 @@ interface AddChargeFormProps {
 }
 
 function AddChargeForm({ open, stay, onClose, onDone }: AddChargeFormProps) {
-  const [libelle, setLibelle] = useState('');
-  const [montant, setMontant] = useState('');
+  const [selectedCategory, setSelectedCategory] =
+    useState<CatalogFilterId>('toutes');
+  const [selectedItems, setSelectedItems] = useState<
+    Record<string, SelectedCatalogEntry>
+  >({});
+  const [extraLibelle, setExtraLibelle] = useState('');
+  const [extraUnitPrice, setExtraUnitPrice] = useState('');
+  const [extraQuantity, setExtraQuantity] = useState(1);
   const [commentaire, setCommentaire] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const numericAmount = Number(montant);
-  const hasValidAmount = Number.isFinite(numericAmount) && numericAmount > 0;
-  const canSubmit = Boolean(libelle.trim() && hasValidAmount);
-  const submitDisabledReason = !libelle.trim()
-    ? 'Renseignez le libellé de la note'
-    : !hasValidAmount
-      ? 'Saisissez un montant strictement positif'
-      : undefined;
+  const toggleCatalogItem = useCallback((item: RestaurantCatalogItem) => {
+    setSelectedItems((prev) => {
+      if (prev[item.id]) {
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      }
+      return {
+        ...prev,
+        [item.id]: {
+          quantity: 1,
+          unitPrice: String(item.defaultPrice),
+        },
+      };
+    });
+  }, []);
 
-  function applyPreset(preset: MiniPosPreset) {
-    setLibelle(preset.label);
-    setMontant(preset.amount);
-  }
+  const quickSelectCatalogItem = useCallback((itemId: string) => {
+    if (!itemId) return;
+    const item = RESTAURANT_CATALOG.find((entry) => entry.id === itemId);
+    if (!item) return;
+    setSelectedItems((prev) => {
+      const existing = prev[item.id];
+      if (existing) {
+        return {
+          ...prev,
+          [item.id]: {
+            ...existing,
+            quantity: existing.quantity + 1,
+          },
+        };
+      }
+      return {
+        ...prev,
+        [item.id]: {
+          quantity: 1,
+          unitPrice: String(item.defaultPrice),
+        },
+      };
+    });
+  }, []);
+
+  const updateItemQuantity = useCallback((itemId: string, delta: number) => {
+    setSelectedItems((prev) => {
+      const existing = prev[itemId];
+      if (!existing) return prev;
+      const nextQty = Math.max(1, existing.quantity + delta);
+      return {
+        ...prev,
+        [itemId]: { ...existing, quantity: nextQty },
+      };
+    });
+  }, []);
+
+  const updateItemUnitPrice = useCallback((itemId: string, price: string) => {
+    setSelectedItems((prev) => {
+      const existing = prev[itemId];
+      if (!existing) return prev;
+      return {
+        ...prev,
+        [itemId]: { ...existing, unitPrice: price },
+      };
+    });
+  }, []);
+
+  const removeCatalogItem = useCallback((itemId: string) => {
+    setSelectedItems((prev) => {
+      if (!prev[itemId]) return prev;
+      const next = { ...prev };
+      delete next[itemId];
+      return next;
+    });
+  }, []);
+
+  const clearExtra = useCallback(() => {
+    setExtraLibelle('');
+    setExtraUnitPrice('');
+    setExtraQuantity(1);
+  }, []);
+
+  const {
+    pendingLines,
+    grandTotal,
+    hasInvalidCatalogPrice,
+    isExtraIncomplete,
+    extraErrorHint,
+    selectedCountByCategory,
+    hasValidExtra,
+  } = useMemo(() => {
+    const lines: PendingChargeLine[] = [];
+    let invalidCatalog = false;
+    const countsByCat: Record<CatalogCategoryId, number> = {
+      boissons: 0,
+      repas: 0,
+      snack: 0,
+    };
+
+    for (const item of RESTAURANT_CATALOG) {
+      const entry = selectedItems[item.id];
+      if (!entry) continue;
+      countsByCat[item.category] += 1;
+      const unit = Number(entry.unitPrice);
+      const validPrice = Number.isFinite(unit) && unit > 0;
+      if (!validPrice) {
+        invalidCatalog = true;
+        continue;
+      }
+      const total = entry.quantity * unit;
+      lines.push({
+        key: `catalog:${item.id}`,
+        label: item.label,
+        chargeLabel:
+          entry.quantity > 1 ? `${entry.quantity} × ${item.label}` : item.label,
+        quantity: entry.quantity,
+        unitPrice: unit,
+        total,
+        source: 'catalog',
+        catalogId: item.id,
+      });
+    }
+
+    const trimmedExtra = extraLibelle.trim();
+    const trimmedPrice = extraUnitPrice.trim();
+    const hasExtraInput = Boolean(trimmedExtra || trimmedPrice);
+    const extraUnitNum = Number(extraUnitPrice);
+    const extraPriceValid = Number.isFinite(extraUnitNum) && extraUnitNum > 0;
+    const validExtra = Boolean(
+      trimmedExtra && extraPriceValid && extraQuantity >= 1,
+    );
+    const extraIncomplete = hasExtraInput && !validExtra;
+
+    let hint: string | undefined;
+    if (extraIncomplete) {
+      hint = !trimmedExtra
+        ? "Renseignez le libellé de l'extra libre"
+        : "Saisissez un montant unitaire strictement positif pour l'extra libre";
+    }
+
+    if (validExtra) {
+      const extraTotal = extraQuantity * extraUnitNum;
+      lines.push({
+        key: 'extra:custom',
+        label: trimmedExtra,
+        chargeLabel:
+          extraQuantity > 1
+            ? `${extraQuantity} × ${trimmedExtra}`
+            : trimmedExtra,
+        quantity: extraQuantity,
+        unitPrice: extraUnitNum,
+        total: extraTotal,
+        source: 'extra',
+      });
+    }
+
+    const totalAmount = lines.reduce((sum, line) => sum + line.total, 0);
+
+    return {
+      pendingLines: lines,
+      grandTotal: totalAmount,
+      hasInvalidCatalogPrice: invalidCatalog,
+      isExtraIncomplete: extraIncomplete,
+      extraErrorHint: hint,
+      selectedCountByCategory: countsByCat,
+      hasValidExtra: validExtra,
+    };
+  }, [selectedItems, extraLibelle, extraUnitPrice, extraQuantity]);
+
+  const canSubmit =
+    pendingLines.length > 0 && !hasInvalidCatalogPrice && !isExtraIncomplete;
+
+  const submitDisabledReason = hasInvalidCatalogPrice
+    ? 'Vérifiez le prix unitaire des articles cochés (montant strictement positif)'
+    : isExtraIncomplete
+      ? extraErrorHint
+      : pendingLines.length === 0
+        ? 'Cochez au moins un article ou saisissez un extra libre'
+        : undefined;
+
+  const visibleCategories = useMemo(() => {
+    if (selectedCategory === 'extra') return [];
+    if (selectedCategory === 'toutes') return CATALOG_CATEGORIES;
+    return CATALOG_CATEGORIES.filter((cat) => cat.id === selectedCategory);
+  }, [selectedCategory]);
+
+  const showExtraSection =
+    selectedCategory === 'toutes' || selectedCategory === 'extra';
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -739,17 +1051,30 @@ function AddChargeForm({ open, stay, onClose, onDone }: AddChargeFormProps) {
     setSubmitting(true);
     setError(null);
     try {
-      await addRestaurantCharge({
-        stayId: stay.stayId,
-        libelle,
-        montant,
-        commentaire: commentaire || undefined,
-      });
-      toastManager.add({
-        title: 'Note restaurant ajoutée',
-        description: `Chambre ${stay.roomNumber} — ${libelle}, ${formatMad(montant)}`,
-        type: 'success',
-      });
+      const trimmedComment = commentaire.trim() || undefined;
+      for (const line of pendingLines) {
+        await addRestaurantCharge({
+          stayId: stay.stayId,
+          libelle: line.chargeLabel,
+          montant: line.total.toFixed(2),
+          commentaire: trimmedComment,
+        });
+      }
+
+      if (pendingLines.length === 1) {
+        const only = pendingLines[0];
+        toastManager.add({
+          title: 'Note restaurant ajoutée',
+          description: `Chambre ${stay.roomNumber} — ${only.chargeLabel}, ${formatMad(only.total)}`,
+          type: 'success',
+        });
+      } else {
+        toastManager.add({
+          title: `${pendingLines.length} notes restaurant ajoutées`,
+          description: `Chambre ${stay.roomNumber} (${stay.guestName}) — Total ${formatMad(grandTotal)}`,
+          type: 'success',
+        });
+      }
       onDone();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur');
@@ -762,9 +1087,10 @@ function AddChargeForm({ open, stay, onClose, onDone }: AddChargeFormProps) {
     <FormModal
       open={open}
       onOpenChange={(next) => !next && onClose()}
-      title={`Note restaurant — Chambre ${stay.roomNumber} (${stay.guestName})`}
-      description="Sélectionnez un raccourci Mini-POS ou saisissez une prestation libre."
-      size="lg"
+      title={`Note restaurant & Extras — Chambre ${stay.roomNumber} (${stay.guestName})`}
+      description="Cochez un ou plusieurs articles du catalogue 100 % Halal ou saisissez un extra libre."
+      size="2xl"
+      className="max-h-[90dvh]"
       onSubmit={handleSubmit}
       cancelLabel="Annuler"
       submitLabel="Ajouter au folio"
@@ -774,68 +1100,343 @@ function AddChargeForm({ open, stay, onClose, onDone }: AddChargeFormProps) {
       submitDisabledReason={submitDisabledReason}
       error={error}
     >
-      {/* Raccourcis Mini-POS 1-clic */}
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center gap-1.5 text-xs font-medium text-[#535C6E]">
-          <Sparkles className="size-3.5 text-[#C29B59]" aria-hidden="true" />
-          <span>Raccourcis Mini-POS (1 clic)</span>
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {MINI_POS_PRESETS.map((preset) => {
-            const isSelected =
-              libelle === preset.label && montant === preset.amount;
+      {/* Filtres par catégorie (puces + liste déroulante) & sélection rapide */}
+      <div className="flex flex-col gap-3 rounded-xl border border-[#E6E0D4] bg-[#FAF8F4]/70 p-3">
+        <div
+          role="group"
+          aria-label="Filtrer par catégorie"
+          className="flex flex-wrap items-center gap-1.5"
+        >
+          {CATALOG_FILTERS.map((filter) => {
+            const isActive = selectedCategory === filter.id;
+            const badgeCount =
+              filter.id === 'toutes'
+                ? pendingLines.length
+                : filter.id === 'extra'
+                  ? hasValidExtra
+                    ? 1
+                    : 0
+                  : selectedCountByCategory[filter.id];
+
             return (
               <button
-                key={preset.id}
+                key={filter.id}
                 type="button"
-                onClick={() => applyPreset(preset)}
-                className={`flex flex-col items-start rounded-lg border px-3 py-2 text-left transition-colors ${
-                  isSelected
+                aria-pressed={isActive}
+                onClick={() => setSelectedCategory(filter.id)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                  isActive
                     ? 'border-[#1E2D6B] bg-[#1E2D6B] text-white shadow-xs'
-                    : 'border-[#E6E0D4] bg-[#FAF8F4] text-[#141C2F] hover:border-[#C29B59] hover:bg-white'
+                    : 'border-[#E6E0D4] bg-white text-[#141C2F] hover:border-[#C29B59]'
                 }`}
               >
-                <span className="text-xs font-medium">{preset.label}</span>
-                <span
-                  className={`mt-0.5 text-[11px] font-semibold tabular-nums ${
-                    isSelected ? 'text-[#C29B59]' : 'text-[#535C6E]'
-                  }`}
-                >
-                  {preset.amount} MAD
-                </span>
+                <span>{filter.label}</span>
+                {badgeCount > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold tabular-nums ${
+                      isActive
+                        ? 'bg-[#C29B59] text-[#141C2F]'
+                        : 'bg-[#1E2D6B]/10 text-[#1E2D6B]'
+                    }`}
+                  >
+                    {badgeCount}
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
+
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className="flex flex-col gap-1">
+            <Label
+              htmlFor="categoryFilter"
+              className="text-[11px] font-medium text-[#535C6E]"
+            >
+              Catégorie
+            </Label>
+            <select
+              id="categoryFilter"
+              value={selectedCategory}
+              onChange={(e) =>
+                setSelectedCategory(e.target.value as CatalogFilterId)
+              }
+              className="h-9 rounded-lg border border-[#E6E0D4] bg-white px-2.5 text-xs font-medium text-[#141C2F] focus:border-[#1E2D6B] focus:outline-none"
+            >
+              {CATALOG_FILTERS.map((filter) => (
+                <option key={filter.id} value={filter.id}>
+                  {filter.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <Label
+              htmlFor="quickAddArticle"
+              className="text-[11px] font-medium text-[#535C6E]"
+            >
+              Sélection rapide d&apos;un article
+            </Label>
+            <select
+              id="quickAddArticle"
+              value=""
+              onChange={(e) => quickSelectCatalogItem(e.target.value)}
+              className="h-9 rounded-lg border border-[#E6E0D4] bg-white px-2.5 text-xs text-[#141C2F] focus:border-[#1E2D6B] focus:outline-none"
+            >
+              <option value="">+ Ajouter un article depuis la liste…</option>
+              {CATALOG_CATEGORIES.map((category) => (
+                <optgroup key={category.id} label={category.label}>
+                  {RESTAURANT_CATALOG.filter(
+                    (item) => item.category === category.id,
+                  ).map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.label} — {item.defaultPrice} MAD
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </div>
+        </div>
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="libelle">Libellé</Label>
-        <Input
-          id="libelle"
-          value={libelle}
-          onChange={(e) => setLibelle(e.target.value)}
-          placeholder="Ex. Dîner du 30/07 — 2 couverts"
-          required
-        />
-      </div>
+      {/* Catalogue par catégories avec cases à cocher, quantité +/- et prix unitaire modifiable */}
+      {visibleCategories.length > 0 && (
+        <div className="flex flex-col gap-3">
+          {visibleCategories.map((category) => {
+            const items = RESTAURANT_CATALOG.filter(
+              (item) => item.category === category.id,
+            );
+            return (
+              <fieldset
+                key={category.id}
+                className="flex flex-col gap-2 rounded-xl border border-[#E6E0D4] bg-white p-3"
+              >
+                <legend className="flex items-center gap-1.5 px-1.5 text-xs font-semibold tracking-wide text-[#1E2D6B] uppercase">
+                  <Coffee
+                    className="size-3.5 text-[#C29B59]"
+                    aria-hidden="true"
+                  />
+                  <span>{category.label}</span>
+                </legend>
 
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="montant">Montant (MAD)</Label>
-        <Input
-          id="montant"
-          type="number"
-          min="0.01"
-          step="0.01"
-          value={montant}
-          onChange={(e) => setMontant(e.target.value)}
-          className="tabular-nums"
-          required
-        />
-      </div>
+                <div className="flex flex-col divide-y divide-[#E6E0D4]/60">
+                  {items.map((item) => {
+                    const entry = selectedItems[item.id];
+                    const isChecked = Boolean(entry);
+                    const numericUnit = entry ? Number(entry.unitPrice) : 0;
+                    const isPriceValid =
+                      Number.isFinite(numericUnit) && numericUnit > 0;
+                    const lineSubtotal =
+                      isChecked && isPriceValid
+                        ? entry.quantity * numericUnit
+                        : 0;
 
+                    return (
+                      <div
+                        key={item.id}
+                        className={`flex flex-wrap items-center justify-between gap-2.5 py-2 first:pt-1 last:pb-1 transition-colors ${
+                          isChecked ? 'rounded-lg bg-[#FAF8F4] px-2 -mx-1' : ''
+                        }`}
+                      >
+                        <label
+                          htmlFor={`catalog-${item.id}`}
+                          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-sm text-[#141C2F]"
+                        >
+                          <input
+                            id={`catalog-${item.id}`}
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => toggleCatalogItem(item)}
+                            className="size-4 shrink-0 rounded border-[#C29B59] accent-[#1E2D6B]"
+                          />
+                          <span
+                            className={`truncate ${
+                              isChecked ? 'font-semibold text-[#1E2D6B]' : ''
+                            }`}
+                          >
+                            {item.label}
+                          </span>
+                        </label>
+
+                        {isChecked && entry ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            {/* Contrôle quantité +/- */}
+                            <div className="inline-flex items-center rounded-lg border border-[#E6E0D4] bg-white">
+                              <button
+                                type="button"
+                                aria-label={`Diminuer la quantité de ${item.label}`}
+                                onClick={() => updateItemQuantity(item.id, -1)}
+                                disabled={entry.quantity <= 1}
+                                className="flex size-7 items-center justify-center text-[#141C2F] hover:bg-[#FAF8F4] disabled:opacity-40"
+                              >
+                                <Minus className="size-3" aria-hidden="true" />
+                              </button>
+                              <span
+                                data-testid={`qty-${item.id}`}
+                                className="min-w-7 px-1 text-center text-xs font-semibold text-[#141C2F] tabular-nums"
+                              >
+                                {entry.quantity}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label={`Augmenter la quantité de ${item.label}`}
+                                onClick={() => updateItemQuantity(item.id, 1)}
+                                className="flex size-7 items-center justify-center text-[#141C2F] hover:bg-[#FAF8F4]"
+                              >
+                                <Plus className="size-3" aria-hidden="true" />
+                              </button>
+                            </div>
+
+                            {/* Prix unitaire modifiable */}
+                            <div className="flex items-center gap-1">
+                              <Input
+                                type="number"
+                                min="0.01"
+                                step="0.01"
+                                aria-label={`Prix unitaire (MAD) — ${item.label}`}
+                                value={entry.unitPrice}
+                                onChange={(e) =>
+                                  updateItemUnitPrice(item.id, e.target.value)
+                                }
+                                className={`h-7 w-20 px-2 text-right text-xs tabular-nums ${
+                                  !isPriceValid
+                                    ? 'border-[#C94A4A] bg-[#FDECEB]/40'
+                                    : 'border-[#E6E0D4] bg-white'
+                                }`}
+                              />
+                              <span className="text-[11px] text-[#535C6E]">
+                                MAD
+                              </span>
+                            </div>
+
+                            {/* Sous-total ligne */}
+                            <span className="min-w-20 text-right text-xs font-semibold text-[#1E2D6B] tabular-nums">
+                              {isPriceValid ? formatMad(lineSubtotal) : '—'}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-xs font-medium text-[#535C6E] tabular-nums">
+                            {item.defaultPrice} MAD
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Section Autre / Extra libre */}
+      {showExtraSection && (
+        <fieldset className="flex flex-col gap-3 rounded-xl border border-[#C29B59]/50 bg-[#FAF8F4]/60 p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <legend className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[#1E2D6B] uppercase">
+              <Sparkles
+                className="size-3.5 text-[#C29B59]"
+                aria-hidden="true"
+              />
+              <span>Autre / Extra libre</span>
+            </legend>
+            {(extraLibelle.trim() || extraUnitPrice.trim()) && (
+              <button
+                type="button"
+                onClick={clearExtra}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#535C6E] hover:text-[#8F241D]"
+              >
+                <Trash2 className="size-3" aria-hidden="true" />
+                Effacer
+              </button>
+            )}
+          </div>
+
+          <div className="grid gap-2.5 sm:grid-cols-12">
+            <div className="flex flex-col gap-1 sm:col-span-6">
+              <Label htmlFor="extraLibelle" className="text-xs text-[#535C6E]">
+                Libellé de l&apos;extra
+              </Label>
+              <Input
+                id="extraLibelle"
+                value={extraLibelle}
+                onChange={(e) => setExtraLibelle(e.target.value)}
+                placeholder="Ex. Room Service plateau marocain, Gâteau…"
+                className="bg-white text-sm"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1 sm:col-span-3">
+              <Label htmlFor="extraMontant" className="text-xs text-[#535C6E]">
+                Prix unitaire (MAD)
+              </Label>
+              <Input
+                id="extraMontant"
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={extraUnitPrice}
+                onChange={(e) => setExtraUnitPrice(e.target.value)}
+                placeholder="0.00"
+                className="bg-white text-sm tabular-nums"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1 sm:col-span-3">
+              <Label htmlFor="extraQuantite" className="text-xs text-[#535C6E]">
+                Quantité
+              </Label>
+              <div className="inline-flex h-9 items-center justify-between rounded-lg border border-[#E6E0D4] bg-white px-1">
+                <button
+                  type="button"
+                  aria-label="Diminuer la quantité de l'extra libre"
+                  onClick={() => setExtraQuantity((q) => Math.max(1, q - 1))}
+                  disabled={extraQuantity <= 1}
+                  className="flex size-7 items-center justify-center rounded text-[#141C2F] hover:bg-[#FAF8F4] disabled:opacity-40"
+                >
+                  <Minus className="size-3.5" aria-hidden="true" />
+                </button>
+                <input
+                  id="extraQuantite"
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={extraQuantity}
+                  onChange={(e) => {
+                    const parsed = Number.parseInt(e.target.value, 10);
+                    setExtraQuantity(
+                      Number.isFinite(parsed) && parsed >= 1 ? parsed : 1,
+                    );
+                  }}
+                  className="w-10 bg-transparent text-center text-xs font-semibold text-[#141C2F] tabular-nums focus:outline-none"
+                />
+                <button
+                  type="button"
+                  aria-label="Augmenter la quantité de l'extra libre"
+                  onClick={() => setExtraQuantity((q) => q + 1)}
+                  className="flex size-7 items-center justify-center rounded text-[#141C2F] hover:bg-[#FAF8F4]"
+                >
+                  <Plus className="size-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {isExtraIncomplete && extraErrorHint && (
+            <p className="text-xs font-medium text-[#8F241D]">
+              {extraErrorHint}
+            </p>
+          )}
+        </fieldset>
+      )}
+
+      {/* Commentaire optionnel */}
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="commentaire">Commentaire (optionnel)</Label>
+        <Label htmlFor="commentaire" className="text-xs text-[#535C6E]">
+          Commentaire (optionnel)
+        </Label>
         <Input
           id="commentaire"
           value={commentaire}
@@ -844,27 +1445,84 @@ function AddChargeForm({ open, stay, onClose, onDone }: AddChargeFormProps) {
         />
       </div>
 
-      {/* Aperçu montant en direct */}
+      {/* Récapitulatif clair de la note */}
       <div
         data-testid="charge-amount-preview"
-        className="flex items-center justify-between rounded-xl border border-[#E6E0D4] bg-[#FAF8F4] px-4 py-3"
+        className="flex flex-col gap-2.5 rounded-xl border border-[#1E2D6B]/25 bg-[#FAF8F4] px-4 py-3"
       >
-        <div className="flex flex-col">
-          <span className="text-[11px] font-medium tracking-wide text-[#535C6E] uppercase">
-            Aperçu d&apos;imputation
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6E0D4] pb-2">
+          <div className="flex flex-col">
+            <span className="text-[11px] font-semibold tracking-wide text-[#535C6E] uppercase">
+              Récapitulatif de la note
+            </span>
+            <span className="text-xs font-medium text-[#141C2F]">
+              Chambre{' '}
+              <span className="font-semibold tabular-nums">
+                {stay.roomNumber}
+              </span>{' '}
+              · {stay.guestName}
+            </span>
+          </div>
+          <Badge
+            variant="secondary"
+            className="border border-[#C29B59]/40 bg-white text-[11px] font-medium text-[#1E2D6B] tabular-nums"
+          >
+            {pendingLines.length} article{pendingLines.length > 1 ? 's' : ''}
+          </Badge>
+        </div>
+
+        {pendingLines.length === 0 ? (
+          <p className="text-xs text-[#535C6E]">
+            Aucun article sélectionné. Cochez un ou plusieurs articles ci-dessus
+            ou renseignez un extra libre.
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-1.5 text-xs">
+            {pendingLines.map((line) => (
+              <li
+                key={line.key}
+                className="flex items-center justify-between gap-2 text-[#141C2F]"
+              >
+                <span className="min-w-0 flex-1 truncate font-medium">
+                  {line.chargeLabel}
+                  <span className="ml-1.5 text-[11px] font-normal text-[#535C6E] tabular-nums">
+                    ({formatMad(line.unitPrice)} / u)
+                  </span>
+                </span>
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-[#1E2D6B] tabular-nums">
+                    {formatMad(line.total)}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Retirer ${line.label}`}
+                    onClick={() =>
+                      line.source === 'catalog' && line.catalogId
+                        ? removeCatalogItem(line.catalogId)
+                        : clearExtra()
+                    }
+                    className="rounded p-0.5 text-[#535C6E] hover:bg-[#E6E0D4]/60 hover:text-[#8F241D]"
+                  >
+                    <X className="size-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className="flex items-center justify-between border-t border-[#E6E0D4] pt-2">
+          <span className="text-xs font-semibold text-[#141C2F]">
+            Total TTC à imputer
           </span>
-          <span className="text-xs text-[#141C2F]">
-            {libelle.trim() || 'Libellé à renseigner'} · Chambre{' '}
-            <span className="tabular-nums">{stay.roomNumber}</span>
+          <span
+            className={`font-serif text-lg font-semibold tabular-nums ${
+              grandTotal > 0 ? 'text-[#1E2D6B]' : 'text-[#535C6E]'
+            }`}
+          >
+            {formatMad(grandTotal)}
           </span>
         </div>
-        <span
-          className={`font-serif text-lg font-semibold tabular-nums ${
-            hasValidAmount ? 'text-[#1E2D6B]' : 'text-[#535C6E]'
-          }`}
-        >
-          {hasValidAmount ? formatMad(numericAmount) : '0,00 MAD'}
-        </span>
       </div>
     </FormModal>
   );
