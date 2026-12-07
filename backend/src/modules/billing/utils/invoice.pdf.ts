@@ -1,8 +1,16 @@
 import PDFDocument from 'pdfkit';
 import { montantEnLettres } from '../../../common/fiscal/montant-en-lettres';
+import {
+  drawMakarimFootersOnAllPages,
+  drawMakarimHeader,
+  drawWatermark,
+  formatPdfDate,
+  formatPdfMoney,
+  MAKARIM_PDF,
+} from '../../../common/pdf/makarim-pdf-theme';
 
 // Entrée volontairement à plat — utilitaire pur, sans dépendance au client
-// Prisma, testable isolément (Lot B1 — CGI Art. 145 Maroc).
+// Prisma, testable isolément (Lot B1 + Refonte Gabarit Marketing Makarim).
 export interface InvoicePdfLigne {
   libelle: string;
   montant: string;
@@ -57,31 +65,28 @@ export interface InvoicePdfData {
     statut: string;
   };
   lignes: InvoicePdfLigne[];
-  // Format de rendu demandé (par défaut invoice.typeFacture ?? 'DETAILLEE').
   format?: InvoicePdfFormat;
 }
 
-function formatDate(date: Date): string {
-  return date.toLocaleDateString('fr-FR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  });
-}
-
-function formatMoney(value: number): string {
-  return `${value.toFixed(2)} MAD`;
-}
-
-// Regroupement fiscal pour le format SYNTHETIQUE (CGI Art. 145).
 function buildSyntheticRows(lignes: InvoicePdfLigne[]) {
   const buckets = [
-    { key: 'HEB', label: 'Hébergement (TVA 10 %)', amount: 0 },
-    { key: 'RESTO', label: 'Restauration & Repas (TVA 10 %)', amount: 0 },
-    { key: 'EXTRA', label: 'Extras & Services annexes (TVA 20 %)', amount: 0 },
+    { key: 'HEB', label: 'Hébergement (TVA 10 %)', tva: '10 %', amount: 0 },
+    {
+      key: 'RESTO',
+      label: 'Restauration & Repas (TVA 10 %)',
+      tva: '10 %',
+      amount: 0,
+    },
+    {
+      key: 'EXTRA',
+      label: 'Extras & Services annexes (TVA 20 %)',
+      tva: '20 %',
+      amount: 0,
+    },
     {
       key: 'TAXES',
       label: 'Taxes statutaires — TPT & Taxe de séjour (0 % TVA)',
+      tva: '0 %',
       amount: 0,
     },
   ];
@@ -103,12 +108,16 @@ function buildSyntheticRows(lignes: InvoicePdfLigne[]) {
   return buckets.filter((b) => Math.abs(b.amount) > 0.0001);
 }
 
-// Composition PDF d'une facture conforme CGI Art. 145 Maroc (Lot B1).
-// Utilise exclusivement les montants figés à l'émission (ADR-004) :
-// montantTotal, totalHt, totalTva10, totalTva20, totalTaxes.
+// Gabarit PDF Marketing Hôtel Makarim — conforme CGI Art. 145 Maroc.
+// Mise en page maîtrisée : 1 page standard, pagination multi-pages propre avec
+// répétition d'en-tête de tableau et pied de page numéroté si long séjour.
 export function buildInvoicePdf(data: InvoicePdfData): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', margin: 45 });
+    const doc = new PDFDocument({
+      size: 'A4',
+      margin: 40,
+      bufferPages: true,
+    });
     const chunks: Buffer[] = [];
     doc.on('data', (chunk: Buffer) => chunks.push(chunk));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
@@ -119,193 +128,242 @@ export function buildInvoicePdf(data: InvoicePdfData): Promise<Buffer> {
       data.format ?? invoice.typeFacture ?? 'DETAILLEE';
     const isDuplicate = (invoice.printCount ?? 0) > 1;
     const isProforma = format === 'PROFORMA';
+    const isCancelled = invoice.statut === 'ANNULEE_PAR_AVOIR';
 
-    // Filigrane DUPLICATA / PRO-FORMA discret en arrière-plan
-    if (isDuplicate || isProforma) {
-      doc.save();
-      doc
-        .rotate(-35, { origin: [doc.page.width / 2, doc.page.height / 2] })
-        .font('Helvetica-Bold')
-        .fontSize(58)
-        .fillColor('#e5e7eb')
-        .text(
-          isProforma ? 'PRO-FORMA' : 'DUPLICATA',
-          0,
-          doc.page.height / 2 - 30,
-          { align: 'center', width: doc.page.width },
-        );
-      doc.restore();
-      doc.fillColor('#000000');
+    const marginX = 40;
+    const contentW = doc.page.width - marginX * 2;
+
+    if (isProforma) {
+      drawWatermark(doc, 'PRO-FORMA');
+    } else if (isCancelled) {
+      drawWatermark(doc, 'ANNULÉE');
+    } else if (isDuplicate) {
+      drawWatermark(doc, 'DUPLICATA');
     }
 
-    // Logo éventuel (data URI base64 décodé en mémoire)
-    if (hotel.logoUrl) {
-      const match = /^data:image\/(?:jpeg|png|webp);base64,(.+)$/.exec(
-        hotel.logoUrl,
-      );
-      if (match) {
-        try {
-          const logoBuffer = Buffer.from(match[1], 'base64');
-          const logoWidth = 56;
-          doc.image(logoBuffer, (doc.page.width - logoWidth) / 2, doc.y, {
-            width: logoWidth,
-          });
-          doc.moveDown(3.6);
-        } catch {
-          // Dégradation silencieuse vers l'en-tête texte seul.
-        }
-      }
-    }
-
-    // En-tête légal hôtel (CGI Art. 145)
-    doc
-      .fontSize(16)
-      .font('Helvetica-Bold')
-      .fillColor('#0f172a')
-      .text(hotel.raisonSociale, { align: 'center' });
-    doc
-      .fontSize(9.5)
-      .font('Helvetica')
-      .fillColor('#334155')
-      .text(`Hôtel ${hotel.categorieEtoiles} étoiles — ${hotel.adresse}`, {
-        align: 'center',
-      });
-
-    const contacts = [
-      hotel.telephone ? `Tél : ${hotel.telephone}` : null,
-      hotel.fax ? `Fax : ${hotel.fax}` : null,
-      hotel.email ? `Email : ${hotel.email}` : null,
-      hotel.siteWeb ? `Web : ${hotel.siteWeb}` : null,
-    ].filter(Boolean);
-    if (contacts.length > 0) {
-      doc.fontSize(8.5).text(contacts.join('   |   '), { align: 'center' });
-    }
-
-    const fiscalIds = [
-      `ICE : ${hotel.ice}`,
-      `RC : ${hotel.rc}`,
-      `IF : ${hotel.identifiantFiscal}`,
-      hotel.patente ? `Patente : ${hotel.patente}` : null,
-      hotel.cnss ? `CNSS : ${hotel.cnss}` : null,
-    ].filter(Boolean);
-    doc
-      .fontSize(8.5)
-      .font('Helvetica-Bold')
-      .fillColor('#1e293b')
-      .text(fiscalIds.join('   •   '), { align: 'center' });
-
-    doc.moveDown(1.2);
-
-    // Titre du document
-    const titreDoc = isProforma
+    const docTitle = isProforma
       ? `FACTURE PRO-FORMA ${invoice.numero}`
       : `FACTURE ${invoice.numero}`;
+    const badgeText = isCancelled
+      ? 'ANNULÉE PAR AVOIR'
+      : isProforma
+        ? 'Document non comptable'
+        : isDuplicate
+          ? `DUPLICATA (Impression n°${invoice.printCount})`
+          : 'ORIGINAL';
+    const badgeColor = isCancelled
+      ? '#FCA5A5'
+      : isDuplicate
+        ? '#FCD34D'
+        : MAKARIM_PDF.goldLight;
+
+    let y = drawMakarimHeader(doc, hotel, {
+      docTitle,
+      docNumber: `Réf. séjour #${stay.id}`,
+      docDate: formatPdfDate(invoice.createdAt),
+      badgeText,
+      badgeColor,
+    });
+
+    // Cartes côte à côte : Facturé à (gauche) | Détails du Séjour (droite)
+    const colGap = 14;
+    const boxW = (contentW - colGap) / 2;
+    const boxH = 82;
+
+    // Carte Client
     doc
-      .fontSize(14)
+      .roundedRect(marginX, y, boxW, boxH, 6)
+      .fillAndStroke(MAKARIM_PDF.ivory, MAKARIM_PDF.border);
+    doc
       .font('Helvetica-Bold')
-      .fillColor('#0f172a')
-      .text(titreDoc, { align: 'center' });
-
-    if (isDuplicate && !isProforma) {
+      .fontSize(8)
+      .fillColor(MAKARIM_PDF.gold)
+      .text('FACTURÉ À', marginX + 12, y + 10);
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(11)
+      .fillColor(MAKARIM_PDF.ink)
+      .text(`${guest.prenom} ${guest.nom}`, marginX + 12, y + 23, {
+        width: boxW - 24,
+      });
+    doc.font('Helvetica').fontSize(8.5).fillColor(MAKARIM_PDF.muted);
+    let cy = y + 39;
+    if (guest.email) {
+      doc.text(`Email : ${guest.email}`, marginX + 12, cy, {
+        width: boxW - 24,
+      });
+      cy += 13;
+    }
+    if (invoice.clientIce) {
       doc
-        .fontSize(10)
-        .fillColor('#b45309')
         .font('Helvetica-Bold')
-        .text(`DUPLICATA (Impression n°${invoice.printCount})`, {
-          align: 'center',
+        .fillColor(MAKARIM_PDF.navy)
+        .text(`ICE Client : ${invoice.clientIce}`, marginX + 12, cy, {
+          width: boxW - 24,
         });
     }
-    if (isProforma) {
-      doc
-        .fontSize(9)
-        .fillColor('#475569')
-        .font('Helvetica-Oblique')
-        .text('Document non comptable — ne vaut pas facture définitive', {
-          align: 'center',
-        });
-    }
-    if (invoice.statut === 'ANNULEE_PAR_AVOIR') {
-      doc
-        .fontSize(10)
-        .fillColor('#b91c1c')
-        .font('Helvetica-Bold')
-        .text('ANNULÉE PAR AVOIR', { align: 'center' });
-    }
 
-    doc.fillColor('#000000');
-    doc.moveDown(0.8);
-
-    const section = (title: string) => {
-      doc.moveDown(0.6);
-      doc.font('Helvetica-Bold').fontSize(10.5).fillColor('#0f172a').text(title);
-      doc
-        .moveTo(doc.x, doc.y + 2)
-        .lineTo(doc.page.width - doc.page.margins.right, doc.y + 2)
-        .strokeColor('#cbd5e1')
-        .stroke();
-      doc.moveDown(0.4);
-      doc.font('Helvetica').fontSize(9.5).fillColor('#1e293b');
-    };
-
-    const row = (label: string, value: string) => {
-      doc.text(`${label} : ${value || '—'}`);
-    };
-
-    section('Facturé à & Séjour');
-    row('Client', `${guest.prenom} ${guest.nom}`);
-    if (guest.email) row('Email', guest.email);
-    if (invoice.clientIce) row('ICE Client', invoice.clientIce);
-    row('Chambre', `${stay.roomNumero} (${stay.roomTypeNom})`);
-    row('Référence séjour', `#${stay.id}`);
+    // Carte Séjour
+    const rightBoxX = marginX + boxW + colGap;
+    doc
+      .roundedRect(rightBoxX, y, boxW, boxH, 6)
+      .fillAndStroke(MAKARIM_PDF.ivory, MAKARIM_PDF.border);
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(8)
+      .fillColor(MAKARIM_PDF.gold)
+      .text('DÉTAILS DU SÉJOUR', rightBoxX + 12, y + 10);
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(10)
+      .fillColor(MAKARIM_PDF.ink)
+      .text(
+        `Chambre ${stay.roomNumero} — ${stay.roomTypeNom}`,
+        rightBoxX + 12,
+        y + 23,
+        { width: boxW - 24 },
+      );
+    doc.font('Helvetica').fontSize(8.5).fillColor(MAKARIM_PDF.muted);
+    let sy = y + 39;
     if (stay.dateCheckin || stay.dateCheckout) {
       const periode = [
-        stay.dateCheckin ? `Du ${formatDate(stay.dateCheckin)}` : null,
-        stay.dateCheckout ? `au ${formatDate(stay.dateCheckout)}` : null,
+        stay.dateCheckin ? `Du ${formatPdfDate(stay.dateCheckin)}` : null,
+        stay.dateCheckout ? `au ${formatPdfDate(stay.dateCheckout)}` : null,
       ]
         .filter(Boolean)
         .join(' ');
-      if (periode) row('Période', periode);
+      if (periode) {
+        doc.text(`Période : ${periode}`, rightBoxX + 12, sy, {
+          width: boxW - 24,
+        });
+        sy += 13;
+      }
     }
     if (stay.nbAdultes != null) {
       const occ =
         stay.nbEnfants && stay.nbEnfants > 0
           ? `${stay.nbAdultes} adulte(s), ${stay.nbEnfants} enfant(s)`
           : `${stay.nbAdultes} adulte(s)`;
-      row('Occupation', occ);
+      doc.text(`Occupation : ${occ}`, rightBoxX + 12, sy, {
+        width: boxW - 24,
+      });
     }
-    row('Date de facture', formatDate(invoice.createdAt));
 
-    section(
+    y += boxH + 18;
+
+    // Titre du tableau des prestations
+    const tableTitle =
       format === 'SYNTHETIQUE'
         ? 'Synthèse des prestations par nature fiscale'
-        : 'Détail des prestations',
-    );
+        : 'Détail des prestations';
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(10)
+      .fillColor(MAKARIM_PDF.navy)
+      .text(tableTitle, marginX, y);
+    y += 16;
+
+    const colLabelW = contentW - 180;
+    const colTvaX = marginX + colLabelW;
+    const colTvaW = 70;
+    const colAmtX = colTvaX + colTvaW;
+    const colAmtW = 110;
+
+    const drawTableHeader = (topY: number) => {
+      doc
+        .roundedRect(marginX, topY, contentW, 22, 4)
+        .fill(MAKARIM_PDF.navy);
+      doc.font('Helvetica-Bold').fontSize(8.5).fillColor(MAKARIM_PDF.white);
+      doc.text('Désignation', marginX + 10, topY + 7, { width: colLabelW - 14 });
+      doc.text('TVA', colTvaX, topY + 7, { width: colTvaW, align: 'center' });
+      doc.text('Montant TTC', colAmtX, topY + 7, {
+        width: colAmtW - 10,
+        align: 'right',
+      });
+      return topY + 24;
+    };
+
+    y = drawTableHeader(y);
 
     const lignesPrestations = lignes.filter(
       (l) => !l.annulee && l.type !== 'PAIEMENT',
     );
 
-    if (format === 'SYNTHETIQUE') {
-      const syntheticRows = buildSyntheticRows(lignesPrestations);
-      for (const item of syntheticRows) {
-        doc.text(`${item.label} .......................... ${formatMoney(item.amount)} (TTC)`);
+    const rowsToRender =
+      format === 'SYNTHETIQUE'
+        ? buildSyntheticRows(lignesPrestations).map((item) => ({
+            label: item.label,
+            tva: item.tva,
+            amountText: formatPdfMoney(item.amount),
+          }))
+        : lignesPrestations.map((ligne) => {
+            const signe = ligne.type === 'AJUSTEMENT_BAISSE' ? '-' : '';
+            const tva =
+              ligne.type === 'TAXE_SEJOUR'
+                ? '0 %'
+                : ligne.tauxTva && Number(ligne.tauxTva) > 0
+                  ? `${Number(ligne.tauxTva).toFixed(0)} %`
+                  : '—';
+            return {
+              label: ligne.libelle,
+              tva,
+              amountText: `${signe}${Number(ligne.montant).toFixed(2)} MAD`,
+            };
+          });
+
+    rowsToRender.forEach((r, idx) => {
+      if (y > doc.page.height - 210) {
+        doc.addPage();
+        y = drawMakarimHeader(doc, hotel, {
+          docTitle,
+          docNumber: `Suite — Séjour #${stay.id}`,
+          docDate: formatPdfDate(invoice.createdAt),
+        });
+        y = drawTableHeader(y);
       }
-    } else {
-      for (const ligne of lignesPrestations) {
-        const signe = ligne.type === 'AJUSTEMENT_BAISSE' ? '-' : '';
-        const tvaSuffix =
-          ligne.type === 'TAXE_SEJOUR'
-            ? ' [0 %]'
-            : ligne.tauxTva && Number(ligne.tauxTva) > 0
-              ? ` [TVA ${Number(ligne.tauxTva).toFixed(0)} %]`
-              : '';
-        doc.text(
-          `${ligne.libelle}${tvaSuffix} .......................... ${signe}${Number(ligne.montant).toFixed(2)} MAD (TTC)`,
-        );
+      if (idx % 2 === 1) {
+        doc.rect(marginX, y, contentW, 20).fill(MAKARIM_PDF.ivory);
       }
+      doc.font('Helvetica').fontSize(9).fillColor(MAKARIM_PDF.ink);
+      doc.text(r.label, marginX + 10, y + 6, {
+        width: colLabelW - 14,
+        ellipsis: true,
+      });
+      doc
+        .font('Helvetica')
+        .fontSize(8.5)
+        .fillColor(MAKARIM_PDF.muted)
+        .text(r.tva, colTvaX, y + 6, { width: colTvaW, align: 'center' });
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(9)
+        .fillColor(MAKARIM_PDF.ink)
+        .text(r.amountText, colAmtX, y + 6, {
+          width: colAmtW - 10,
+          align: 'right',
+        });
+      y += 20;
+    });
+
+    // Ligne de fin de tableau
+    doc
+      .moveTo(marginX, y + 2)
+      .lineTo(marginX + contentW, y + 2)
+      .lineWidth(0.8)
+      .strokeColor(MAKARIM_PDF.border)
+      .stroke();
+    y += 14;
+
+    // Vérification de place pour le bloc totaux + arrêté en lettres
+    if (y > doc.page.height - 210) {
+      doc.addPage();
+      y = drawMakarimHeader(doc, hotel, {
+        docTitle,
+        docNumber: `Récapitulatif — Séjour #${stay.id}`,
+        docDate: formatPdfDate(invoice.createdAt),
+      });
     }
 
-    // Ventilation fiscale figée CGI Art. 145
     const totalTTC = Number(invoice.montantTotal);
     const totalHt = Number(invoice.totalHt ?? 0);
     const totalTva10 = Number(invoice.totalTva10 ?? 0);
@@ -320,76 +378,130 @@ export function buildInvoicePdf(data: InvoicePdfData): Promise<Buffer> {
     const resteAPayer = Math.max(0, totalTTC - dejaRegle);
     const creditClient = Math.max(0, dejaRegle - totalTTC);
 
-    doc.moveDown(0.9);
-    if (hasBreakdown) {
-      doc.font('Helvetica').fontSize(9.5).fillColor('#334155');
-      doc.text(`Total HT : ${formatMoney(totalHt)}`, { align: 'right' });
-      if (totalTva10 > 0) {
-        doc.text(`TVA 10 % (Hébergement & Restauration) : ${formatMoney(totalTva10)}`, {
-          align: 'right',
-        });
-      }
-      if (totalTva20 > 0) {
-        doc.text(`TVA 20 % (Extras & Services) : ${formatMoney(totalTva20)}`, {
-          align: 'right',
-        });
-      }
-      if (totalTaxes > 0) {
-        doc.text(`Taxes statutaires TPT + TS (0 % TVA) : ${formatMoney(totalTaxes)}`, {
-          align: 'right',
-        });
-      }
-      doc.moveDown(0.3);
-    }
+    // Colonne gauche : Arrêté en lettres + signature
+    const leftSummaryW = contentW * 0.48;
+    const rightSummaryW = contentW * 0.48;
+    const rightSummaryX = marginX + contentW - rightSummaryW;
 
+    doc
+      .roundedRect(marginX, y, leftSummaryW, 78, 6)
+      .fillAndStroke(MAKARIM_PDF.ivory, MAKARIM_PDF.border);
     doc
       .font('Helvetica-Bold')
-      .fontSize(12)
-      .fillColor('#0f172a')
-      .text(`Total TTC : ${formatMoney(totalTTC)}`, {
+      .fontSize(8)
+      .fillColor(MAKARIM_PDF.gold)
+      .text('ARRÊTÉ DE LA PRÉSENTE FACTURE', marginX + 12, y + 10);
+    doc
+      .font('Helvetica-Oblique')
+      .fontSize(9)
+      .fillColor(MAKARIM_PDF.ink)
+      .text(
+        `Arrêtée la présente facture à la somme de : ${montantEnLettres(totalTTC)}.`,
+        marginX + 12,
+        y + 24,
+        { width: leftSummaryW - 24 },
+      );
+
+    // Colonne droite : Encadré fiscal CGI Art. 145
+    let fy = y;
+    if (hasBreakdown) {
+      doc.font('Helvetica').fontSize(8.5).fillColor(MAKARIM_PDF.muted);
+      doc.text(`Total HT : ${formatPdfMoney(totalHt)}`, rightSummaryX, fy, {
+        width: rightSummaryW,
         align: 'right',
       });
-
-    if (dejaRegle > 0) {
-      doc
-        .font('Helvetica')
-        .fontSize(9.5)
-        .fillColor('#334155')
-        .text(`Déjà réglé : ${formatMoney(dejaRegle)}`, { align: 'right' })
-        .text(`Reste à payer : ${formatMoney(resteAPayer)}`, {
-          align: 'right',
-        });
-      if (creditClient > 0) {
-        doc.text(`Crédit client / Trop-perçu : ${formatMoney(creditClient)}`, {
-          align: 'right',
-        });
+      fy += 13;
+      if (totalTva10 > 0) {
+        doc.text(
+          `TVA 10 % (Hébergement & Restauration) : ${formatPdfMoney(totalTva10)}`,
+          rightSummaryX,
+          fy,
+          { width: rightSummaryW, align: 'right' },
+        );
+        fy += 13;
+      }
+      if (totalTva20 > 0) {
+        doc.text(
+          `TVA 20 % (Extras & Services) : ${formatPdfMoney(totalTva20)}`,
+          rightSummaryX,
+          fy,
+          { width: rightSummaryW, align: 'right' },
+        );
+        fy += 13;
+      }
+      if (totalTaxes > 0) {
+        doc.text(
+          `Taxes statutaires TPT + TS (0 % TVA) : ${formatPdfMoney(totalTaxes)}`,
+          rightSummaryX,
+          fy,
+          { width: rightSummaryW, align: 'right' },
+        );
+        fy += 15;
       }
     }
 
-    // Montant en toutes lettres (CGI Art. 145)
-    doc.moveDown(1);
+    // Bandeau TOTAL TTC Bleu Logo Makarim
     doc
-      .font('Helvetica-Oblique')
-      .fontSize(9.5)
-      .fillColor('#1e293b')
+      .roundedRect(rightSummaryX, fy, rightSummaryW, 26, 5)
+      .fill(MAKARIM_PDF.navy);
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(11)
+      .fillColor(MAKARIM_PDF.white)
       .text(
-        `Arrêtée la présente facture à la somme de : ${montantEnLettres(totalTTC)}.`,
+        `Total TTC : ${formatPdfMoney(totalTTC)}`,
+        rightSummaryX + 10,
+        fy + 7,
+        { width: rightSummaryW - 20, align: 'right' },
       );
+    fy += 32;
 
-    // Pied de page légal
-    const footerLines = [
-      `${hotel.raisonSociale} — ICE : ${hotel.ice} — RC : ${hotel.rc} — IF : ${hotel.identifiantFiscal}${hotel.patente ? ` — Patente : ${hotel.patente}` : ''}${hotel.cnss ? ` — CNSS : ${hotel.cnss}` : ''}`,
-      `Document généré le ${formatDate(new Date())} — facture émise le ${formatDate(invoice.createdAt)}.`,
-    ];
-    doc
-      .fontSize(7.5)
-      .font('Helvetica')
-      .fillColor('#64748b')
-      .text(footerLines.join('\n'), 45, doc.page.height - 62, {
-        align: 'center',
-        width: doc.page.width - 90,
-      });
+    if (dejaRegle > 0) {
+      doc.font('Helvetica').fontSize(9).fillColor(MAKARIM_PDF.success);
+      doc.text(
+        `Déjà réglé : ${formatPdfMoney(dejaRegle)}`,
+        rightSummaryX,
+        fy,
+        { width: rightSummaryW, align: 'right' },
+      );
+      fy += 14;
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(9.5)
+        .fillColor(resteAPayer > 0 ? MAKARIM_PDF.warning : MAKARIM_PDF.ink);
+      doc.text(
+        `Reste à payer : ${formatPdfMoney(resteAPayer)}`,
+        rightSummaryX,
+        fy,
+        { width: rightSummaryW, align: 'right' },
+      );
+      fy += 14;
+      if (creditClient > 0) {
+        doc.font('Helvetica-Bold').fontSize(9).fillColor(MAKARIM_PDF.navy);
+        doc.text(
+          `Crédit client / Trop-perçu : ${formatPdfMoney(creditClient)}`,
+          rightSummaryX,
+          fy,
+          { width: rightSummaryW, align: 'right' },
+        );
+        fy += 14;
+      }
+    }
 
+    // Zone Cachet & Signature
+    const sigY = Math.max(y + 92, fy + 16);
+    if (sigY < doc.page.height - 95) {
+      doc
+        .font('Helvetica')
+        .fontSize(8.5)
+        .fillColor(MAKARIM_PDF.muted)
+        .text('Cachet et signature de la Direction', rightSummaryX, sigY, {
+          width: rightSummaryW,
+          align: 'right',
+        });
+    }
+
+    drawMakarimFootersOnAllPages(doc, hotel);
     doc.end();
   });
 }

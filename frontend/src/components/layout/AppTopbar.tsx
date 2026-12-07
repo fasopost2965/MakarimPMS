@@ -34,8 +34,8 @@ export function AppTopbar({
     // topbar reste --surface, seul le contenu passe en --background.
     // Aucune fonctionnalité retirée (recherche globale, notifications,
     // pointage, déconnexion) — seules la hiérarchie et la densité changent.
-    <header className="bg-card border-border flex h-14 shrink-0 items-center justify-between gap-3 border-b px-3 sm:px-5">
-      <div className="flex min-w-0 items-center gap-2">
+    <header className="bg-[#FAF8F4]/95 border-[#E6E0D4] flex h-16 shrink-0 items-center justify-between gap-3 border-b px-4 backdrop-blur-sm sm:px-6">
+      <div className="flex min-w-0 items-center gap-2.5">
         <Button
           type="button"
           variant="ghost"
@@ -47,15 +47,12 @@ export function AppTopbar({
           <Menu />
         </Button>
         <div className="min-w-0">
-          {/* Fil de contexte (catégorie de nav) — masqué sous `sm` où la
-              place manque, l'onglet actif restant visible dans le tiroir. */}
           {categoryLabel && (
-            <p className="text-muted-foreground hidden truncate text-[11px] leading-3 font-semibold tracking-[0.03em] uppercase sm:block">
+            <p className="text-[#8C7242] hidden truncate text-[10.5px] leading-3 font-semibold tracking-[0.06em] uppercase sm:block">
               {categoryLabel}
             </p>
           )}
-          {/* §1.4 — titre de page 19px/800. */}
-          <h1 className="truncate text-[17px] leading-6 font-extrabold tracking-[-0.01em] sm:text-[19px]">
+          <h1 className="font-serif truncate text-[19px] leading-6 font-semibold tracking-tight text-[#141C2F] sm:text-[22px]">
             {title}
           </h1>
         </div>

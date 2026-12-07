@@ -2,17 +2,14 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Banknote,
-  BedDouble,
-  Gauge,
   LogIn,
   LogOut,
   RefreshCw,
-  Sparkles,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
-import { KpiCard, KpiCardSkeleton } from '@/components/ui/kpi-card';
+import { KpiCardSkeleton } from '@/components/ui/kpi-card';
 import { MoneyDisplay } from '@/components/ui/money-display';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -22,7 +19,6 @@ import { listTickets } from '../../maintenance/api';
 import type { DashboardResume } from '../types';
 import type { Room } from '../../reservations/types';
 import type { MaintenanceTicket } from '../../maintenance/types';
-import { QuickAccessModules } from '../components/QuickAccessModules';
 import { RoomsStateGrid } from '../components/RoomsStateGrid';
 import { ATraiterPanel } from '../components/ATraiterPanel';
 import { TodayPanel } from '../components/TodayPanel';
@@ -82,6 +78,7 @@ export function DashboardPage({ onNavigate, permissions }: Props) {
   const [rooms, setRooms] = useState<Room[] | null>(null);
   const [tickets, setTickets] = useState<MaintenanceTicket[] | null>(null);
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
+  const [opsTab, setOpsTab] = useState<'today' | 'tasks'>('today');
 
   const refetch = useCallback(async () => {
     setLoading(true);
@@ -128,29 +125,26 @@ export function DashboardPage({ onNavigate, permissions }: Props) {
   }, [permissions]);
 
   const urgentTickets = tickets?.filter((t) => t.priorite === 'URGENTE') ?? [];
+  const toCleanCount =
+    rooms?.filter((r) => r.statut === 'A_NETTOYER').length ?? 0;
+  const openTasksCount = toCleanCount + (tickets?.length ?? 0);
 
   return (
-    <div className="flex h-full flex-col gap-4 p-4 sm:p-6">
-      {/* Header compact — une ligne (mission D3 §1), titre + contexte de
-          la journée + alerte urgente + rafraîchissement. Les notifications
-          réelles et le titre de page vivent déjà dans AppTopbar
-          (NotificationCenter, déjà réel/fonctionnel) : pas de doublon ici. */}
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">
-          <p className="text-muted-foreground text-[11px] font-bold tracking-[0.03em] uppercase">
-            Vue opérationnelle
-          </p>
-          <h1 className="truncate text-xl font-extrabold tracking-[-0.01em]">
-            Dashboard
+    <div className="animate-makarim-in mx-auto flex h-full w-full max-w-[1440px] flex-col gap-6 p-5 sm:p-7">
+      {/* En-tête éditorial Direction 1 — Playfair Display + Bleu Logo Makarim */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#141C2F] sm:text-[30px]">
+            Bonjour · <span className="capitalize">{dateDuJour()}</span>
           </h1>
-          <p className="text-muted-foreground text-xs first-letter:uppercase">
-            · {dateDuJour()}
+          <p className="mt-1 text-sm text-[#535C6E]">
+            Aperçu opérationnel de la réception et de l&apos;état des chambres.
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2.5">
           {urgentTickets.length > 0 && (
-            <Badge variant="destructive" className="gap-1">
-              <AlertTriangle className="size-3" />
+            <Badge variant="destructive" className="gap-1 px-2.5 py-1">
+              <AlertTriangle className="size-3.5" />
               {urgentTickets.length} urgent
               {urgentTickets.length > 1 ? 's' : ''}
             </Badge>
@@ -158,31 +152,23 @@ export function DashboardPage({ onNavigate, permissions }: Props) {
           <Button
             type="button"
             variant="outline"
-            className="min-h-11 shrink-0 sm:min-h-8"
+            className="h-9 rounded-lg border-[#DED7C9] bg-white px-3.5 text-xs font-medium text-[#141C2F] hover:bg-[#F4F0E8]"
             onClick={() => void refetch()}
             disabled={loading}
             aria-label="Actualiser les indicateurs"
           >
-            <RefreshCw className={cn(loading && 'animate-spin')} />
+            <RefreshCw className={cn('mr-1.5 size-3.5', loading && 'animate-spin')} />
             Actualiser
           </Button>
         </div>
       </div>
 
-      {/* Accès rapides — mission D3 §2/§3 : élément majeur, immédiatement
-          sous le header, avant les KPI. */}
-      <QuickAccessModules
-        permissions={permissions}
-        resume={resume}
-        onNavigate={onNavigate}
-      />
-
       {loading && (
         <div
           aria-label="Chargement des indicateurs"
-          className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6"
+          className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
         >
-          {Array.from({ length: 6 }, (_, index) => (
+          {Array.from({ length: 4 }, (_, index) => (
             <KpiCardSkeleton key={index} />
           ))}
         </div>
@@ -196,85 +182,110 @@ export function DashboardPage({ onNavigate, permissions }: Props) {
       )}
 
       {resume && !loading && (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-          <KpiCard
-            label="Taux d'occupation"
-            value={`${resume.tauxOccupation}%`}
-            // Définition explicite : dénominateur = TOUTES les chambres.
-            // Différent du taux net de la prévision plus bas, qui exclut
-            // les chambres en maintenance (docs/modules/reporting.md §12).
-            hint={`Sur les ${resume.totalChambres} chambres, maintenance incluse`}
-            icon={Gauge}
-            tone="primary"
-            progress={resume.tauxOccupation}
-            onClick={
-              can('housekeeping:read')
-                ? () => onNavigate('housekeeping')
-                : undefined
-            }
-          />
-          <KpiCard
-            label="Chambres occupées"
-            value={`${resume.chambresOccupees} / ${resume.totalChambres}`}
-            hint="Chambres actuellement occupées"
-            icon={BedDouble}
-            onClick={
-              can('housekeeping:read')
-                ? () => onNavigate('housekeeping')
-                : undefined
-            }
-          />
-          <KpiCard
-            label="Arrivées aujourd'hui"
-            value={String(resume.arriveesAujourdhui)}
-            hint="Check-in prévus"
-            icon={LogIn}
-            tone={resume.arriveesAujourdhui > 0 ? 'success' : 'neutral'}
-            onClick={
-              can('checkin:read') ? () => onNavigate('checkin') : undefined
-            }
-          />
-          <KpiCard
-            label="Départs aujourd'hui"
-            value={String(resume.departsAujourdhui)}
-            hint="Check-out prévus"
-            icon={LogOut}
-            tone={resume.departsAujourdhui > 0 ? 'warning' : 'neutral'}
-            onClick={
-              can('checkin:read') ? () => onNavigate('checkin') : undefined
-            }
-          />
-          <KpiCard
-            label="Chambres à nettoyer"
-            value={String(resume.chambresANettoyer)}
-            hint="En attente de nettoyage"
-            icon={Sparkles}
-            tone={resume.chambresANettoyer > 0 ? 'warning' : 'neutral'}
-            onClick={
-              can('housekeeping:read')
-                ? () => onNavigate('housekeeping')
-                : undefined
-            }
-          />
-          <KpiCard
-            label="Encaissé aujourd'hui"
-            // §1.4 / §8 — tout montant MAD en font-mono tabular-nums,
-            // jamais animé (§7 : pas de count-up financier).
-            value={
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div
+            role={can('housekeeping:read') ? 'button' : undefined}
+            tabIndex={can('housekeeping:read') ? 0 : undefined}
+            onClick={() => can('housekeeping:read') && onNavigate('housekeeping')}
+            className="group cursor-pointer rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[var(--shadow-card)] transition-all hover:border-[#C29B59]/50 hover:shadow-[var(--shadow-card-hover)]"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-xs font-medium text-[#535C6E]">
+                Taux d&apos;occupation
+              </span>
+              <span className="text-xs font-semibold text-[#535C6E] tabular-nums">
+                {resume.chambresOccupees} / {resume.totalChambres} ch.
+              </span>
+            </div>
+            <p className="font-serif mt-3 text-3xl font-semibold tracking-tight text-[#141C2F] tabular-nums">
+              {resume.tauxOccupation}%
+            </p>
+            <div className="mt-3.5 h-1.5 w-full overflow-hidden rounded-full bg-[#F2ECE0]">
+              <div
+                className="h-full rounded-full transition-all duration-500"
+                style={{
+                  width: `${Math.min(100, Math.max(4, resume.tauxOccupation))}%`,
+                  background:
+                    'linear-gradient(90deg, #1E2D6B 0%, #C29B59 100%)',
+                }}
+              />
+            </div>
+          </div>
+
+          <div
+            role={can('checkin:read') ? 'button' : undefined}
+            tabIndex={can('checkin:read') ? 0 : undefined}
+            onClick={() => can('checkin:read') && onNavigate('checkin')}
+            className="group cursor-pointer rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[var(--shadow-card)] transition-all hover:border-[#C29B59]/50 hover:shadow-[var(--shadow-card-hover)]"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-[#535C6E]">
+                Arrivées du jour
+              </span>
+              <span className="flex size-8 items-center justify-center rounded-lg bg-[#EAEFF9] text-[#1E2D6B]">
+                <LogIn className="size-4" />
+              </span>
+            </div>
+            <div className="mt-3 flex items-baseline gap-2.5">
+              <p className="font-serif text-3xl font-semibold text-[#141C2F] tabular-nums">
+                {resume.arriveesAujourdhui}
+              </p>
+              <span className="text-xs text-[#535C6E]">Check-in prévus</span>
+            </div>
+          </div>
+
+          <div
+            role={can('checkin:read') ? 'button' : undefined}
+            tabIndex={can('checkin:read') ? 0 : undefined}
+            onClick={() => can('checkin:read') && onNavigate('checkin')}
+            className="group cursor-pointer rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[var(--shadow-card)] transition-all hover:border-[#C29B59]/50 hover:shadow-[var(--shadow-card-hover)]"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-[#535C6E]">
+                Départs du jour
+              </span>
+              <span className="flex size-8 items-center justify-center rounded-lg bg-[#FEF3DC] text-[#A85A0C]">
+                <LogOut className="size-4" />
+              </span>
+            </div>
+            <div className="mt-3 flex items-baseline gap-2.5">
+              <p className="font-serif text-3xl font-semibold text-[#141C2F] tabular-nums">
+                {resume.departsAujourdhui}
+              </p>
+              <span className="text-xs text-[#535C6E]">Check-out prévus</span>
+            </div>
+          </div>
+
+          <div
+            role={can('billing:read') ? 'button' : undefined}
+            tabIndex={can('billing:read') ? 0 : undefined}
+            onClick={() => can('billing:read') && onNavigate('billing')}
+            className="group cursor-pointer rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[var(--shadow-card)] transition-all hover:border-[#C29B59]/50 hover:shadow-[var(--shadow-card-hover)]"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-[#535C6E]">
+                Encaissé aujourd&apos;hui
+              </span>
+              <span className="flex size-8 items-center justify-center rounded-lg bg-[#F7EFE0] text-[#9A7432]">
+                <Banknote className="size-4" />
+              </span>
+            </div>
+            <div className="mt-3">
               <MoneyDisplay
                 value={resume.encaisseAujourdhui}
-                className="text-[19px] whitespace-nowrap"
+                className="font-serif text-2xl font-semibold whitespace-nowrap text-[#141C2F]"
               />
-            }
-            hint="Paiements du jour"
-            icon={Banknote}
-          />
+              <p className="mt-0.5 text-xs text-[#535C6E]">
+                {resume.chambresANettoyer} chambre
+                {resume.chambresANettoyer > 1 ? 's' : ''} à nettoyer
+              </p>
+            </div>
+          </div>
         </div>
       )}
 
-      {/* Zone opérationnelle — mission D3 §4 : Chambres (dominant) | À
-          traiter | Aujourd'hui, sur une même bande desktop. */}
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[2fr_1fr_1fr]">
+      {/* Zone opérationnelle asymétrique Direction 1 (65% Room Board / 35% Panneau unifié) */}
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[1.85fr_1fr]">
         {can('housekeeping:read') && (
           <RoomsStateGrid
             rooms={rooms}
@@ -282,16 +293,55 @@ export function DashboardPage({ onNavigate, permissions }: Props) {
             onRoomClick={setSelectedRoom}
           />
         )}
-        {(can('housekeeping:read') || can('maintenance:read')) && (
-          <ATraiterPanel
-            rooms={can('housekeeping:read') ? rooms : null}
-            tickets={can('maintenance:read') ? tickets : null}
-          />
-        )}
-        <TodayPanel
-          canRead={can('checkin:read')}
-          onNavigate={() => onNavigate('checkin')}
-        />
+
+        <div className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
+          <div className="flex items-center border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-4 pt-3">
+            <button
+              type="button"
+              onClick={() => setOpsTab('today')}
+              className={cn(
+                'relative px-3 pb-3 text-sm font-semibold transition-colors',
+                opsTab === 'today'
+                  ? 'text-[#1E2D6B] after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[#C29B59]'
+                  : 'text-[#535C6E] hover:text-[#141C2F]',
+              )}
+            >
+              Arrivées &amp; Départs
+            </button>
+            {(can('housekeeping:read') || can('maintenance:read')) && (
+              <button
+                type="button"
+                onClick={() => setOpsTab('tasks')}
+                className={cn(
+                  'relative flex items-center gap-1.5 px-3 pb-3 text-sm font-semibold transition-colors',
+                  opsTab === 'tasks'
+                    ? 'text-[#1E2D6B] after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[#C29B59]'
+                    : 'text-[#535C6E] hover:text-[#141C2F]',
+                )}
+              >
+                À traiter
+                {openTasksCount > 0 && (
+                  <span className="rounded-full bg-[#F4F0E8] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#1E2D6B]">
+                    {openTasksCount}
+                  </span>
+                )}
+              </button>
+            )}
+          </div>
+          <div className="p-2 [&_[data-slot=card]]:border-0 [&_[data-slot=card]]:shadow-none">
+            {opsTab === 'today' ? (
+              <TodayPanel
+                canRead={can('checkin:read')}
+                onNavigate={() => onNavigate('checkin')}
+              />
+            ) : (
+              <ATraiterPanel
+                rooms={can('housekeeping:read') ? rooms : null}
+                tickets={can('maintenance:read') ? tickets : null}
+              />
+            )}
+          </div>
+        </div>
       </div>
 
       {can('reporting:read') && (

@@ -17,7 +17,7 @@ export function Card({ className, interactive, ...props }: CardProps) {
     <div
       data-slot="card"
       className={cn(
-        'bg-card flex flex-col rounded-lg shadow-[var(--shadow-border)]',
+        'bg-card border-border/80 flex flex-col rounded-2xl border shadow-[var(--shadow-card)]',
         interactive &&
           'cursor-pointer transition-[box-shadow,transform] duration-150 ease-out hover:-translate-y-px hover:shadow-[var(--shadow-border-hover)] active:scale-[0.99]',
         className,
@@ -52,7 +52,7 @@ export function CardTitle({
   return (
     <h3
       data-slot="card-title"
-      className={cn('text-sm font-bold', className)}
+      className={cn('font-serif text-base font-semibold text-[#141C2F]', className)}
       {...props}
     >
       {children}

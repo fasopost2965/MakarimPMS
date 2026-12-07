@@ -1,9 +1,11 @@
 import PDFDocument from 'pdfkit';
+import {
+  drawMakarimFootersOnAllPages,
+  drawMakarimHeader,
+  formatPdfDate,
+  MAKARIM_PDF,
+} from '../../../common/pdf/makarim-pdf-theme';
 
-// Entrée volontairement à plat (pas les types Prisma imbriqués de
-// StayService/PoliceService) — même discipline que
-// reservations/utils/pricing.ts : un utilitaire pur, sans dépendance au
-// client Prisma, facile à tester unitairement.
 export interface PoliceRecordPdfData {
   hotel: {
     raisonSociale: string;
@@ -12,6 +14,7 @@ export interface PoliceRecordPdfData {
     identifiantFiscal: string;
     rc: string;
     categorieEtoiles: number;
+    logoUrl?: string | null;
   };
   guest: {
     nom: string;
@@ -38,133 +41,145 @@ export interface PoliceRecordPdfData {
   };
 }
 
-function formatDate(date: Date | null): string {
-  if (!date) return '—';
-  return date.toLocaleDateString('fr-FR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  });
-}
-
-// Composition PDF d'une fiche de police (registre légal DGSN, obligation
-// hôtelière Maroc). Reprend le contenu standard exigé — identité, pièce,
-// provenance/destination, dates de séjour — sur un layout hôtelier propre ;
-// n'a pas la prétention de reproduire un formulaire officiel gazetté au
-// pixel près (aucune maquette DGSN exacte fournie), seulement d'en couvrir
-// intégralement le contenu réglementaire à partir des champs déjà collectés
-// par PoliceService.upsert.
+// Gabarit PDF officiel soigné — Fiche de Police DGSN / Registre des voyageurs
 export function buildPoliceRecordPdf(
   data: PoliceRecordPdfData,
 ): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', margin: 50 });
+    const doc = new PDFDocument({
+      size: 'A4',
+      margin: 40,
+      bufferPages: true,
+    });
     const chunks: Buffer[] = [];
     doc.on('data', (chunk: Buffer) => chunks.push(chunk));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 
     const { hotel, guest, stay, record } = data;
+    const marginX = 40;
+    const contentW = doc.page.width - marginX * 2;
 
-    // En-tête établissement. Pas de glyphe ★ : les polices standard
-    // pdfkit (Helvetica, WinAnsiEncoding) ne le supportent pas et le
-    // remplacent silencieusement par un caractère erroné (vérifié sur un
-    // vrai PDF généré — c'était "&&&" au lieu de "★★★").
-    doc
-      .fontSize(16)
-      .font('Helvetica-Bold')
-      .text(hotel.raisonSociale, { align: 'center' });
-    doc
-      .fontSize(10)
-      .font('Helvetica')
-      .text(`Catégorie ${hotel.categorieEtoiles} étoiles`, {
-        align: 'center',
-      })
-      .text(hotel.adresse, { align: 'center' })
-      .text(
-        `ICE : ${hotel.ice}    RC : ${hotel.rc}    IF : ${hotel.identifiantFiscal}`,
-        { align: 'center' },
-      );
+    let y = drawMakarimHeader(doc, hotel, {
+      docTitle: 'FICHE DE POLICE DGSN',
+      docNumber: `Chambre ${stay.roomNumero} · Séjour #${stay.id}`,
+      docDate: formatPdfDate(record.dateArrivee),
+      badgeText: 'HOTEL REGISTRATION FORM',
+    });
 
-    doc.moveDown(1.5);
-    doc
-      .fontSize(14)
-      .font('Helvetica-Bold')
-      .text('FICHE DE POLICE — REGISTRE DES ÉTRANGERS', { align: 'center' });
-    doc
-      .fontSize(9)
-      .font('Helvetica-Oblique')
-      .text('Hotel Registration Form', { align: 'center' });
-
-    doc.moveDown(1.5);
-    doc.fontSize(10).font('Helvetica');
-
-    const section = (title: string) => {
-      doc.moveDown(0.8);
-      doc.font('Helvetica-Bold').fontSize(11).text(title);
+    const drawCardSection = (
+      title: string,
+      rows: Array<[string, string]>,
+      topY: number,
+    ) => {
+      const rowH = 22;
+      const cardH = 30 + rows.length * rowH + 8;
       doc
-        .moveTo(doc.x, doc.y)
-        .lineTo(doc.page.width - doc.page.margins.right, doc.y)
-        .strokeColor('#999999')
+        .roundedRect(marginX, topY, contentW, cardH, 6)
+        .fillAndStroke(MAKARIM_PDF.ivory, MAKARIM_PDF.border);
+
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(8.5)
+        .fillColor(MAKARIM_PDF.gold)
+        .text(title.toUpperCase(), marginX + 14, topY + 10);
+
+      doc
+        .moveTo(marginX + 14, topY + 23)
+        .lineTo(marginX + contentW - 14, topY + 23)
+        .lineWidth(0.6)
+        .strokeColor(MAKARIM_PDF.border)
         .stroke();
-      doc.moveDown(0.4);
-      doc.font('Helvetica').fontSize(10);
+
+      let ry = topY + 31;
+      for (const [label, val] of rows) {
+        doc
+          .font('Helvetica')
+          .fontSize(9)
+          .fillColor(MAKARIM_PDF.muted)
+          .text(label, marginX + 14, ry, { width: 170 });
+        doc
+          .font('Helvetica-Bold')
+          .fontSize(9.5)
+          .fillColor(MAKARIM_PDF.ink)
+          .text(val || '—', marginX + 190, ry, { width: contentW - 204 });
+        ry += rowH;
+      }
+
+      return topY + cardH + 14;
     };
 
-    const row = (label: string, value: string) => {
-      doc.text(`${label} : ${value || '—'}`);
-    };
+    y = drawCardSection(
+      '1. Identification du voyageur',
+      [
+        ['Nom', guest.nom],
+        ['Prénom', guest.prenom],
+        ['Date de naissance', formatPdfDate(record.dateNaissance)],
+        ['Nationalité', record.nationalite],
+        ['Téléphone', guest.telephone ?? '—'],
+        ['Email', guest.email ?? '—'],
+      ],
+      y,
+    );
 
-    section('Identification du client');
-    row('Nom', guest.nom);
-    row('Prénom', guest.prenom);
-    row('Nationalité', record.nationalite);
-    row('Date de naissance', formatDate(record.dateNaissance));
-    if (guest.telephone) row('Téléphone', guest.telephone);
-    if (guest.email) row('Email', guest.email);
+    y = drawCardSection(
+      "2. Pièce d'identité",
+      [
+        ['Type de pièce', record.typePiece],
+        ['Numéro de pièce', record.numeroPiece],
+      ],
+      y,
+    );
 
-    section("Pièce d'identité");
-    row('Type de pièce', record.typePiece);
-    row('Numéro', record.numeroPiece);
+    y = drawCardSection(
+      '3. Itinéraire & Séjour',
+      [
+        ['Chambre attribuée', `${stay.roomNumero} (${stay.roomTypeNom})`],
+        ['Date d’arrivée', formatPdfDate(record.dateArrivee)],
+        ['Date de départ prévue', formatPdfDate(record.dateDepart)],
+        [
+          'Provenance',
+          [record.villeProvenance, record.paysProvenance]
+            .filter(Boolean)
+            .join(', ') || '—',
+        ],
+        [
+          'Destination',
+          [record.villeDestination, record.paysDestination]
+            .filter(Boolean)
+            .join(', ') || '—',
+        ],
+      ],
+      y,
+    );
 
-    section('Provenance / Destination');
-    row('Pays de provenance', record.paysProvenance ?? '—');
-    row('Ville de provenance', record.villeProvenance ?? '—');
-    row('Pays de destination', record.paysDestination ?? '—');
-    row('Ville de destination', record.villeDestination ?? '—');
-
-    section('Séjour');
-    row('Chambre', `${stay.roomNumero} (${stay.roomTypeNom})`);
-    row("Date d'arrivée", formatDate(record.dateArrivee));
-    row('Date de départ', formatDate(record.dateDepart));
-    row('Référence séjour', `#${stay.id}`);
-
-    doc.moveDown(3);
-    const signatureY = doc.y;
-    doc.fontSize(9).font('Helvetica');
-    doc.text('Signature du client', 50, signatureY);
-    doc.text("Cachet de l'établissement", doc.page.width - 250, signatureY);
+    // Signatures côte à côte
+    const boxW = (contentW - 16) / 2;
     doc
-      .moveTo(50, signatureY + 40)
-      .lineTo(220, signatureY + 40)
-      .strokeColor('#999999')
+      .roundedRect(marginX, y + 6, boxW, 68, 6)
+      .strokeColor(MAKARIM_PDF.border)
       .stroke();
     doc
-      .moveTo(doc.page.width - 250, signatureY + 40)
-      .lineTo(doc.page.width - 50, signatureY + 40)
-      .strokeColor('#999999')
-      .stroke();
+      .font('Helvetica-Bold')
+      .fontSize(8.5)
+      .fillColor(MAKARIM_PDF.navy)
+      .text('Signature du voyageur', marginX + 12, y + 14);
 
     doc
-      .fontSize(8)
-      .fillColor('#666666')
-      .text(
-        `Document généré le ${formatDate(new Date())} — usage interne / registre légal DGSN.`,
-        50,
-        doc.page.height - 60,
-        { align: 'center', width: doc.page.width - 100 },
-      );
+      .roundedRect(marginX + boxW + 16, y + 6, boxW, 68, 6)
+      .strokeColor(MAKARIM_PDF.border)
+      .stroke();
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(8.5)
+      .fillColor(MAKARIM_PDF.navy)
+      .text("Cachet de l'établissement", marginX + boxW + 28, y + 14);
 
+    drawMakarimFootersOnAllPages(
+      doc,
+      hotel,
+      "Document réglementaire — Registre hôtelier DGSN · Hôtel Makarim Tétouan.",
+    );
     doc.end();
   });
 }

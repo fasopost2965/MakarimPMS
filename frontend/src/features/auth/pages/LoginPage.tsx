@@ -144,46 +144,45 @@ export function LoginPage({
   );
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-[#0b1220]">
-      {/* Colonne espaces métier — largeur fixe, jamais affectée par l'état
-          du formulaire à droite (zéro scroll desktop/laptop). Masquée sous
-          `sm`, où le formulaire seul suffit. N'apparaît que si au moins un
-          espace correspond à un rôle réellement actif. */}
+    <div className="flex h-screen w-full overflow-hidden bg-[#FAF8F4]">
+      {/* Colonne espaces métier — Bleu Logo Makarim (#1E2D6B) & Or brossé */}
       {espacesDisponibles.length > 0 && (
-        <div className="hidden w-[340px] shrink-0 flex-col justify-center gap-8 border-r border-white/10 bg-[#0f1a2e] px-9 sm:flex">
-          <div className="flex items-center gap-2.5 text-white">
+        <div className="hidden w-[370px] shrink-0 flex-col justify-center gap-7 border-r border-[#2C3E86] bg-[#1E2D6B] px-10 sm:flex">
+          <div className="flex items-center gap-3 text-white">
             {logoUrl ? (
-              <img
-                src={logoUrl}
-                alt="Logo"
-                className="size-9 shrink-0 rounded-full object-contain"
-              />
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white p-1.5 shadow-sm">
+                <img
+                  src={logoUrl}
+                  alt="Logo"
+                  className="size-full object-contain"
+                />
+              </span>
             ) : (
-              <span className="border-primary-soft/30 bg-primary flex size-9 shrink-0 items-center justify-center rounded-full border text-sm font-bold">
+              <span className="bg-white text-[#1E2D6B] flex size-11 shrink-0 items-center justify-center rounded-xl font-serif text-lg font-bold shadow-sm">
                 M
               </span>
             )}
             <span>
-              <span className="block text-sm font-semibold tracking-[0.03em]">
+              <span className="font-serif block text-lg font-semibold tracking-tight text-white">
                 {raisonSociale ?? 'Hôtel Makarim'}
               </span>
-              <span className="block text-[11px] text-white/45">
-                PMS · Tétouan
+              <span className="block text-[11px] tracking-widest text-[#E6D2A8]/85 uppercase">
+                Tétouan · Hôtellerie &amp; Gestion
               </span>
             </span>
           </div>
 
-          <div>
-            <h1 className="text-lg font-semibold text-white">
-              Choisissez votre espace
+          <div className="border-t border-white/10 pt-5">
+            <h1 className="font-serif text-2xl font-semibold text-white">
+              Bienvenue
             </h1>
-            <p className="mt-1 text-[12px] leading-relaxed text-white/45">
-              L'accès réel reste déterminé par votre compte, quel que soit
-              l'espace sélectionné.
+            <p className="mt-1.5 text-[12.5px] leading-relaxed text-white/65">
+              Sélectionnez votre espace métier pour accéder à votre poste.
+              L&apos;accès réel reste déterminé par votre compte.
             </p>
           </div>
 
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-2">
             {espacesDisponibles.map((espace) => {
               const Icon = espace.icon;
               const active = selectedEspace === espace.roleName;
@@ -192,26 +191,26 @@ export function LoginPage({
                   key={espace.roleName}
                   type="button"
                   onClick={() => setSelectedEspace(espace.roleName)}
-                  className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors duration-[var(--duration-fast)] ${
+                  className={`flex items-center gap-3.5 rounded-xl border px-4 py-3 text-left transition-all duration-150 ${
                     active
-                      ? 'border-primary bg-primary/15'
-                      : 'border-white/10 hover:border-white/25 hover:bg-white/[0.04]'
+                      ? 'border-[#C29B59] bg-white/14 shadow-sm'
+                      : 'border-white/12 bg-white/[0.03] hover:border-white/25 hover:bg-white/[0.08]'
                   }`}
                 >
                   <span
-                    className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${
+                    className={`flex size-9 shrink-0 items-center justify-center rounded-lg transition-colors ${
                       active
-                        ? 'bg-primary text-primary-foreground'
-                        : 'bg-white/10 text-white/70'
+                        ? 'bg-[#C29B59] text-[#141C2F]'
+                        : 'bg-white/10 text-white/80'
                     }`}
                   >
                     <Icon className="size-4" />
                   </span>
                   <span className="min-w-0">
-                    <span className="block text-[13px] font-semibold text-white">
+                    <span className="block text-[13.5px] font-semibold text-white">
                       {espace.label}
                     </span>
-                    <span className="block truncate text-[10.5px] leading-tight text-white/45">
+                    <span className="block truncate text-[11px] leading-tight text-white/60">
                       {espace.description}
                     </span>
                   </span>
@@ -222,42 +221,31 @@ export function LoginPage({
         </div>
       )}
 
-      {/* Colonne formulaire — toujours visible, jamais masquée derrière une
-          sélection d'espace (la sélection ci-dessus reste une pure mise en
-          évidence). Emplacement réservé à une photographie officielle de
-          l'hôtel (DESIGN ONLY, fond neutre en attendant l'asset). */}
-      <div
-        className="relative flex flex-1 items-center justify-center overflow-hidden p-8"
-        style={{
-          background:
-            'radial-gradient(120% 100% at 70% 20%, #16233c 0%, #0b1220 65%)',
-        }}
-      >
+      {/* Colonne formulaire — Ivoire chaud lumineux (#FAF8F4) */}
+      <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden bg-[#FAF8F4] p-6 sm:p-10">
         <div
-          className="absolute inset-0 opacity-[0.05]"
+          className="pointer-events-none absolute inset-0 opacity-40"
           style={{
-            backgroundImage:
-              'repeating-linear-gradient(115deg, #fff 0 1px, transparent 1px 72px)',
+            background:
+              'radial-gradient(80% 70% at 85% 15%, rgba(194,155,89,0.16) 0%, transparent 60%), radial-gradient(70% 60% at 15% 85%, rgba(30,45,107,0.08) 0%, transparent 60%)',
           }}
         />
 
-        {/* Repli mobile/tablette : branding + sélecteur compact au-dessus
-            du panneau (invite ou formulaire), seulement si des espaces sont
-            disponibles. */}
-        <div className="relative flex w-full max-w-[420px] flex-col items-center gap-5 sm:hidden">
-          <div className="flex items-center gap-2 text-white">
+        {/* Repli mobile/tablette */}
+        <div className="relative mb-5 flex w-full max-w-[420px] flex-col items-center gap-4 sm:hidden">
+          <div className="flex items-center gap-2.5 text-[#1E2D6B]">
             {logoUrl ? (
               <img
                 src={logoUrl}
                 alt="Logo"
-                className="size-8 shrink-0 rounded-full object-contain"
+                className="size-9 shrink-0 rounded-lg object-contain"
               />
             ) : (
-              <span className="bg-primary flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-bold">
+              <span className="bg-[#1E2D6B] text-white flex size-9 shrink-0 items-center justify-center rounded-lg font-serif text-sm font-bold">
                 M
               </span>
             )}
-            <span className="text-sm font-semibold">
+            <span className="font-serif text-base font-semibold">
               {raisonSociale ?? 'Hôtel Makarim'}
             </span>
           </div>
@@ -271,10 +259,14 @@ export function LoginPage({
                     key={espace.roleName}
                     type="button"
                     onClick={() => setSelectedEspace(espace.roleName)}
-                    className={`flex flex-col items-center gap-1.5 rounded-lg border p-3 text-center ${active ? 'border-primary bg-primary/15' : 'border-white/10'}`}
+                    className={`flex flex-col items-center gap-1.5 rounded-xl border p-3 text-center transition-colors ${
+                      active
+                        ? 'border-[#1E2D6B] bg-[#1E2D6B] text-white'
+                        : 'border-[#E6E0D4] bg-white text-[#141C2F]'
+                    }`}
                   >
-                    <Icon className="size-4 text-white/80" />
-                    <span className="text-[11px] font-semibold text-white">
+                    <Icon className="size-4" />
+                    <span className="text-[11px] font-semibold">
                       {espace.label}
                     </span>
                   </button>
@@ -284,30 +276,31 @@ export function LoginPage({
           )}
         </div>
 
-        {/* Panneau de droite — hauteur fixe (min-h-[300px]) identique pour
-            l'invite et le formulaire : la bascule REMPLACE le contenu,
-            jamais ne l'allonge (FINAL UI CLOSURE, zéro scroll conservé). */}
-        <div className="relative flex min-h-[300px] w-full max-w-[380px] flex-col justify-center rounded-2xl border border-white/10 bg-[#0f1a2e] p-7 shadow-2xl sm:mt-0">
+        {/* Carte de connexion lumineuse Hôtellerie Luxe */}
+        <div className="animate-makarim-in relative flex min-h-[340px] w-full max-w-[410px] flex-col justify-center rounded-2xl border border-[#E6E0D4] bg-white p-8 shadow-[0_12px_36px_-10px_rgba(30,45,107,0.12)]">
+          <div className="mb-5 h-1 w-12 rounded-full bg-[#C29B59]" />
           {showForm ? (
             <>
               {selected && (
-                <div className="mb-1 flex items-center gap-2">
-                  <span className="bg-primary/20 text-primary flex size-7 items-center justify-center rounded-lg">
+                <div className="mb-2 flex items-center gap-2">
+                  <span className="flex size-7 items-center justify-center rounded-lg bg-[#EAEFF9] text-[#1E2D6B]">
                     <selected.icon className="size-3.5" />
                   </span>
-                  <p className="text-sm font-semibold text-white">
-                    {selected.label}
+                  <p className="text-xs font-semibold tracking-wide text-[#1E2D6B] uppercase">
+                    Espace {selected.label}
                   </p>
                 </div>
               )}
-              <h2 className="text-lg font-semibold text-white">Connexion</h2>
-              <p className="mt-0.5 mb-5 text-[12.5px] text-white/45">
-                Entrez vos identifiants pour continuer
+              <h2 className="font-serif text-2xl font-semibold text-[#141C2F]">
+                Connexion
+              </h2>
+              <p className="mt-1 mb-6 text-sm text-[#535C6E]">
+                Entrez vos identifiants pour accéder à l&apos;Hôtel Makarim
               </p>
 
-              <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
+              <form onSubmit={handleSubmit} className="flex flex-col gap-4">
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="email" className="text-[12px] text-white/70">
+                  <Label htmlFor="email" className="text-xs font-medium text-[#141C2F]">
                     Email
                   </Label>
                   <Input
@@ -315,7 +308,7 @@ export function LoginPage({
                     type="email"
                     autoComplete="username"
                     placeholder="vous@hotelmakarim.com"
-                    className="h-10 border-white/15 bg-white/[0.05] text-white placeholder:text-white/30"
+                    className="h-11 rounded-lg border-[#DED7C9] bg-[#FAF8F4]/60 text-[#141C2F] placeholder:text-[#7B8394] focus:bg-white"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
@@ -324,7 +317,7 @@ export function LoginPage({
                 <div className="flex flex-col gap-1.5">
                   <Label
                     htmlFor="motDePasse"
-                    className="text-[12px] text-white/70"
+                    className="text-xs font-medium text-[#141C2F]"
                   >
                     Mot de passe
                   </Label>
@@ -333,7 +326,7 @@ export function LoginPage({
                     type="password"
                     autoComplete="current-password"
                     placeholder="••••••••"
-                    className="h-10 border-white/15 bg-white/[0.05] text-white placeholder:text-white/30"
+                    className="h-11 rounded-lg border-[#DED7C9] bg-[#FAF8F4]/60 text-[#141C2F] placeholder:text-[#7B8394] focus:bg-white"
                     value={motDePasse}
                     onChange={(e) => setMotDePasse(e.target.value)}
                     required
@@ -345,25 +338,25 @@ export function LoginPage({
                 <Button
                   type="submit"
                   disabled={submitting}
-                  className="mt-1 h-11"
+                  className="mt-1 h-11 rounded-lg bg-[#1E2D6B] text-white hover:bg-[#152154]"
                 >
                   {submitting ? 'Connexion…' : 'Se connecter'}
                 </Button>
 
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between pt-1">
                   {espacesDisponibles.length > 0 && (
                     <button
                       type="button"
                       onClick={() => setSelectedEspace(null)}
-                      className="text-left text-[11px] text-white/40 hover:text-white/70"
+                      className="text-left text-xs text-[#535C6E] hover:text-[#1E2D6B]"
                     >
-                      ← Changer d'espace
+                      ← Changer d&apos;espace
                     </button>
                   )}
                   <Button
                     type="button"
                     variant="link"
-                    className="ml-auto text-white/50 hover:text-white"
+                    className="ml-auto text-xs text-[#535C6E] hover:text-[#1E2D6B]"
                     onClick={onForgotPassword}
                   >
                     Mot de passe oublié ?
@@ -372,15 +365,16 @@ export function LoginPage({
               </form>
             </>
           ) : (
-            <div className="flex flex-col items-center gap-2 text-center">
-              <span className="bg-white/5 text-white/30 flex size-11 items-center justify-center rounded-full">
+            <div className="flex flex-col items-center gap-3 py-6 text-center">
+              <span className="flex size-12 items-center justify-center rounded-full bg-[#EAEFF9] text-[#1E2D6B]">
                 <Users className="size-5" />
               </span>
-              <p className="text-sm font-medium text-white/60">
-                Sélectionnez un espace
+              <p className="font-serif text-lg font-semibold text-[#141C2F]">
+                Sélectionnez votre espace
               </p>
-              <p className="text-[11.5px] text-white/35">
-                Le formulaire de connexion apparaît ici.
+              <p className="max-w-[260px] text-xs leading-relaxed text-[#535C6E]">
+                Choisissez votre métier dans la colonne de gauche pour ouvrir
+                votre accès sécurisé.
               </p>
             </div>
           )}

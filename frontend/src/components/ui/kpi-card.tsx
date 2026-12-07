@@ -67,7 +67,7 @@ export function KpiCard({
     <div
       data-slot="kpi-card"
       className={cn(
-        'bg-card flex flex-col gap-2 rounded-lg p-[var(--card-padding)] shadow-[var(--shadow-border)]',
+        'bg-card border-border/80 flex flex-col gap-2.5 rounded-2xl border p-5 shadow-[var(--shadow-card)]',
         // §8 — focus clavier toujours visible. Un `ring-*` Tailwind ne
         // fonctionnerait pas ici : la carte porte déjà une `shadow-[...]`
         // arbitraire, qui occupe la même propriété `box-shadow`. Un `outline`
@@ -132,7 +132,7 @@ export function KpiCardSkeleton({ className }: { className?: string }) {
     <div
       data-slot="kpi-card-skeleton"
       className={cn(
-        'bg-card flex flex-col gap-2 rounded-lg p-[var(--card-padding)] shadow-[var(--shadow-border)]',
+        'bg-card border-border/80 flex flex-col gap-2.5 rounded-2xl border p-5 shadow-[var(--shadow-card)]',
         className,
       )}
     >

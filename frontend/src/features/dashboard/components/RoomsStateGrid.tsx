@@ -9,7 +9,7 @@ import type { Room, StatutChambre } from '../../reservations/types';
 const STATUT_DOT: Record<StatutChambre, string> = {
   LIBRE_PROPRE: 'bg-emerald-500',
   RESERVEE: 'bg-sky-500',
-  OCCUPEE: 'bg-emerald-900',
+  OCCUPEE: 'bg-[#1E2D6B]',
   DEPART_PREVU: 'bg-indigo-500',
   A_NETTOYER: 'bg-amber-500',
   EN_NETTOYAGE: 'bg-violet-500',
@@ -18,18 +18,18 @@ const STATUT_DOT: Record<StatutChambre, string> = {
 
 const STATUT_CARD_STYLE: Record<StatutChambre, string> = {
   LIBRE_PROPRE:
-    'border-emerald-200 bg-emerald-50/75 text-emerald-950 hover:border-emerald-400',
-  RESERVEE: 'border-sky-200 bg-sky-50/75 text-sky-950 hover:border-sky-400',
+    'border-[#CBE8DA] bg-[#E8F5EE] text-[#154A34] hover:border-[#166E4D]/50',
+  RESERVEE: 'border-[#C9E2F6] bg-[#E9F3FC] text-[#144369] hover:border-sky-400',
   OCCUPEE:
-    'border-emerald-900 bg-emerald-900 text-white hover:bg-emerald-800',
+    'border-[#1E2D6B] bg-[#1E2D6B] text-white shadow-xs hover:bg-[#162254]',
   DEPART_PREVU:
-    'border-indigo-200 bg-indigo-50/75 text-indigo-950 hover:border-indigo-400',
+    'border-[#D2D6F5] bg-[#ECEFFE] text-[#1E2D6B] hover:border-indigo-400',
   A_NETTOYER:
-    'border-amber-200 bg-amber-50/80 text-amber-950 hover:border-amber-400',
+    'border-[#F5D79E] bg-[#FEF4E1] text-[#7D4508] hover:border-amber-500',
   EN_NETTOYAGE:
-    'border-violet-200 bg-violet-50/75 text-violet-950 hover:border-violet-400',
+    'border-[#D9CEFA] bg-[#F1ECFE] text-[#4C2EA3] hover:border-violet-400',
   EN_MAINTENANCE:
-    'border-rose-200 bg-rose-50/80 text-rose-950 hover:border-rose-400',
+    'border-[#F6C8C5] bg-[#FDECEB] text-[#8F241D] hover:border-rose-400',
 };
 
 const STATUT_LABEL: Record<StatutChambre, string> = {
@@ -104,12 +104,14 @@ export function RoomsStateGrid({
   if (rooms === null) return null;
 
   return (
-    <Card className="flex h-full flex-col">
+    <Card className="flex h-full flex-col rounded-2xl border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-2">
         <div>
-          <CardTitle className="text-base">État des chambres</CardTitle>
+          <CardTitle className="font-serif text-lg font-semibold text-[#141C2F]">
+            État des chambres
+          </CardTitle>
           <p className="text-muted-foreground text-xs">
-            Cliquez sur une chambre pour ouvrir sa fiche ou changer son statut.
+            Vue en temps réel par étage — cliquez sur une chambre pour agir.
           </p>
         </div>
         <button
@@ -161,7 +163,7 @@ export function RoomsStateGrid({
                   {fl === 0 ? 'Rez-de-chaussée' : `Étage ${fl}`}
                 </p>
               )}
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
                 {flRooms.map((room) => {
                   const label = `Chambre ${room.numero} — ${STATUT_ARIA_LABEL[room.statut]}`;
                   const isDark = room.statut === 'OCCUPEE';
@@ -172,28 +174,37 @@ export function RoomsStateGrid({
                       title={label}
                       aria-label={label}
                       onClick={() => onRoomClick?.(room)}
-                      className={`focus-visible:ring-ring/50 flex min-w-0 cursor-pointer flex-col items-start justify-between gap-1 rounded-lg border px-2.5 py-2 text-left transition-all hover:shadow-xs focus-visible:ring-2 focus-visible:outline-none ${STATUT_CARD_STYLE[room.statut]}`}
+                      className={`focus-visible:ring-ring/50 flex min-h-[76px] min-w-0 cursor-pointer flex-col items-start justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm focus-visible:ring-2 focus-visible:outline-none ${STATUT_CARD_STYLE[room.statut]}`}
                     >
                       <div className="flex w-full items-center justify-between gap-1">
-                        <span className="text-sm font-bold tabular-nums">
+                        <span className="text-base font-bold tabular-nums">
                           {room.numero}
                         </span>
+                        <span
+                          className={`truncate text-[10px] font-medium ${
+                            isDark ? 'text-white/70' : 'opacity-65'
+                          }`}
+                        >
+                          {room.roomType?.nom}
+                        </span>
+                      </div>
+                      <div className="flex w-full items-center justify-between gap-1">
+                        <span
+                          className={`truncate text-xs font-semibold ${
+                            isDark ? 'text-[#E6D2A8]' : ''
+                          }`}
+                        >
+                          {STATUT_LABEL[room.statut]}
+                        </span>
                         {room.statut === 'OCCUPEE' ? (
-                          <BedDouble className="size-3.5 opacity-80" />
+                          <BedDouble className="size-3.5 text-white/75" />
                         ) : room.statut === 'EN_MAINTENANCE' ? (
-                          <Wrench className="size-3 opacity-75" />
+                          <Wrench className="size-3.5 opacity-75" />
                         ) : room.statut === 'A_NETTOYER' ||
                           room.statut === 'EN_NETTOYAGE' ? (
-                          <Sparkles className="size-3 opacity-75" />
+                          <Sparkles className="size-3.5 opacity-75" />
                         ) : null}
                       </div>
-                      <span
-                        className={`w-full truncate text-[10px] font-semibold tracking-wide uppercase ${
-                          isDark ? 'text-emerald-100' : 'opacity-75'
-                        }`}
-                      >
-                        {STATUT_LABEL[room.statut]}
-                      </span>
                     </button>
                   );
                 })}

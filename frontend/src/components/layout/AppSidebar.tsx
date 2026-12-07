@@ -134,10 +134,9 @@ export function AppSidebar({
       )}
       <aside
         className={cn(
-          'dark bg-sidebar text-sidebar-foreground border-sidebar-border fixed inset-y-0 left-0 z-50 flex h-full w-[min(84vw,264px)] flex-col border-r shadow-[var(--shadow-elevated)] transition-transform duration-[var(--duration-base)] ease-[var(--ease-out-brand)]',
+          'bg-[#1E2D6B] text-white/85 border-[#2C3E86] fixed inset-y-0 left-0 z-50 flex h-full w-[min(84vw,264px)] flex-col border-r shadow-[var(--shadow-elevated)] transition-transform duration-[var(--duration-base)] ease-[var(--ease-out-brand)]',
           mobileOpen ? 'translate-x-0' : '-translate-x-full',
-          'md:static md:z-auto md:translate-x-0 md:shadow-[var(--shadow-card)] md:transition-[width] md:duration-[var(--duration-base)]',
-          // §1.3 — 192px déplié / 64px replié (icônes seules).
+          'md:static md:z-auto md:translate-x-0 md:shadow-none md:transition-[width] md:duration-[var(--duration-base)]',
           collapsed
             ? 'md:w-[var(--sidebar-width-collapsed)]'
             : 'md:w-[var(--sidebar-width)]',
@@ -145,28 +144,30 @@ export function AppSidebar({
       >
         <div
           className={cn(
-            'border-sidebar-border flex h-14 shrink-0 items-center gap-2.5 border-b px-3',
+            'border-white/10 flex h-16 shrink-0 items-center gap-3 border-b px-4',
             !showLabels && 'justify-center px-0',
           )}
         >
           {logoUrl ? (
-            <img
-              src={logoUrl}
-              alt="Logo"
-              className="size-7 shrink-0 rounded-md object-contain"
-            />
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white p-1 shadow-xs">
+              <img
+                src={logoUrl}
+                alt="Logo"
+                className="size-full object-contain"
+              />
+            </span>
           ) : (
-            <span className="bg-primary text-primary-ink flex size-7 shrink-0 items-center justify-center rounded-md text-xs font-bold">
+            <span className="bg-white text-[#1E2D6B] flex size-9 shrink-0 items-center justify-center rounded-lg font-serif text-base font-bold shadow-xs">
               M
             </span>
           )}
           {showLabels && (
             <span className="min-w-0">
-              <span className="text-foreground block truncate text-sm font-bold">
-                Makarim
+              <span className="font-serif block truncate text-[15px] font-semibold tracking-tight text-white">
+                Hôtel Makarim
               </span>
-              <span className="text-muted-foreground block truncate text-[11px]">
-                PMS Hôtel · Tétouan
+              <span className="block truncate text-[10.5px] tracking-wide text-[#E6D2A8]/85 uppercase">
+                Tétouan · PMS
               </span>
             </span>
           )}
@@ -194,16 +195,13 @@ export function AppSidebar({
                     onClick={() => toggleCategory(category.key)}
                     aria-expanded={!isCollapsed}
                     className={cn(
-                      // §1.4 — micro-label/eyebrow : 11px uppercase reste
-                      // autorisé ici (en-tête de groupe très court), jamais
-                      // pour un label de formulaire.
-                      'text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-[11px] font-bold tracking-[0.03em] uppercase transition-colors duration-[var(--duration-fast)] focus-visible:ring-3 focus-visible:outline-none',
-                      hasActiveItem && 'text-primary',
+                      'text-white/50 hover:text-white/90 focus-visible:ring-[#C29B59]/50 flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-[10.5px] font-semibold tracking-[0.06em] uppercase transition-colors duration-[var(--duration-fast)] focus-visible:ring-2 focus-visible:outline-none',
+                      hasActiveItem && 'text-[#E6D2A8]',
                     )}
                   >
                     <span className="flex min-w-0 items-center gap-1.5">
                       <span className="truncate">{category.label}</span>
-                      <span className="bg-surface-2 text-muted-foreground shrink-0 rounded px-1 font-mono text-[10px] font-normal tabular-nums">
+                      <span className="bg-white/10 text-white/65 shrink-0 rounded px-1 font-mono text-[10px] font-normal tabular-nums">
                         {categoryItems.length}
                       </span>
                     </span>
@@ -234,15 +232,10 @@ export function AppSidebar({
                           aria-current={active ? 'page' : undefined}
                           onClick={() => handleNavigate(tab)}
                           className={cn(
-                            // §8 — 44px de hauteur tactile sous `md`
-                            // (tiroir mobile), densité desktop conservée.
-                            'focus-visible:ring-ring/50 flex min-h-11 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium transition-colors duration-[var(--duration-fast)] focus-visible:ring-3 focus-visible:outline-none md:min-h-9',
-                            'hover:bg-surface-2 hover:text-foreground',
-                            // §1.1bis — item actif : fond --primary-soft +
-                            // texte/icône --primary (contraste ~5.1:1).
+                            'focus-visible:ring-[#C29B59]/50 relative flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-[13.5px] font-medium transition-all duration-[var(--duration-fast)] focus-visible:ring-2 focus-visible:outline-none md:min-h-9',
                             active
-                              ? 'bg-primary-soft text-primary hover:bg-primary-soft hover:text-primary font-semibold'
-                              : 'text-sidebar-foreground',
+                              ? 'bg-white/14 text-white font-semibold shadow-xs before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-r-full before:bg-[#C29B59]'
+                              : 'text-white/75 hover:bg-white/8 hover:text-white',
                             !showLabels && 'justify-center px-0',
                           )}
                         >
@@ -260,7 +253,7 @@ export function AppSidebar({
           })}
         </nav>
 
-        <div className="border-sidebar-border hidden border-t p-2 md:block">
+        <div className="border-white/10 hidden border-t p-2 md:block">
           <button
             id="nav-toggle-collapse"
             type="button"
@@ -269,7 +262,7 @@ export function AppSidebar({
             aria-label={collapsed ? 'Déplier le menu' : 'Replier le menu'}
             aria-expanded={!collapsed}
             className={cn(
-              'text-muted-foreground hover:bg-surface-2 hover:text-foreground focus-visible:ring-ring/50 flex min-h-11 w-full items-center gap-2.5 rounded-md px-2.5 text-sm font-medium transition-colors duration-[var(--duration-fast)] focus-visible:ring-3 focus-visible:outline-none',
+              'text-white/65 hover:bg-white/10 hover:text-white focus-visible:ring-[#C29B59]/50 flex min-h-10 w-full items-center gap-2.5 rounded-lg px-3 text-xs font-medium transition-colors duration-[var(--duration-fast)] focus-visible:ring-2 focus-visible:outline-none',
               collapsed && 'justify-center px-0',
             )}
           >

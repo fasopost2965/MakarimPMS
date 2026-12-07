@@ -27,11 +27,11 @@ const ROW_HEIGHT = 52;
 const LABEL_COL_WIDTH = 154;
 
 const CANAL_BAR_CLASS: Record<Reservation['canal'], string> = {
-  DIRECT: 'border-emerald-700/30 bg-emerald-700 text-white shadow-xs',
-  WALK_IN: 'border-teal-700/30 bg-teal-700 text-white shadow-xs',
-  BOOKING_COM: 'border-sky-600/30 bg-sky-500 text-white shadow-xs',
-  EXPEDIA: 'border-amber-600/30 bg-amber-500 text-white shadow-xs',
-  AIRBNB: 'border-rose-600/30 bg-rose-500 text-white shadow-xs',
+  DIRECT: 'border-[#1E2D6B]/30 bg-[#1E2D6B] text-white shadow-xs',
+  WALK_IN: 'border-[#1B6B63]/30 bg-[#1B6B63] text-white shadow-xs',
+  BOOKING_COM: 'border-[#1C6EA4]/30 bg-[#1C6EA4] text-white shadow-xs',
+  EXPEDIA: 'border-[#C29B59]/40 bg-[#C29B59] text-[#141C2F] shadow-xs',
+  AIRBNB: 'border-[#B83227]/30 bg-[#B83227] text-white shadow-xs',
 };
 
 const ROOM_MICRO_STATUT: Record<
@@ -233,10 +233,10 @@ function PlanningGrid({
             className={cn(
               'sticky top-0 z-20 border-b border-l px-1 py-2 text-center text-xs font-semibold capitalize',
               today
-                ? 'bg-emerald-50 text-emerald-800'
+                ? 'bg-[#EAEFF9] text-[#1E2D6B]'
                 : weekend
-                  ? 'bg-emerald-50/40 text-emerald-900/80'
-                  : 'bg-surface',
+                  ? 'bg-[#F7EFE0]/70 text-[#7D5E29]'
+                  : 'bg-[#F6F2EA] text-[#535C6E]',
             )}
           >
             {formatDayLabel(day)}
