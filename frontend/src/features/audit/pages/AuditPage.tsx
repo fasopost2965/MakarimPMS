@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import {
+  ChevronDown,
+  ChevronRight,
+  History,
+  RotateCcw,
+  Search,
+  ShieldAlert,
+  Users,
+} from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,15 +23,6 @@ import { DiffViewer } from '@/components/ui/diff-viewer';
 import { searchAuditLogs } from '../api';
 import type { AuditAction, AuditEntity, AuditLogEntry } from '../types';
 
-// CH-015 (docs/governance/REGISTRE_CHANTIERS.md ; refonte visuelle batch 3
-// design handoff, Audit.dc.html) — le backend (GET /audit-logs,
-// AuditController) existait déjà et était pleinement fonctionnel ; seule
-// cette interface manquait. Purement consultatif — AuditService est
-// append-only (INV-AUD-001), aucune action d'écriture n'est exposée ici.
-// KPI et table denses calculées côté client depuis les résultats déjà
-// chargés (jamais un second appel réseau) — "Utilisateur (Admin/RH/…)" du
-// mockup n'est pas affiché : AuditLogEntry n'expose que `userId` (pas de
-// jointure vers un nom/rôle), afficher un rôle inventé serait fabriqué.
 const ENTITES: AuditEntity[] = [
   'Guest',
   'Reservation',
@@ -78,8 +78,97 @@ const ACTIONS: AuditAction[] = [
   'FORCE_CHECKOUT',
 ];
 
-// Sentinelle : base-ui Select n'accepte pas une valeur vide comme option
-// "Toutes" — traduite en `undefined` (pas de filtre) avant l'appel API.
+const ENTITY_LABEL: Record<string, string> = {
+  Guest: 'Client',
+  Company: 'Entreprise',
+  Reservation: 'Réservation',
+  Stay: 'Séjour',
+  Room: 'Chambre',
+  Payment: 'Paiement',
+  Invoice: 'Facture',
+  Folio: 'Folio',
+  FolioLine: 'Ligne de folio',
+  GroupBooking: 'Dossier groupe',
+  HotelConfig: 'Config. hôtel',
+  TaxRateConfig: 'Taxe',
+  SeasonRate: 'Tarif saisonnier',
+  TimeShift: 'Pointage RH',
+  PaySlip: 'Bulletin de paie',
+  POLICE_RECORD: 'Fiche police DGSN',
+  RESERVATION_DEPOSIT: 'Acompte',
+  BusinessDay: 'Journée hôtelière',
+  NightAuditRun: 'Night Audit',
+  NightAuditException: 'Exception Night Audit',
+};
+
+const ACTION_LABEL: Record<string, string> = {
+  CHANGE_CATEGORY: 'Changement catégorie',
+  BLACKLIST_CLIENT: 'Mise en blacklist',
+  UPDATE_PRICE: 'Modification tarif',
+  CANCEL_RESERVATION: 'Annulation réservation',
+  UPDATE_HOTEL_CONFIG: 'Config. hôtel modifiée',
+  UPDATE_TAX_RATE: 'Taxe modifiée',
+  CREATE_TAX_RATE: 'Taxe créée',
+  CREATE_SEASON_RATE: 'Tarif saisonnier créé',
+  UPDATE_SEASON_RATE: 'Tarif saisonnier modifié',
+  DELETE_SEASON_RATE: 'Tarif saisonnier supprimé',
+  CREATE_POLICE_RECORD: 'Fiche police DGSN',
+  CREATE_DEPOSIT: 'Acompte créé',
+  IMPUTE_DEPOSIT: 'Acompte imputé',
+  REFUND_DEPOSIT: 'Acompte remboursé',
+  CREATE_CREDIT_NOTE: 'Avoir émis',
+  FORCE_CHECKOUT: 'Check-out forcé',
+  TRANSFER_FOLIO_LINE: 'Transfert ligne folio',
+  CREATE_CONSOLIDATED_INVOICE: 'Facture consolidée B2B',
+  CREATE_GROUP_BOOKING: 'Dossier groupe créé',
+  GROUP_CHECKIN: 'Check-in groupé',
+  GROUP_CHECKOUT: 'Check-out groupé',
+  BUSINESS_DAY_OPENED: 'Journée ouverte',
+  BUSINESS_DAY_CLOSED: 'Journée clôturée',
+  NIGHT_AUDIT_STARTED: 'Night Audit démarré',
+  NIGHT_AUDIT_POSTING_COMPLETED: 'Posting Night Audit',
+  NIGHT_AUDIT_RECONCILED: 'Réconciliation Night Audit',
+  NIGHT_AUDIT_WARNING_ACKNOWLEDGED: 'Avertissement acquitté',
+  NIGHT_AUDIT_COMPLETED: 'Clôture Night Audit',
+  MARK_NO_SHOW: 'No-show',
+};
+
+function formatActionLabel(action: string): string {
+  return (
+    ACTION_LABEL[action] ??
+    action
+      .toLowerCase()
+      .replaceAll('_', ' ')
+      .replace(/^\w/, (c) => c.toUpperCase())
+  );
+}
+
+function actionBadgeClass(action: string): string {
+  if (
+    action === 'BLACKLIST_CLIENT' ||
+    action === 'FORCE_CHECKOUT' ||
+    action === 'CREATE_CREDIT_NOTE' ||
+    action === 'CANCEL_RESERVATION'
+  ) {
+    return 'border-[#F6C8C5] bg-[#FDECEB] text-[#8F241D]';
+  }
+  if (action.startsWith('NIGHT_AUDIT') || action.startsWith('BUSINESS_DAY')) {
+    return 'border-[#C9D4F0] bg-[#EAEFF9] text-[#1E2D6B]';
+  }
+  if (
+    action.includes('INVOICE') ||
+    action.includes('FOLIO') ||
+    action.includes('DEPOSIT') ||
+    action.includes('GROUP')
+  ) {
+    return 'border-[#E6D2A8] bg-[#F7EFE0] text-[#7D5E29]';
+  }
+  if (action.includes('POLICE')) {
+    return 'border-[#CBE8DA] bg-[#E8F5EE] text-[#154A34]';
+  }
+  return 'border-[#E2DACB] bg-[#FAF8F4] text-[#3B4252]';
+}
+
 const ALL = '__ALL__';
 
 function firstOfMonth() {
@@ -145,62 +234,82 @@ export function AuditPage() {
     const utilisateurs = new Set(
       entries.filter((e) => e.userId !== null).map((e) => e.userId),
     );
-    const blacklist = entries.filter(
-      (e) => e.action === 'BLACKLIST_CLIENT',
+    const critiques = entries.filter(
+      (e) =>
+        e.action === 'BLACKLIST_CLIENT' ||
+        e.action === 'FORCE_CHECKOUT' ||
+        e.action === 'CREATE_CREDIT_NOTE',
     ).length;
     const derniere = entries[0]?.createdAt ?? null;
     return {
       total: entries.length,
       utilisateurs: utilisateurs.size,
-      blacklist,
+      critiques,
       derniere,
     };
   }, [entries]);
 
-  const expandedEntry = entries.find((e) => e.id === expandedId) ?? null;
-
   return (
-    <div className="flex h-full flex-col gap-5 overflow-auto p-6">
-      <div className="grid grid-cols-4 gap-3">
-        <div className="flex flex-col gap-2 rounded-lg border p-4">
-          <span className="text-muted-foreground text-[10.5px] font-bold tracking-wide uppercase">
-            Entrées (période)
-          </span>
-          <span className="text-2xl font-bold tracking-tight">{kpi.total}</span>
+    <div className="animate-makarim-in mx-auto flex h-full w-full max-w-[1440px] flex-col gap-5 overflow-auto p-5 sm:p-7">
+      {/* 4 KPI cards raffinées */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[var(--shadow-card)]">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-[#535C6E]">
+              Événements journalisés
+            </span>
+            <span className="flex size-8 items-center justify-center rounded-lg bg-[#EAEFF9] text-[#1E2D6B]">
+              <History className="size-4" />
+            </span>
+          </div>
+          <p className="font-serif mt-3 text-3xl font-semibold text-[#141C2F] tabular-nums">
+            {kpi.total}
+          </p>
         </div>
-        <div className="flex flex-col gap-2 rounded-lg border p-4">
-          <span className="text-muted-foreground text-[10.5px] font-bold tracking-wide uppercase">
-            Utilisateurs distincts
-          </span>
-          <span className="text-2xl font-bold tracking-tight">
+
+        <div className="rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[var(--shadow-card)]">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-[#535C6E]">
+              Utilisateurs actifs
+            </span>
+            <span className="flex size-8 items-center justify-center rounded-lg bg-[#F7EFE0] text-[#9A7432]">
+              <Users className="size-4" />
+            </span>
+          </div>
+          <p className="font-serif mt-3 text-3xl font-semibold text-[#141C2F] tabular-nums">
             {kpi.utilisateurs}
-          </span>
+          </p>
         </div>
-        <div
-          className={`flex flex-col gap-2 rounded-lg border p-4 ${
-            kpi.blacklist > 0 ? 'border-warning/50' : ''
-          }`}
-        >
-          <span
-            className={`text-[10.5px] font-bold tracking-wide uppercase ${
-              kpi.blacklist > 0 ? 'text-warning' : 'text-muted-foreground'
+
+        <div className="rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[var(--shadow-card)]">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-[#535C6E]">
+              Opérations sensibles
+            </span>
+            <span
+              className={`flex size-8 items-center justify-center rounded-lg ${
+                kpi.critiques > 0
+                  ? 'bg-[#FDECEB] text-[#B83227]'
+                  : 'bg-[#F4F0E8] text-[#535C6E]'
+              }`}
+            >
+              <ShieldAlert className="size-4" />
+            </span>
+          </div>
+          <p
+            className={`font-serif mt-3 text-3xl font-semibold tabular-nums ${
+              kpi.critiques > 0 ? 'text-[#B83227]' : 'text-[#141C2F]'
             }`}
           >
-            Changements Blacklist
-          </span>
-          <span
-            className={`text-2xl font-bold tracking-tight ${
-              kpi.blacklist > 0 ? 'text-warning' : ''
-            }`}
-          >
-            {kpi.blacklist}
-          </span>
+            {kpi.critiques}
+          </p>
         </div>
-        <div className="flex flex-col gap-2 rounded-lg border p-4">
-          <span className="text-muted-foreground text-[10.5px] font-bold tracking-wide uppercase">
-            Dernière entrée
+
+        <div className="rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[var(--shadow-card)]">
+          <span className="text-xs font-medium text-[#535C6E]">
+            Dernière activité
           </span>
-          <span className="text-2xl font-bold tracking-tight">
+          <p className="font-serif mt-3 text-2xl font-semibold text-[#141C2F] tabular-nums">
             {kpi.derniere
               ? new Date(kpi.derniere).toLocaleString('fr-FR', {
                   day: '2-digit',
@@ -209,78 +318,86 @@ export function AuditPage() {
                   minute: '2-digit',
                 })
               : '—'}
-          </span>
+          </p>
         </div>
       </div>
 
-      <div className="bg-card flex flex-wrap items-end gap-3 rounded-lg border p-4">
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="audit-entite" className="text-xs font-normal">
+      {/* Barre de filtres aérée */}
+      <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-[#E6E0D4] bg-white p-4 shadow-[var(--shadow-card)]">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="audit-entite" className="text-xs font-medium text-[#535C6E]">
             Entité
           </Label>
           <Select
             value={entite}
             onValueChange={(v) => v && setEntite(v)}
             items={[
-              { value: ALL, label: 'Toutes' },
-              ...ENTITES.map((e) => ({ value: e, label: e })),
+              { value: ALL, label: 'Toutes les entités' },
+              ...ENTITES.map((e) => ({
+                value: e,
+                label: ENTITY_LABEL[e] ?? e,
+              })),
             ]}
           >
-            <SelectTrigger id="audit-entite" className="w-40">
+            <SelectTrigger id="audit-entite" className="w-44 bg-[#FAF8F4]/60">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>Toutes</SelectItem>
+              <SelectItem value={ALL}>Toutes les entités</SelectItem>
               {ENTITES.map((e) => (
                 <SelectItem key={e} value={e}>
-                  {e}
+                  {ENTITY_LABEL[e] ?? e}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
 
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="audit-action" className="text-xs font-normal">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="audit-action" className="text-xs font-medium text-[#535C6E]">
             Action
           </Label>
           <Select
             value={action}
             onValueChange={(v) => v && setAction(v)}
             items={[
-              { value: ALL, label: 'Toutes' },
-              ...ACTIONS.map((a) => ({ value: a, label: a })),
+              { value: ALL, label: 'Toutes les actions' },
+              ...ACTIONS.map((a) => ({
+                value: a,
+                label: formatActionLabel(a),
+              })),
             ]}
           >
-            <SelectTrigger id="audit-action" className="w-48">
+            <SelectTrigger id="audit-action" className="w-52 bg-[#FAF8F4]/60">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>Toutes</SelectItem>
+              <SelectItem value={ALL}>Toutes les actions</SelectItem>
               {ACTIONS.map((a) => (
                 <SelectItem key={a} value={a}>
-                  {a}
+                  {formatActionLabel(a)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
 
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="audit-userid" className="text-xs font-normal">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="audit-userid" className="text-xs font-medium text-[#535C6E]">
             Utilisateur (ID)
           </Label>
           <Input
             id="audit-userid"
             type="number"
+            placeholder="Ex. 8"
             value={userId}
             onChange={(e) => setUserId(e.target.value)}
-            className="w-28"
+            className="w-24 bg-[#FAF8F4]/60"
           />
         </div>
 
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="audit-du" className="text-xs font-normal">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="audit-du" className="text-xs font-medium text-[#535C6E]">
             Du
           </Label>
           <Input
@@ -288,11 +405,12 @@ export function AuditPage() {
             type="date"
             value={du}
             onChange={(e) => setDu(e.target.value)}
+            className="bg-[#FAF8F4]/60"
           />
         </div>
 
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="audit-au" className="text-xs font-normal">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="audit-au" className="text-xs font-medium text-[#535C6E]">
             Au
           </Label>
           <Input
@@ -300,109 +418,179 @@ export function AuditPage() {
             type="date"
             value={au}
             onChange={(e) => setAu(e.target.value)}
+            className="bg-[#FAF8F4]/60"
           />
         </div>
 
-        <Button
-          size="sm"
-          disabled={loading}
-          onClick={() => void handleSearch()}
-        >
-          {loading ? 'Recherche…' : 'Rechercher'}
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={loading}
-          onClick={handleReset}
-        >
-          Réinitialiser
-        </Button>
+        <div className="ml-auto flex items-center gap-2">
+          <Button
+            size="sm"
+            disabled={loading}
+            onClick={() => void handleSearch()}
+          >
+            <Search className="mr-1.5 size-3.5" />
+            {loading ? 'Recherche…' : 'Rechercher'}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={loading}
+            onClick={handleReset}
+          >
+            <RotateCcw className="mr-1.5 size-3.5" />
+            Réinitialiser
+          </Button>
+        </div>
       </div>
 
-      {error && <p className="text-destructive text-sm">{error}</p>}
-
-      <div className="bg-card overflow-hidden rounded-lg border">
-        <div className="border-b px-4.5 py-3.5">
-          <span className="text-muted-foreground text-xs font-bold tracking-wide uppercase">
-            Registre d'audit — append-only
-          </span>
+      {error && (
+        <div
+          role="alert"
+          className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive"
+        >
+          {error}
         </div>
-        <div className="overflow-x-auto">
-          <div className="bg-muted/60 text-muted-foreground grid min-w-[840px] grid-cols-[130px_100px_170px_130px_70px_1fr_90px] gap-2 px-4.5 py-2 text-[11px] font-bold">
-            <span>Horodatage</span>
-            <span>Utilisateur</span>
-            <span>Action</span>
-            <span>Entité</span>
-            <span>ID</span>
-            <span>Motif</span>
-            <span className="text-right">Détail</span>
-          </div>
-          {searched && !loading && entries.length === 0 && !error ? (
-            <p className="text-muted-foreground px-4.5 py-3 text-sm">
-              Aucune entrée pour ces critères.
+      )}
+
+      {/* Vrai tableau HTML structuré — zéro chevauchement + diff inline sous la ligne */}
+      <div className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
+        <div className="flex items-center justify-between border-b border-[#E6E0D4] px-5 py-3.5">
+          <div>
+            <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+              Journal de traçabilité
+            </h2>
+            <p className="text-xs text-[#535C6E]">
+              Registre inaltérable des opérations sensibles et clôtures.
             </p>
-          ) : (
-            entries.map((entry) => (
-              <div
-                key={entry.id}
-                className={`grid min-w-[840px] grid-cols-[130px_100px_170px_130px_70px_1fr_90px] items-center gap-2 border-t px-4.5 py-2.5 text-sm ${
-                  entry.action === 'BLACKLIST_CLIENT' ? 'bg-warning/5' : ''
-                } ${expandedId === entry.id ? 'bg-primary/5' : ''}`}
-              >
-                <span className="text-muted-foreground text-xs whitespace-nowrap">
-                  {new Date(entry.createdAt).toLocaleString('fr-FR', {
-                    day: '2-digit',
-                    month: '2-digit',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </span>
-                <span className="text-xs">
-                  {entry.userId !== null ? `#${entry.userId}` : 'Système'}
-                </span>
-                <Badge variant="outline" className="w-fit">
-                  {entry.action}
-                </Badge>
-                <span className="text-muted-foreground text-xs">
-                  {entry.targetEntity} #{entry.targetId}
-                </span>
-                <span className="text-muted-foreground text-xs">
-                  {entry.targetId}
-                </span>
-                <span className="text-muted-foreground truncate text-xs">
-                  {entry.motif}
-                </span>
-                {entry.oldValue !== null || entry.newValue !== null ? (
-                  <button
-                    type="button"
-                    className="text-primary text-right text-xs font-semibold hover:underline"
-                    onClick={() =>
-                      setExpandedId(expandedId === entry.id ? null : entry.id)
-                    }
-                  >
-                    Voir diff{expandedId === entry.id ? ' ▾' : ''}
-                  </button>
-                ) : (
-                  <span />
-                )}
-              </div>
-            ))
-          )}
+          </div>
+          <Badge variant="outline" className="font-mono text-xs">
+            {entries.length} entrée{entries.length > 1 ? 's' : ''}
+          </Badge>
         </div>
 
-        {expandedEntry && (
-          <div className="bg-muted/40 flex flex-col gap-2 border-t p-4.5">
-            <span className="text-muted-foreground text-[11px] font-bold tracking-wide uppercase">
-              Détail — {expandedEntry.action} sur {expandedEntry.targetEntity} #
-              {expandedEntry.targetId}
-            </span>
-            <DiffViewer
-              before={expandedEntry.oldValue}
-              after={expandedEntry.newValue}
-            />
-          </div>
-        )}
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[820px] text-left text-sm">
+            <thead>
+              <tr className="border-b border-[#E6E0D4]">
+                <th className="w-32 px-5">Date &amp; Heure</th>
+                <th className="w-24 px-3">Acteur</th>
+                <th className="w-56 px-3">Action</th>
+                <th className="w-44 px-3">Cible</th>
+                <th className="px-3">Motif / Détail</th>
+                <th className="w-28 px-5 text-right">Modifications</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#EFEAE0]">
+              {searched && !loading && entries.length === 0 && !error ? (
+                <tr>
+                  <td
+                    colSpan={6}
+                    className="px-5 py-10 text-center text-sm text-[#535C6E]"
+                  >
+                    Aucune entrée d&apos;audit pour ces critères.
+                  </td>
+                </tr>
+              ) : (
+                entries.map((entry) => {
+                  const hasDiff =
+                    entry.oldValue !== null || entry.newValue !== null;
+                  const isExpanded = expandedId === entry.id;
+                  return (
+                    <Fragment key={entry.id}>
+                      <tr
+                        className={
+                          isExpanded
+                            ? 'bg-[#EAEFF9]/40'
+                            : entry.action === 'BLACKLIST_CLIENT'
+                              ? 'bg-[#FDECEB]/35'
+                              : undefined
+                        }
+                      >
+                        <td className="px-5 font-mono text-xs whitespace-nowrap text-[#535C6E] tabular-nums">
+                          {new Date(entry.createdAt).toLocaleString('fr-FR', {
+                            day: '2-digit',
+                            month: '2-digit',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </td>
+                        <td className="px-3 text-xs font-medium text-[#141C2F]">
+                          {entry.userId !== null ? (
+                            <span className="inline-flex items-center rounded-md bg-[#F4F0E8] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#1E2D6B]">
+                              User #{entry.userId}
+                            </span>
+                          ) : (
+                            <span className="text-[#7B8394]">Système</span>
+                          )}
+                        </td>
+                        <td className="px-3">
+                          <span
+                            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold whitespace-nowrap ${actionBadgeClass(entry.action)}`}
+                          >
+                            {formatActionLabel(entry.action)}
+                          </span>
+                        </td>
+                        <td className="px-3 text-xs whitespace-nowrap text-[#535C6E]">
+                          <span className="font-medium text-[#141C2F]">
+                            {ENTITY_LABEL[entry.targetEntity] ??
+                              entry.targetEntity}
+                          </span>{' '}
+                          <span className="font-mono text-[#7B8394]">
+                            #{entry.targetId}
+                          </span>
+                        </td>
+                        <td className="max-w-md px-3 text-xs text-[#3B4252]">
+                          <p className="line-clamp-2 leading-relaxed">
+                            {entry.motif || '—'}
+                          </p>
+                        </td>
+                        <td className="px-5 text-right">
+                          {hasDiff ? (
+                            <button
+                              type="button"
+                              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-[#1E2D6B] transition-colors hover:bg-[#EAEFF9]"
+                              onClick={() =>
+                                setExpandedId(isExpanded ? null : entry.id)
+                              }
+                            >
+                              {isExpanded ? (
+                                <ChevronDown className="size-3.5" />
+                              ) : (
+                                <ChevronRight className="size-3.5" />
+                              )}
+                              Détail
+                            </button>
+                          ) : (
+                            <span className="text-xs text-[#A0A7B5]">—</span>
+                          )}
+                        </td>
+                      </tr>
+                      {isExpanded && (
+                        <tr className="bg-[#FAF8F4]">
+                          <td colSpan={6} className="px-6 py-4">
+                            <div className="space-y-2 rounded-xl border border-[#E6E0D4] bg-white p-4">
+                              <p className="text-[11px] font-bold tracking-wide text-[#8C7242] uppercase">
+                                Comparaison avant / après —{' '}
+                                {formatActionLabel(entry.action)} (
+                                {ENTITY_LABEL[entry.targetEntity] ??
+                                  entry.targetEntity}{' '}
+                                #{entry.targetId})
+                              </p>
+                              <DiffViewer
+                                before={entry.oldValue}
+                                after={entry.newValue}
+                              />
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );
