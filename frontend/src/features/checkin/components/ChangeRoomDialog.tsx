@@ -1,12 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { FormModal } from '@/components/ui/form-modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -416,7 +409,7 @@ export function ChangeRoomDialog({
   // ExtendStayDialog). Cible le titre plutôt qu'un champ précis — même
   // convention que ReservationCheckinDialog (headingRef), pertinente ici
   // aussi car le dialogue est multi-étapes sans champ "premier" unique.
-  const titleRef = useRef<HTMLHeadingElement>(null);
+  const titleRef = useRef<HTMLSpanElement>(null);
 
   // Réinitialisation à chaque (ré)ouverture — même pattern que
   // ExtendStayDialog (MX-002A) : calcul pendant le rendu plutôt qu'un
@@ -439,6 +432,14 @@ export function ChangeRoomDialog({
   useEffect(() => {
     submitLockRef.current = false;
   }, [stay?.id]);
+
+  useEffect(() => {
+    if (!stay) return;
+    const frame = requestAnimationFrame(() => {
+      titleRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [stay]);
 
   useEffect(() => {
     if (error) submitLockRef.current = false;
@@ -508,116 +509,124 @@ export function ChangeRoomDialog({
     ? translateChangeRoomError(previewError)
     : null;
 
+  const selectionDisabledReason =
+    selectedRoom === null
+      ? 'Sélectionnez une chambre de destination'
+      : motif.trim().length < 3
+        ? 'Saisissez un motif d’au moins 3 caractères'
+        : undefined;
+
   return (
-    <Dialog open={stay !== null} onOpenChange={handleOpenChange}>
-      <DialogContent
-        initialFocus={titleRef}
-        className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"
-      >
-        {stay && (
-          <div className="flex flex-col gap-4">
-            <DialogHeader>
-              <DialogTitle ref={titleRef} tabIndex={-1}>
-                Changer de chambre
-              </DialogTitle>
-              <DialogDescription>
-                {step === 'selection'
-                  ? 'Choisissez la chambre de destination et indiquez le motif.'
-                  : 'Vérifiez les informations avant de confirmer.'}
-              </DialogDescription>
-            </DialogHeader>
-
-            <StayInfoSection stay={stay} />
-
-            {step === 'selection' ? (
-              <>
-                {candidateRooms.length === 0 ? (
-                  <EmptyState
-                    title="Aucune chambre propre disponible."
-                    description="Toutes les chambres sont actuellement indisponibles. Impossible d'effectuer un changement de chambre."
-                    action={{ label: 'Fermer', onClick: onClose }}
-                  />
-                ) : (
-                  <>
-                    <RoomSelectionSection
-                      candidateRooms={candidateRooms}
-                      selectedRoomId={newRoomId}
-                      onSelect={setNewRoomId}
-                      disabled={previewLoading}
-                    />
-                    <MotifSection
-                      motif={motif}
-                      onChange={setMotif}
-                      disabled={previewLoading}
-                    />
-                    {previewErrorTranslation && (
-                      <p className="text-destructive text-sm">
-                        {previewErrorTranslation.message}
-                      </p>
-                    )}
-                  </>
-                )}
-              </>
-            ) : (
-              selectedRoom &&
-              effectivePreview && (
-                <>
-                  <SummarySection
-                    stay={stay}
-                    newRoom={selectedRoom}
-                    motif={motif}
-                  />
-                  <PricingImpactSection preview={effectivePreview} />
-                </>
-              )
+    <FormModal
+      open={stay !== null}
+      onOpenChange={handleOpenChange}
+      title={
+        <span ref={titleRef} tabIndex={-1} className="outline-none">
+          Changer de chambre
+        </span>
+      }
+      description={
+        step === 'selection'
+          ? 'Choisissez la chambre de destination et indiquez le motif.'
+          : 'Vérifiez les informations avant de confirmer.'
+      }
+      size="2xl"
+      footer={
+        step === 'selection' ? (
+          <>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Annuler
+            </Button>
+            {candidateRooms.length > 0 && (
+              <Button
+                type="button"
+                onClick={() => void handleContinue()}
+                disabled={!isSelectionValid || previewLoading}
+                disabledReason={
+                  !previewLoading && !isSelectionValid
+                    ? selectionDisabledReason
+                    : undefined
+                }
+              >
+                {previewLoading ? 'Vérification…' : 'Continuer'}
+              </Button>
             )}
+          </>
+        ) : (
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setStep('selection')}
+              disabled={submitting}
+            >
+              Modifier
+            </Button>
+            <Button
+              type="button"
+              onClick={handleConfirm}
+              disabled={submitting}
+            >
+              {submitting ? 'Changement…' : 'Confirmer'}
+            </Button>
+          </>
+        )
+      }
+    >
+      {stay && (
+        <>
+          <StayInfoSection stay={stay} />
 
-            {step === 'confirmation' && errorTranslation && (
-              <p className="text-destructive text-sm">
-                {errorTranslation.message}
-              </p>
-            )}
-
-            {/* 6. Actions */}
-            <DialogFooter>
-              {step === 'selection' ? (
-                <>
-                  <Button type="button" variant="outline" onClick={onClose}>
-                    Annuler
-                  </Button>
-                  {candidateRooms.length > 0 && (
-                    <Button
-                      type="button"
-                      onClick={() => void handleContinue()}
-                      disabled={!isSelectionValid || previewLoading}
-                    >
-                      {previewLoading ? 'Vérification…' : 'Continuer'}
-                    </Button>
-                  )}
-                </>
+          {step === 'selection' ? (
+            <>
+              {candidateRooms.length === 0 ? (
+                <EmptyState
+                  title="Aucune chambre propre disponible."
+                  description="Toutes les chambres sont actuellement indisponibles. Impossible d'effectuer un changement de chambre."
+                  action={{ label: 'Fermer', onClick: onClose }}
+                />
               ) : (
                 <>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setStep('selection')}
-                    disabled={submitting}
-                  >
-                    Modifier
-                  </Button>
-                  <Button
-                    type="button"
-                    onClick={handleConfirm}
-                    disabled={submitting}
-                  >
-                    {submitting ? 'Changement…' : 'Confirmer'}
-                  </Button>
+                  <RoomSelectionSection
+                    candidateRooms={candidateRooms}
+                    selectedRoomId={newRoomId}
+                    onSelect={setNewRoomId}
+                    disabled={previewLoading}
+                  />
+                  <MotifSection
+                    motif={motif}
+                    onChange={setMotif}
+                    disabled={previewLoading}
+                  />
+                  {previewErrorTranslation && (
+                    <p className="text-destructive text-sm">
+                      {previewErrorTranslation.message}
+                    </p>
+                  )}
                 </>
               )}
-            </DialogFooter>
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
+            </>
+          ) : (
+            selectedRoom &&
+            effectivePreview && (
+              <>
+                <SummarySection
+                  stay={stay}
+                  newRoom={selectedRoom}
+                  motif={motif}
+                />
+                <PricingImpactSection preview={effectivePreview} />
+              </>
+            )
+          )}
+
+          {step === 'confirmation' && errorTranslation && (
+            <p className="text-destructive text-sm">
+              {errorTranslation.message}
+            </p>
+          )}
+        </>
+      )}
+    </FormModal>
   );
 }

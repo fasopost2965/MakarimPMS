@@ -286,9 +286,8 @@ export function DocumentOcrPage() {
                   <div>
                     <Button
                       type="button"
-                      variant="link"
-                      size="sm"
-                      className="h-auto p-0 text-xs"
+                      variant="outline"
+                      size="xs"
                       onClick={() => setShowBrut(!showBrut)}
                     >
                       {showBrut

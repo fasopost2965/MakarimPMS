@@ -7,13 +7,8 @@ import { ErrorState } from '@/components/ui/error-state';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FileUpload } from '@/components/ui/file-upload';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { FormModal } from '@/components/ui/form-modal';
 import {
   Select,
   SelectContent,
@@ -545,25 +540,18 @@ export function MaintenancePage() {
         </div>
       )}
 
-      <Dialog
-        open={dialogOpen}
-        onOpenChange={(next) => !next && setDialogOpen(false)}
-      >
-        <DialogContent>
-          {dialogOpen && (
-            <CreateTicketForm
-              rooms={rooms}
-              roomsLoading={roomsLoading}
-              roomsError={roomsError}
-              onRetryRooms={() => void refetchRooms()}
-              onClose={() => setDialogOpen(false)}
-              onConfirm={handleCreate}
-              submitting={submitting}
-              error={formError}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      {dialogOpen && (
+        <CreateTicketForm
+          rooms={rooms}
+          roomsLoading={roomsLoading}
+          roomsError={roomsError}
+          onRetryRooms={() => void refetchRooms()}
+          onClose={() => setDialogOpen(false)}
+          onConfirm={handleCreate}
+          submitting={submitting}
+          error={formError}
+        />
+      )}
 
       <MaintenanceTicketDetailDialog
         ticketId={detailTicketId}
@@ -632,174 +620,158 @@ function CreateTicketForm({
   const [photoError, setPhotoError] = useState<string | null>(null);
 
   return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Nouveau ticket de maintenance</DialogTitle>
-      </DialogHeader>
+    <FormModal
+      open
+      onOpenChange={(next) => {
+        if (!next && !submitting) onClose();
+      }}
+      title="Nouveau ticket de maintenance"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!typePanne) return;
+        setPhotoError(null);
 
-      <form
-        className="flex flex-col gap-3"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!typePanne) return;
-          setPhotoError(null);
-
-          let photoUrl: string | undefined;
-          if (photoFile) {
-            if (photoFile.size > PHOTO_MAX_SIZE_BYTES) {
-              setPhotoError(
-                `La photo dépasse la taille maximale (${PHOTO_MAX_SIZE_MB} Mo)`,
-              );
-              return;
-            }
-            try {
-              photoUrl = await new Promise<string>((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = () => {
-                  const result = reader.result;
-                  if (typeof result === 'string') {
-                    resolve(result);
-                  } else {
-                    reject(new Error('Erreur lors de la lecture du fichier'));
-                  }
-                };
-                reader.onerror = () => reject(reader.error);
-                reader.readAsDataURL(photoFile);
-              });
-            } catch (err) {
-              setPhotoError(
-                err instanceof Error
-                  ? err.message
-                  : 'Erreur lors du chargement',
-              );
-              return;
-            }
+        let photoUrl: string | undefined;
+        if (photoFile) {
+          if (photoFile.size > PHOTO_MAX_SIZE_BYTES) {
+            setPhotoError(
+              `La photo dépasse la taille maximale (${PHOTO_MAX_SIZE_MB} Mo)`,
+            );
+            return;
           }
+          try {
+            photoUrl = await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => {
+                const result = reader.result;
+                if (typeof result === 'string') {
+                  resolve(result);
+                } else {
+                  reject(new Error('Erreur lors de la lecture du fichier'));
+                }
+              };
+              reader.onerror = () => reject(reader.error);
+              reader.readAsDataURL(photoFile);
+            });
+          } catch (err) {
+            setPhotoError(
+              err instanceof Error ? err.message : 'Erreur lors du chargement',
+            );
+            return;
+          }
+        }
 
-          onConfirm({
-            roomId: roomId ? Number(roomId) : undefined,
-            typePanne,
-            priorite,
-            assigneA: assigneA || undefined,
-            photoUrl,
-          });
-        }}
-      >
-        {roomsLoading && rooms.length === 0 && (
-          <p className="text-muted-foreground text-sm" role="status">
-            Chargement des chambres…
-          </p>
-        )}
+        onConfirm({
+          roomId: roomId ? Number(roomId) : undefined,
+          typePanne,
+          priorite,
+          assigneA: assigneA || undefined,
+          photoUrl,
+        });
+      }}
+      submitLabel="Créer le ticket"
+      submitting={submitting}
+      submittingLabel="Création…"
+      submitDisabled={!typePanne}
+      submitDisabledReason="Renseignez le type de panne"
+      error={error}
+    >
+      {roomsLoading && rooms.length === 0 && (
+        <p className="text-muted-foreground text-sm" role="status">
+          Chargement des chambres…
+        </p>
+      )}
 
-        {roomsError && (
-          <ErrorState
-            title="Impossible de charger les chambres"
-            description={roomsError}
-            onRetry={onRetryRooms}
-          />
-        )}
+      {roomsError && (
+        <ErrorState
+          title="Impossible de charger les chambres"
+          description={roomsError}
+          onRetry={onRetryRooms}
+        />
+      )}
 
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="room">Chambre (optionnel)</Label>
-          <Select
-            value={roomId}
-            onValueChange={(v) => setRoomId(v ?? '')}
-            items={[
-              { value: '', label: 'Zone commune / non applicable' },
-              ...rooms.map((room) => ({
-                value: String(room.id),
-                label: `${room.numero} — ${room.roomType.nom}`,
-              })),
-            ]}
-          >
-            <SelectTrigger id="room" className="w-full">
-              <SelectValue placeholder="Aucune chambre" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="">Zone commune / non applicable</SelectItem>
-              {rooms.map((room) => (
-                <SelectItem key={room.id} value={String(room.id)}>
-                  {room.numero} — {room.roomType.nom}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="room">Chambre (optionnel)</Label>
+        <Select
+          value={roomId}
+          onValueChange={(v) => setRoomId(v ?? '')}
+          items={[
+            { value: '', label: 'Zone commune / non applicable' },
+            ...rooms.map((room) => ({
+              value: String(room.id),
+              label: `${room.numero} — ${room.roomType.nom}`,
+            })),
+          ]}
+        >
+          <SelectTrigger id="room" className="w-full">
+            <SelectValue placeholder="Aucune chambre" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="">Zone commune / non applicable</SelectItem>
+            {rooms.map((room) => (
+              <SelectItem key={room.id} value={String(room.id)}>
+                {room.numero} — {room.roomType.nom}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
 
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="typePanne">Type de panne</Label>
-          <Input
-            id="typePanne"
-            value={typePanne}
-            onChange={(e) => setTypePanne(e.target.value)}
-            placeholder="Ex. Climatisation, Plomberie…"
-            required
-          />
-        </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="typePanne">Type de panne</Label>
+        <Input
+          id="typePanne"
+          value={typePanne}
+          onChange={(e) => setTypePanne(e.target.value)}
+          placeholder="Ex. Climatisation, Plomberie…"
+          required
+        />
+      </div>
 
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="priorite">Priorité</Label>
-          <Select
-            value={priorite}
-            onValueChange={(v) => v && setPriorite(v as PrioriteTicket)}
-            items={PRIORITES.map((p) => ({
-              value: p,
-              label: PRIORITE_LABEL[p],
-            }))}
-          >
-            <SelectTrigger id="priorite" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {PRIORITES.map((p) => (
-                <SelectItem key={p} value={p}>
-                  {PRIORITE_LABEL[p]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="priorite">Priorité</Label>
+        <Select
+          value={priorite}
+          onValueChange={(v) => v && setPriorite(v as PrioriteTicket)}
+          items={PRIORITES.map((p) => ({
+            value: p,
+            label: PRIORITE_LABEL[p],
+          }))}
+        >
+          <SelectTrigger id="priorite" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {PRIORITES.map((p) => (
+              <SelectItem key={p} value={p}>
+                {PRIORITE_LABEL[p]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
 
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="assigneA">Assigné à (optionnel)</Label>
-          <Input
-            id="assigneA"
-            value={assigneA}
-            onChange={(e) => setAssigneA(e.target.value)}
-            placeholder="Technicien ou prestataire"
-          />
-        </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="assigneA">Assigné à (optionnel)</Label>
+        <Input
+          id="assigneA"
+          value={assigneA}
+          onChange={(e) => setAssigneA(e.target.value)}
+          placeholder="Technicien ou prestataire"
+        />
+      </div>
 
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="photoUrl">Photo (optionnel)</Label>
-          <FileUpload
-            id="photoUrl"
-            accept="image/jpeg,image/png,image/webp"
-            value={photoFile}
-            onChange={setPhotoFile}
-            hint={`Max ${PHOTO_MAX_SIZE_MB} Mo (JPEG, PNG, WebP)`}
-          />
-          {photoError && (
-            <p className="text-destructive text-sm">{photoError}</p>
-          )}
-        </div>
-
-        {error && <p className="text-destructive text-sm">{error}</p>}
-
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onClose}
-            disabled={submitting}
-          >
-            Annuler
-          </Button>
-          <Button type="submit" disabled={submitting || !typePanne}>
-            {submitting ? 'Création…' : 'Créer le ticket'}
-          </Button>
-        </DialogFooter>
-      </form>
-    </>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="photoUrl">Photo (optionnel)</Label>
+        <FileUpload
+          id="photoUrl"
+          accept="image/jpeg,image/png,image/webp"
+          value={photoFile}
+          onChange={setPhotoFile}
+          hint={`Max ${PHOTO_MAX_SIZE_MB} Mo (JPEG, PNG, WebP)`}
+        />
+        {photoError && <p className="text-destructive text-sm">{photoError}</p>}
+      </div>
+    </FormModal>
   );
 }

@@ -3,13 +3,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { FormModal } from '@/components/ui/form-modal';
 import {
   Select,
   SelectContent,
@@ -356,6 +350,11 @@ function TemplatesSection({ templates, onRefetch }: TemplatesSectionProps) {
             <Button
               size="sm"
               disabled={saving || motif.length < 10}
+              disabledReason={
+                !saving && motif.length < 10
+                  ? "Saisissez un motif d'au moins 10 caractères"
+                  : undefined
+              }
               onClick={() => void handleSave()}
             >
               {saving ? 'Enregistrement…' : 'Enregistrer'}
@@ -370,26 +369,21 @@ function TemplatesSection({ templates, onRefetch }: TemplatesSectionProps) {
         </div>
       )}
 
-      <Dialog
-        open={dialogOpen}
-        onOpenChange={(next) => !next && setDialogOpen(false)}
-      >
-        <DialogContent>
-          {dialogOpen && (
-            <CreateTemplateForm
-              onClose={() => setDialogOpen(false)}
-              onConfirm={handleCreate}
-              submitting={submitting}
-              error={formError}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      {dialogOpen && (
+        <CreateTemplateForm
+          open
+          onClose={() => setDialogOpen(false)}
+          onConfirm={handleCreate}
+          submitting={submitting}
+          error={formError}
+        />
+      )}
     </div>
   );
 }
 
 interface CreateTemplateFormProps {
+  open: boolean;
   onClose: () => void;
   onConfirm: (input: CreateNotificationTemplateInput) => void;
   submitting: boolean;
@@ -397,6 +391,7 @@ interface CreateTemplateFormProps {
 }
 
 function CreateTemplateForm({
+  open,
   onClose,
   onConfirm,
   submitting,
@@ -411,126 +406,118 @@ function CreateTemplateForm({
   const [motif, setMotif] = useState('');
 
   const canSubmit = corps.trim().length > 0 && motif.length >= 10;
+  const submitDisabledReason = !corps.trim()
+    ? 'Renseignez le corps du message'
+    : motif.length < 10
+      ? "Saisissez un motif d'au moins 10 caractères"
+      : undefined;
 
   return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Nouveau template</DialogTitle>
-      </DialogHeader>
+    <FormModal
+      open={open}
+      onOpenChange={(next) => !next && onClose()}
+      title="Nouveau template"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!canSubmit) return;
+        onConfirm({
+          evenement,
+          canal,
+          sujet: canal === 'EMAIL' ? sujet || undefined : undefined,
+          corps,
+          motif,
+        });
+      }}
+      cancelLabel="Annuler"
+      submitLabel="Créer"
+      submitting={submitting}
+      submittingLabel="Création…"
+      submitDisabled={!canSubmit}
+      submitDisabledReason={submitDisabledReason}
+      error={error}
+    >
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="evenement">Évènement</Label>
+        <Select
+          value={evenement}
+          onValueChange={(v) => v && setEvenement(v as EvenementNotification)}
+          items={Object.entries(EVENEMENT_LABEL).map(([value, label]) => ({
+            value,
+            label,
+          }))}
+        >
+          <SelectTrigger id="evenement" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.entries(EVENEMENT_LABEL).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
 
-      <form
-        className="flex flex-col gap-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!canSubmit) return;
-          onConfirm({
-            evenement,
-            canal,
-            sujet: canal === 'EMAIL' ? sujet || undefined : undefined,
-            corps,
-            motif,
-          });
-        }}
-      >
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="canal">Canal</Label>
+        <Select
+          value={canal}
+          onValueChange={(v) => v && setCanal(v as CanalNotification)}
+          items={Object.entries(CANAL_LABEL).map(([value, label]) => ({
+            value,
+            label,
+          }))}
+        >
+          <SelectTrigger id="canal" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.entries(CANAL_LABEL).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {canal === 'EMAIL' && (
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="evenement">Évènement</Label>
-          <Select
-            value={evenement}
-            onValueChange={(v) => v && setEvenement(v as EvenementNotification)}
-            items={Object.entries(EVENEMENT_LABEL).map(([value, label]) => ({
-              value,
-              label,
-            }))}
-          >
-            <SelectTrigger id="evenement" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(EVENEMENT_LABEL).map(([value, label]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="canal">Canal</Label>
-          <Select
-            value={canal}
-            onValueChange={(v) => v && setCanal(v as CanalNotification)}
-            items={Object.entries(CANAL_LABEL).map(([value, label]) => ({
-              value,
-              label,
-            }))}
-          >
-            <SelectTrigger id="canal" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(CANAL_LABEL).map(([value, label]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        {canal === 'EMAIL' && (
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="sujet">Sujet</Label>
-            <Input
-              id="sujet"
-              value={sujet}
-              onChange={(e) => setSujet(e.target.value)}
-              placeholder="Ex. Confirmation de votre réservation"
-            />
-          </div>
-        )}
-
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="corps">Corps</Label>
-          <textarea
-            id="corps"
-            value={corps}
-            onChange={(e) => setCorps(e.target.value)}
-            rows={4}
-            required
-            placeholder="Ex. Bonjour {{prenom}}, votre réservation est confirmée…"
-            className={TEXTAREA_CLASS}
-          />
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="motif">Motif (≥ 10 caractères)</Label>
+          <Label htmlFor="sujet">Sujet</Label>
           <Input
-            id="motif"
-            value={motif}
-            onChange={(e) => setMotif(e.target.value)}
-            placeholder="Ex. Activation du canal SMS pour les rappels J-1"
-            required
+            id="sujet"
+            value={sujet}
+            onChange={(e) => setSujet(e.target.value)}
+            placeholder="Ex. Confirmation de votre réservation"
           />
         </div>
+      )}
 
-        {error && <p className="text-destructive text-sm">{error}</p>}
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="corps">Corps</Label>
+        <textarea
+          id="corps"
+          value={corps}
+          onChange={(e) => setCorps(e.target.value)}
+          rows={4}
+          required
+          placeholder="Ex. Bonjour {{prenom}}, votre réservation est confirmée…"
+          className={TEXTAREA_CLASS}
+        />
+      </div>
 
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onClose}
-            disabled={submitting}
-          >
-            Annuler
-          </Button>
-          <Button type="submit" disabled={submitting || !canSubmit}>
-            {submitting ? 'Création…' : 'Créer'}
-          </Button>
-        </DialogFooter>
-      </form>
-    </>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="motif">Motif (≥ 10 caractères)</Label>
+        <Input
+          id="motif"
+          value={motif}
+          onChange={(e) => setMotif(e.target.value)}
+          placeholder="Ex. Activation du canal SMS pour les rappels J-1"
+          required
+        />
+      </div>
+    </FormModal>
   );
 }
 

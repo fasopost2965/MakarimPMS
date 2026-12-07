@@ -314,6 +314,7 @@ function App() {
         onForgotPassword={() => setAuthScreen('forgot-password')}
         logoUrl={resolvedLogoUrl}
         raisonSociale={branding?.raisonSociale}
+        loginBackgroundUrl={branding?.loginBackgroundUrl}
       />
     );
   }
@@ -385,7 +386,9 @@ function App() {
                   {tab === 'restaurant' && <RestaurantPage />}
                   {tab === 'guests' && <GuestsPage />}
                   {tab === 'companies' && <CompaniesPage />}
-                  {tab === 'parameters' && <ParametersPage />}
+                  {tab === 'parameters' && (
+                    <ParametersPage onBrandingUpdated={setBranding} />
+                  )}
                   {tab === 'hr' && <HrPage />}
                   {tab === 'stock' && <StockPage />}
                   {tab === 'purchase-orders' && <PurchaseOrdersPage />}

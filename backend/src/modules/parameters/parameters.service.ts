@@ -7,6 +7,7 @@ import { AuditAction, AuditEntity, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { UpdateHotelConfigDto } from './dto/update-hotel-config.dto';
+import { validateAndNormalizeLoginBackgroundUrl } from './login-background.validator';
 import { CreateTaxRateDto } from './dto/create-tax-rate.dto';
 import { UpdateTaxRateDto } from './dto/update-tax-rate.dto';
 import { CreateSeasonRateDto } from './dto/create-season-rate.dto';
@@ -55,12 +56,23 @@ export class ParametersService {
     return {
       raisonSociale: config.raisonSociale,
       logoUrl: config.logoUrl,
+      loginBackgroundUrl: config.loginBackgroundUrl,
     };
   }
 
   async updateHotelConfig(dto: UpdateHotelConfigDto, userId?: number) {
     const existing = await this.getHotelConfig();
-    const { motif, ...fields } = dto;
+    const { motif, ...rawFields } = dto;
+    const fields = {
+      ...rawFields,
+      ...(rawFields.loginBackgroundUrl !== undefined
+        ? {
+            loginBackgroundUrl: validateAndNormalizeLoginBackgroundUrl(
+              rawFields.loginBackgroundUrl,
+            ),
+          }
+        : {}),
+    };
 
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.hotelConfig.update({

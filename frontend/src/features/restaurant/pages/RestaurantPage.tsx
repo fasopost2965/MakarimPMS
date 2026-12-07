@@ -3,13 +3,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { FormModal } from '@/components/ui/form-modal';
 import { Tabs, TabsList, TabsPanel, TabsTrigger } from '@/components/ui/tabs';
 import { toastManager } from '@/components/ui/toast';
 import {
@@ -216,60 +210,54 @@ export function RestaurantPage() {
         </TabsPanel>
       </Tabs>
 
-      <Dialog
-        open={chargingStay !== null}
-        onOpenChange={(next) => !next && setChargingStay(null)}
-      >
-        <DialogContent>
-          {chargingStay && (
-            <AddChargeForm
-              stay={chargingStay}
-              onClose={() => setChargingStay(null)}
-              onDone={async () => {
-                setChargingStay(null);
-                await refetchStays();
-                if (view === 'rapport') await refetchReport(reportDate);
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      {chargingStay && (
+        <AddChargeForm
+          open
+          stay={chargingStay}
+          onClose={() => setChargingStay(null)}
+          onDone={async () => {
+            setChargingStay(null);
+            await refetchStays();
+            if (view === 'rapport') await refetchReport(reportDate);
+          }}
+        />
+      )}
 
-      <Dialog
-        open={correctingCharge !== null}
-        onOpenChange={(next) => !next && setCorrectingCharge(null)}
-      >
-        <DialogContent>
-          {correctingCharge && (
-            <CorrectChargeForm
-              charge={correctingCharge.charge}
-              onClose={() => setCorrectingCharge(null)}
-              onDone={async () => {
-                setCorrectingCharge(null);
-                await refetchReport(reportDate);
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      {correctingCharge && (
+        <CorrectChargeForm
+          open
+          charge={correctingCharge.charge}
+          onClose={() => setCorrectingCharge(null)}
+          onDone={async () => {
+            setCorrectingCharge(null);
+            await refetchReport(reportDate);
+          }}
+        />
+      )}
     </div>
   );
 }
 
 interface AddChargeFormProps {
+  open: boolean;
   stay: RestaurantStayInHouse;
   onClose: () => void;
   onDone: () => void;
 }
 
-function AddChargeForm({ stay, onClose, onDone }: AddChargeFormProps) {
+function AddChargeForm({ open, stay, onClose, onDone }: AddChargeFormProps) {
   const [libelle, setLibelle] = useState('');
   const [montant, setMontant] = useState('');
   const [commentaire, setCommentaire] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const canSubmit = libelle.trim() && Number(montant) > 0;
+  const canSubmit = Boolean(libelle.trim() && Number(montant) > 0);
+  const submitDisabledReason = !libelle.trim()
+    ? 'Renseignez le libellé de la note'
+    : !(Number(montant) > 0)
+      ? 'Saisissez un montant strictement positif'
+      : undefined;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -297,65 +285,55 @@ function AddChargeForm({ stay, onClose, onDone }: AddChargeFormProps) {
   }
 
   return (
-    <>
-      <DialogHeader>
-        <DialogTitle>
-          Note restaurant — Chambre {stay.roomNumber} ({stay.guestName})
-        </DialogTitle>
-      </DialogHeader>
-      <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="libelle">Libellé</Label>
-          <Input
-            id="libelle"
-            value={libelle}
-            onChange={(e) => setLibelle(e.target.value)}
-            placeholder="Ex. Dîner du 30/07 — 2 couverts"
-            required
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="montant">Montant (MAD)</Label>
-          <Input
-            id="montant"
-            type="number"
-            min="0.01"
-            step="0.01"
-            value={montant}
-            onChange={(e) => setMontant(e.target.value)}
-            required
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="commentaire">Commentaire (optionnel)</Label>
-          <Input
-            id="commentaire"
-            value={commentaire}
-            onChange={(e) => setCommentaire(e.target.value)}
-          />
-        </div>
-
-        {error && <p className="text-destructive text-sm">{error}</p>}
-
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onClose}
-            disabled={submitting}
-          >
-            Annuler
-          </Button>
-          <Button type="submit" disabled={submitting || !canSubmit}>
-            {submitting ? 'Enregistrement…' : 'Ajouter au folio'}
-          </Button>
-        </DialogFooter>
-      </form>
-    </>
+    <FormModal
+      open={open}
+      onOpenChange={(next) => !next && onClose()}
+      title={`Note restaurant — Chambre ${stay.roomNumber} (${stay.guestName})`}
+      onSubmit={handleSubmit}
+      cancelLabel="Annuler"
+      submitLabel="Ajouter au folio"
+      submitting={submitting}
+      submittingLabel="Enregistrement…"
+      submitDisabled={!canSubmit}
+      submitDisabledReason={submitDisabledReason}
+      error={error}
+    >
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="libelle">Libellé</Label>
+        <Input
+          id="libelle"
+          value={libelle}
+          onChange={(e) => setLibelle(e.target.value)}
+          placeholder="Ex. Dîner du 30/07 — 2 couverts"
+          required
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="montant">Montant (MAD)</Label>
+        <Input
+          id="montant"
+          type="number"
+          min="0.01"
+          step="0.01"
+          value={montant}
+          onChange={(e) => setMontant(e.target.value)}
+          required
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="commentaire">Commentaire (optionnel)</Label>
+        <Input
+          id="commentaire"
+          value={commentaire}
+          onChange={(e) => setCommentaire(e.target.value)}
+        />
+      </div>
+    </FormModal>
   );
 }
 
 interface CorrectChargeFormProps {
+  open: boolean;
   charge: RestaurantDailyReportRoom['charges'][number];
   onClose: () => void;
   onDone: () => void;
@@ -365,6 +343,7 @@ interface CorrectChargeFormProps {
 // la note initiale (annulation soft + recréation côté backend), même
 // discipline que la correction de ligne de folio EXTRA (BillingTabContent).
 function CorrectChargeForm({
+  open,
   charge,
   onClose,
   onDone,
@@ -376,7 +355,16 @@ function CorrectChargeForm({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const canSubmit = libelle.trim() && Number(montant) > 0 && motif.length >= 10;
+  const canSubmit = Boolean(
+    libelle.trim() && Number(montant) > 0 && motif.length >= 10,
+  );
+  const submitDisabledReason = !libelle.trim()
+    ? 'Renseignez le libellé de la note'
+    : !(Number(montant) > 0)
+      ? 'Saisissez un montant strictement positif'
+      : motif.length < 10
+        ? "Saisissez un motif d'au moins 10 caractères"
+        : undefined;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -404,69 +392,60 @@ function CorrectChargeForm({
   }
 
   return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Corriger la note — {charge.libelle}</DialogTitle>
-      </DialogHeader>
-      <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="correctLibelle">Libellé</Label>
-          <Input
-            id="correctLibelle"
-            value={libelle}
-            onChange={(e) => setLibelle(e.target.value)}
-            required
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="correctMontant">Montant (MAD)</Label>
-          <Input
-            id="correctMontant"
-            type="number"
-            min="0.01"
-            step="0.01"
-            value={montant}
-            onChange={(e) => setMontant(e.target.value)}
-            required
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="correctCommentaire">Commentaire (optionnel)</Label>
-          <Input
-            id="correctCommentaire"
-            value={commentaire}
-            onChange={(e) => setCommentaire(e.target.value)}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="correctMotif">
-            Motif de la correction (≥ 10 caractères)
-          </Label>
-          <Input
-            id="correctMotif"
-            value={motif}
-            onChange={(e) => setMotif(e.target.value)}
-            placeholder="Ex. Erreur de saisie sur le montant initial"
-            required
-          />
-        </div>
-
-        {error && <p className="text-destructive text-sm">{error}</p>}
-
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onClose}
-            disabled={submitting}
-          >
-            Annuler
-          </Button>
-          <Button type="submit" disabled={submitting || !canSubmit}>
-            {submitting ? 'Enregistrement…' : 'Corriger'}
-          </Button>
-        </DialogFooter>
-      </form>
-    </>
+    <FormModal
+      open={open}
+      onOpenChange={(next) => !next && onClose()}
+      title={`Corriger la note — ${charge.libelle}`}
+      onSubmit={handleSubmit}
+      cancelLabel="Annuler"
+      submitLabel="Corriger"
+      submitting={submitting}
+      submittingLabel="Enregistrement…"
+      submitDisabled={!canSubmit}
+      submitDisabledReason={submitDisabledReason}
+      error={error}
+    >
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="correctLibelle">Libellé</Label>
+        <Input
+          id="correctLibelle"
+          value={libelle}
+          onChange={(e) => setLibelle(e.target.value)}
+          required
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="correctMontant">Montant (MAD)</Label>
+        <Input
+          id="correctMontant"
+          type="number"
+          min="0.01"
+          step="0.01"
+          value={montant}
+          onChange={(e) => setMontant(e.target.value)}
+          required
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="correctCommentaire">Commentaire (optionnel)</Label>
+        <Input
+          id="correctCommentaire"
+          value={commentaire}
+          onChange={(e) => setCommentaire(e.target.value)}
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="correctMotif">
+          Motif de la correction (≥ 10 caractères)
+        </Label>
+        <Input
+          id="correctMotif"
+          value={motif}
+          onChange={(e) => setMotif(e.target.value)}
+          placeholder="Ex. Erreur de saisie sur le montant initial"
+          required
+        />
+      </div>
+    </FormModal>
   );
 }

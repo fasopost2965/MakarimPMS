@@ -1,14 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { FormModal } from '@/components/ui/form-modal';
 import { FormField } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import {
@@ -174,18 +167,19 @@ export function CreateGroupDialog({ open, onOpenChange, onCreated }: Props) {
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader className="pr-10">
-          <DialogTitle>Nouveau dossier groupe</DialogTitle>
-          <DialogDescription>
-            Bloquez un contingent de chambres par catégorie (contrôle de stock
-            automatique) puis importez votre rooming list.
-          </DialogDescription>
-        </DialogHeader>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <FormModal
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Nouveau dossier groupe"
+      description="Bloquez un contingent de chambres par catégorie (contrôle de stock automatique) puis importez votre rooming list."
+      size="2xl"
+      onSubmit={handleSubmit}
+      submitLabel="Créer le dossier groupe"
+      submitting={submitting}
+      submittingLabel="Création…"
+      error={error}
+    >
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FormField id="group-nom" label="Intitulé du groupe" required>
               <Input
                 id="group-nom"
@@ -405,31 +399,7 @@ export function CreateGroupDialog({ open, onOpenChange, onCreated }: Props) {
                 </div>
               </div>
             ))}
-          </div>
-
-          {error && (
-            <div
-              role="alert"
-              className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-            >
-              {error}
-            </div>
-          )}
-
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-            >
-              Annuler
-            </Button>
-            <Button type="submit" disabled={submitting}>
-              {submitting ? 'Création…' : 'Créer le dossier groupe'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </FormModal>
   );
 }

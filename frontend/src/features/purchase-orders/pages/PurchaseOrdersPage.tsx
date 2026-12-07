@@ -5,13 +5,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { FormModal } from '@/components/ui/form-modal';
 import {
   Select,
   SelectContent,
@@ -131,11 +125,7 @@ export function PurchaseOrdersPage() {
               type="button"
               onClick={() => setCreating(true)}
               disabled={suppliers.length === 0}
-              title={
-                suppliers.length === 0
-                  ? "Créez d'abord un fournisseur"
-                  : undefined
-              }
+              disabledReason="Créez d'abord un fournisseur"
             >
               <Plus className="size-4" />
               Nouveau bon
@@ -239,20 +229,17 @@ export function PurchaseOrdersPage() {
         </TabsPanel>
       </Tabs>
 
-      <Dialog open={creating} onOpenChange={setCreating}>
-        <DialogContent className="max-w-lg">
-          {creating && (
-            <CreatePurchaseOrderForm
-              suppliers={suppliers}
-              onClose={() => setCreating(false)}
-              onDone={async () => {
-                setCreating(false);
-                await refetch();
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      {creating && (
+        <CreatePurchaseOrderForm
+          open
+          suppliers={suppliers}
+          onClose={() => setCreating(false)}
+          onDone={async () => {
+            setCreating(false);
+            await refetch();
+          }}
+        />
+      )}
 
       <PurchaseOrderPrintModal
         open={printing !== null}
@@ -260,46 +247,42 @@ export function PurchaseOrdersPage() {
         purchaseOrder={printing}
       />
 
-      <Dialog
-        open={actionTarget !== null}
-        onOpenChange={(next) => !next && setActionTarget(null)}
-      >
-        <DialogContent>
-          {actionTarget && (
-            <MotifActionForm
-              title={
-                actionTarget.action === 'valider'
-                  ? `Valider ${actionTarget.po.numero}`
-                  : `Annuler ${actionTarget.po.numero}`
-              }
-              destructive={actionTarget.action === 'annuler'}
-              onClose={() => setActionTarget(null)}
-              onSubmit={async (motif) => {
-                if (actionTarget.action === 'valider') {
-                  await validatePurchaseOrder(actionTarget.po.id, motif);
-                } else {
-                  await cancelPurchaseOrder(actionTarget.po.id, motif);
-                }
-              }}
-              onDone={async () => {
-                setActionTarget(null);
-                await refetch();
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      {actionTarget && (
+        <MotifActionForm
+          open
+          title={
+            actionTarget.action === 'valider'
+              ? `Valider ${actionTarget.po.numero}`
+              : `Annuler ${actionTarget.po.numero}`
+          }
+          destructive={actionTarget.action === 'annuler'}
+          onClose={() => setActionTarget(null)}
+          onSubmit={async (motif) => {
+            if (actionTarget.action === 'valider') {
+              await validatePurchaseOrder(actionTarget.po.id, motif);
+            } else {
+              await cancelPurchaseOrder(actionTarget.po.id, motif);
+            }
+          }}
+          onDone={async () => {
+            setActionTarget(null);
+            await refetch();
+          }}
+        />
+      )}
     </div>
   );
 }
 
 interface CreatePurchaseOrderFormProps {
+  open: boolean;
   suppliers: Supplier[];
   onClose: () => void;
   onDone: () => void;
 }
 
 function CreatePurchaseOrderForm({
+  open,
   suppliers,
   onClose,
   onDone,
@@ -317,13 +300,19 @@ function CreatePurchaseOrderForm({
     (sum, l) => sum + (l.quantite || 0) * (l.prixUnitaire || 0),
     0,
   );
-  const canSubmit =
-    supplierId &&
-    demandeur.trim() &&
+  const allLinesValid =
     lignes.length > 0 &&
     lignes.every(
       (l) => l.designation.trim() && l.quantite > 0 && l.prixUnitaire >= 0,
     );
+  const canSubmit = Boolean(supplierId && demandeur.trim() && allLinesValid);
+  const submitDisabledReason = !supplierId
+    ? 'Sélectionnez un fournisseur'
+    : !demandeur.trim()
+      ? 'Renseignez le nom du demandeur'
+      : !allLinesValid
+        ? 'Complétez toutes les lignes (désignation, quantité > 0, prix ≥ 0)'
+        : undefined;
 
   function updateLigne(index: number, patch: Partial<PurchaseOrderLineInput>) {
     setLignes((prev) =>
@@ -357,158 +346,150 @@ function CreatePurchaseOrderForm({
   }
 
   return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Nouveau bon de commande</DialogTitle>
-      </DialogHeader>
-      <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="poSupplier">Fournisseur</Label>
-          <Select
-            value={supplierId}
-            onValueChange={(v) => v && setSupplierId(v)}
-          >
-            <SelectTrigger id="poSupplier">
-              <SelectValue placeholder="Choisir un fournisseur" />
-            </SelectTrigger>
-            <SelectContent>
-              {suppliers.map((s) => (
-                <SelectItem key={s.id} value={String(s.id)}>
-                  {s.nom}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="poDemandeur">Demandeur</Label>
-          <Input
-            id="poDemandeur"
-            value={demandeur}
-            onChange={(e) => setDemandeur(e.target.value)}
-            placeholder="Ex. Karim L. (Économat)"
-            required
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="poDateLivraison">
-            Livraison souhaitée avant le (optionnel)
-          </Label>
-          <Input
-            id="poDateLivraison"
-            type="date"
-            value={dateLivraison}
-            onChange={(e) => setDateLivraison(e.target.value)}
-          />
-        </div>
+    <FormModal
+      open={open}
+      onOpenChange={(next) => !next && onClose()}
+      title="Nouveau bon de commande"
+      size="lg"
+      onSubmit={handleSubmit}
+      cancelLabel="Annuler"
+      submitLabel="Créer le brouillon"
+      submitting={submitting}
+      submittingLabel="Création…"
+      submitDisabled={!canSubmit}
+      submitDisabledReason={submitDisabledReason}
+      error={error}
+    >
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="poSupplier">Fournisseur</Label>
+        <Select value={supplierId} onValueChange={(v) => v && setSupplierId(v)}>
+          <SelectTrigger id="poSupplier">
+            <SelectValue placeholder="Choisir un fournisseur" />
+          </SelectTrigger>
+          <SelectContent>
+            {suppliers.map((s) => (
+              <SelectItem key={s.id} value={String(s.id)}>
+                {s.nom}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="poDemandeur">Demandeur</Label>
+        <Input
+          id="poDemandeur"
+          value={demandeur}
+          onChange={(e) => setDemandeur(e.target.value)}
+          placeholder="Ex. Karim L. (Économat)"
+          required
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="poDateLivraison">
+          Livraison souhaitée avant le (optionnel)
+        </Label>
+        <Input
+          id="poDateLivraison"
+          type="date"
+          value={dateLivraison}
+          onChange={(e) => setDateLivraison(e.target.value)}
+        />
+      </div>
 
-        <div className="flex flex-col gap-2">
-          <Label>Lignes</Label>
-          {lignes.map((ligne, i) => (
-            <div key={i} className="flex items-end gap-2">
-              <div className="flex flex-1 flex-col gap-1">
-                {i === 0 && (
-                  <span className="text-muted-foreground text-[10px] uppercase">
-                    Désignation
-                  </span>
-                )}
-                <Input
-                  value={ligne.designation}
-                  onChange={(e) =>
-                    updateLigne(i, { designation: e.target.value })
-                  }
-                  placeholder="Ex. Draps housse 160×200"
-                  required
-                />
-              </div>
-              <div className="flex w-20 flex-col gap-1">
-                {i === 0 && (
-                  <span className="text-muted-foreground text-[10px] uppercase">
-                    Qté
-                  </span>
-                )}
-                <Input
-                  type="number"
-                  min="1"
-                  value={ligne.quantite}
-                  onChange={(e) =>
-                    updateLigne(i, { quantite: Number(e.target.value) })
-                  }
-                  required
-                />
-              </div>
-              <div className="flex w-24 flex-col gap-1">
-                {i === 0 && (
-                  <span className="text-muted-foreground text-[10px] uppercase">
-                    PU (MAD)
-                  </span>
-                )}
-                <Input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={ligne.prixUnitaire}
-                  onChange={(e) =>
-                    updateLigne(i, { prixUnitaire: Number(e.target.value) })
-                  }
-                  required
-                />
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                disabled={lignes.length === 1}
-                onClick={() =>
-                  setLignes((prev) => prev.filter((_, idx) => idx !== i))
+      <div className="flex flex-col gap-2">
+        <Label>Lignes</Label>
+        {lignes.map((ligne, i) => (
+          <div key={i} className="flex items-end gap-2">
+            <div className="flex flex-1 flex-col gap-1">
+              {i === 0 && (
+                <span className="text-muted-foreground text-[10px] uppercase">
+                  Désignation
+                </span>
+              )}
+              <Input
+                value={ligne.designation}
+                onChange={(e) =>
+                  updateLigne(i, { designation: e.target.value })
                 }
-              >
-                <Trash2 className="size-4" />
-              </Button>
+                placeholder="Ex. Draps housse 160×200"
+                required
+              />
             </div>
-          ))}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="w-fit"
-            onClick={() =>
-              setLignes((prev) => [
-                ...prev,
-                { designation: '', quantite: 1, prixUnitaire: 0 },
-              ])
-            }
-          >
-            <Plus className="size-4" />
-            Ajouter une ligne
-          </Button>
-        </div>
+            <div className="flex w-20 flex-col gap-1">
+              {i === 0 && (
+                <span className="text-muted-foreground text-[10px] uppercase">
+                  Qté
+                </span>
+              )}
+              <Input
+                type="number"
+                min="1"
+                value={ligne.quantite}
+                onChange={(e) =>
+                  updateLigne(i, { quantite: Number(e.target.value) })
+                }
+                required
+              />
+            </div>
+            <div className="flex w-24 flex-col gap-1">
+              {i === 0 && (
+                <span className="text-muted-foreground text-[10px] uppercase">
+                  PU (MAD)
+                </span>
+              )}
+              <Input
+                type="number"
+                min="0"
+                step="0.01"
+                value={ligne.prixUnitaire}
+                onChange={(e) =>
+                  updateLigne(i, { prixUnitaire: Number(e.target.value) })
+                }
+                required
+              />
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Supprimer la ligne"
+              disabled={lignes.length === 1}
+              disabledReason="Au moins une ligne est requise"
+              onClick={() =>
+                setLignes((prev) => prev.filter((_, idx) => idx !== i))
+              }
+            >
+              <Trash2 className="size-4" />
+            </Button>
+          </div>
+        ))}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="w-fit"
+          onClick={() =>
+            setLignes((prev) => [
+              ...prev,
+              { designation: '', quantite: 1, prixUnitaire: 0 },
+            ])
+          }
+        >
+          <Plus className="size-4" />
+          Ajouter une ligne
+        </Button>
+      </div>
 
-        <div className="flex justify-end border-t pt-2 text-sm font-semibold">
-          Total HT : {total.toFixed(2)} MAD
-        </div>
-
-        {error && <p className="text-destructive text-sm">{error}</p>}
-
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onClose}
-            disabled={submitting}
-          >
-            Annuler
-          </Button>
-          <Button type="submit" disabled={submitting || !canSubmit}>
-            {submitting ? 'Création…' : 'Créer le brouillon'}
-          </Button>
-        </DialogFooter>
-      </form>
-    </>
+      <div className="flex justify-end border-t pt-2 text-sm font-semibold">
+        Total HT : {total.toFixed(2)} MAD
+      </div>
+    </FormModal>
   );
 }
 
 interface MotifActionFormProps {
+  open: boolean;
   title: string;
   destructive?: boolean;
   onClose: () => void;
@@ -520,6 +501,7 @@ interface MotifActionFormProps {
 // Annuler (même rigueur ADR-005 que DeleteRoomDto/ValidatePurchaseOrderDto
 // côté backend).
 function MotifActionForm({
+  open,
   title,
   destructive,
   onClose,
@@ -549,41 +531,31 @@ function MotifActionForm({
   }
 
   return (
-    <>
-      <DialogHeader>
-        <DialogTitle>{title}</DialogTitle>
-      </DialogHeader>
-      <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="motifAction">Motif (≥ 10 caractères)</Label>
-          <Input
-            id="motifAction"
-            value={motif}
-            onChange={(e) => setMotif(e.target.value)}
-            placeholder="Ex. Validation budget confirmée par la Direction"
-            required
-          />
-        </div>
-        {error && <p className="text-destructive text-sm">{error}</p>}
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onClose}
-            disabled={submitting}
-          >
-            Fermer
-          </Button>
-          <Button
-            type="submit"
-            variant={destructive ? 'destructive' : 'default'}
-            disabled={submitting || !canSubmit}
-          >
-            {submitting ? 'Enregistrement…' : 'Confirmer'}
-          </Button>
-        </DialogFooter>
-      </form>
-    </>
+    <FormModal
+      open={open}
+      onOpenChange={(next) => !next && onClose()}
+      title={title}
+      onSubmit={handleSubmit}
+      cancelLabel="Fermer"
+      submitLabel="Confirmer"
+      submitVariant={destructive ? 'destructive' : 'default'}
+      submitting={submitting}
+      submittingLabel="Enregistrement…"
+      submitDisabled={!canSubmit}
+      submitDisabledReason="Saisissez un motif d'au moins 10 caractères"
+      error={error}
+    >
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="motifAction">Motif (≥ 10 caractères)</Label>
+        <Input
+          id="motifAction"
+          value={motif}
+          onChange={(e) => setMotif(e.target.value)}
+          placeholder="Ex. Validation budget confirmée par la Direction"
+          required
+        />
+      </div>
+    </FormModal>
   );
 }
 
@@ -700,7 +672,15 @@ function SuppliersSection({
             >
               Annuler
             </Button>
-            <Button type="submit" disabled={submitting || !nom.trim()}>
+            <Button
+              type="submit"
+              disabled={submitting || !nom.trim()}
+              disabledReason={
+                !submitting && !nom.trim()
+                  ? 'Renseignez le nom du fournisseur'
+                  : undefined
+              }
+            >
               {submitting ? 'Création…' : 'Créer'}
             </Button>
           </div>

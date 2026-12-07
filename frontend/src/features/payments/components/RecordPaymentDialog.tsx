@@ -1,14 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { FormModal } from '@/components/ui/form-modal';
 import {
   Select,
   SelectContent,
@@ -168,119 +161,111 @@ export function RecordPaymentDialog({
     }
   }
 
+  const submitDisabledReason = soldeNul
+    ? 'Ce dossier est déjà entièrement réglé'
+    : !montant
+      ? 'Saisissez un montant à encaisser'
+      : depasseLeSolde
+        ? 'Le montant saisi dépasse le reste à payer'
+        : undefined;
+
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Encaisser un paiement</DialogTitle>
-        </DialogHeader>
-
-        {loadingSummary ? (
-          <p className="text-muted-foreground text-sm">Chargement du solde…</p>
-        ) : summaryError ? (
-          <div
-            role="alert"
-            className="border-destructive/50 bg-destructive/10 text-destructive rounded-md border p-3 text-sm"
-          >
-            <p className="font-medium">Impossible de charger le solde</p>
-            <p>
-              Le montant à encaisser n&apos;a pas été préempli. Vérifiez le
-              solde manuellement avant de saisir un montant.
-            </p>
-          </div>
-        ) : (
-          summary && (
-            <div className="bg-muted grid grid-cols-3 gap-2 rounded-md border p-3 text-sm">
-              <div>
-                <p className="text-muted-foreground text-xs uppercase">
-                  Total du séjour
-                </p>
-                <p className="font-mono font-medium">
-                  {formatMontant(summary.totalChargesTTC)} MAD
-                </p>
-              </div>
-              <div>
-                <p className="text-muted-foreground text-xs uppercase">
-                  Déjà payé
-                </p>
-                <p className="font-mono font-medium">
-                  {formatMontant(summary.totalPaidTTC)} MAD
-                </p>
-              </div>
-              <div>
-                <p className="text-muted-foreground text-xs uppercase">
-                  Reste à payer
-                </p>
-                <p className="font-mono font-semibold">
-                  {formatMontant(summary.balanceTTC)} MAD
-                </p>
-              </div>
-            </div>
-          )
-        )}
-
-        <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="moyen">Moyen de paiement</Label>
-            <Select
-              value={moyen}
-              onValueChange={(v) => v && setMoyen(v as MoyenPaiement)}
-              items={MOYENS.map((m) => ({ value: m, label: MOYEN_LABEL[m] }))}
-            >
-              <SelectTrigger id="moyen" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {MOYENS.map((m) => (
-                  <SelectItem key={m} value={m}>
-                    {MOYEN_LABEL[m]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="montant">Montant à encaisser (MAD)</Label>
-            <Input
-              id="montant"
-              type="number"
-              step="0.01"
-              min="0.01"
-              value={montant}
-              onChange={(e) => setMontant(e.target.value)}
-              required
-              disabled={soldeNul}
-            />
-            {depasseLeSolde && !soldeNul && (
-              <p className="text-destructive text-xs">
-                Le montant saisi dépasse le reste à payer (
-                {formatMontant(summary!.balanceTTC)} MAD).
+    <FormModal
+      open={open}
+      onOpenChange={(next) => !next && onClose()}
+      title="Encaisser un paiement"
+      size="lg"
+      onSubmit={handleSubmit}
+      submitLabel={soldeNul ? 'Séjour entièrement réglé' : 'Enregistrer'}
+      submitting={submitting}
+      submittingLabel="Enregistrement…"
+      submitDisabled={soumissionBloquee}
+      submitDisabledReason={submitDisabledReason}
+      error={error}
+    >
+      {loadingSummary ? (
+        <p className="text-muted-foreground text-sm">Chargement du solde…</p>
+      ) : summaryError ? (
+        <div
+          role="alert"
+          className="border-destructive/50 bg-destructive/10 text-destructive rounded-md border p-3 text-sm"
+        >
+          <p className="font-medium">Impossible de charger le solde</p>
+          <p>
+            Le montant à encaisser n&apos;a pas été préempli. Vérifiez le solde
+            manuellement avant de saisir un montant.
+          </p>
+        </div>
+      ) : (
+        summary && (
+          <div className="bg-muted grid grid-cols-3 gap-2 rounded-md border p-3 text-sm">
+            <div>
+              <p className="text-muted-foreground text-xs uppercase">
+                Total du séjour
               </p>
-            )}
+              <p className="font-mono font-medium">
+                {formatMontant(summary.totalChargesTTC)} MAD
+              </p>
+            </div>
+            <div>
+              <p className="text-muted-foreground text-xs uppercase">
+                Déjà payé
+              </p>
+              <p className="font-mono font-medium">
+                {formatMontant(summary.totalPaidTTC)} MAD
+              </p>
+            </div>
+            <div>
+              <p className="text-muted-foreground text-xs uppercase">
+                Reste à payer
+              </p>
+              <p className="font-mono font-semibold">
+                {formatMontant(summary.balanceTTC)} MAD
+              </p>
+            </div>
           </div>
+        )
+      )}
 
-          {error && <p className="text-destructive text-sm">{error}</p>}
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="moyen">Moyen de paiement</Label>
+        <Select
+          value={moyen}
+          onValueChange={(v) => v && setMoyen(v as MoyenPaiement)}
+          items={MOYENS.map((m) => ({ value: m, label: MOYEN_LABEL[m] }))}
+        >
+          <SelectTrigger id="moyen" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {MOYENS.map((m) => (
+              <SelectItem key={m} value={m}>
+                {MOYEN_LABEL[m]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
 
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onClose}
-              disabled={submitting}
-            >
-              Annuler
-            </Button>
-            <Button type="submit" disabled={submitting || soumissionBloquee}>
-              {submitting
-                ? 'Enregistrement…'
-                : soldeNul
-                  ? 'Séjour entièrement réglé'
-                  : 'Enregistrer'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="montant">Montant à encaisser (MAD)</Label>
+        <Input
+          id="montant"
+          type="number"
+          step="0.01"
+          min="0.01"
+          value={montant}
+          onChange={(e) => setMontant(e.target.value)}
+          required
+          disabled={soldeNul}
+        />
+        {depasseLeSolde && !soldeNul && (
+          <p className="text-destructive text-xs">
+            Le montant saisi dépasse le reste à payer (
+            {formatMontant(summary!.balanceTTC)} MAD).
+          </p>
+        )}
+      </div>
+    </FormModal>
   );
 }

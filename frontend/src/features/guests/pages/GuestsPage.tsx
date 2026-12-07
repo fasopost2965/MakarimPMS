@@ -3,13 +3,7 @@ import type { FormEvent } from 'react';
 import { Search, UserRound, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { FormModal } from '@/components/ui/form-modal';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -305,21 +299,14 @@ export function GuestsPage() {
         )}
       </div>
 
-      <Dialog
-        open={createOpen}
-        onOpenChange={(next) => !next && setCreateOpen(false)}
-      >
-        <DialogContent>
-          {createOpen && (
-            <CreateGuestForm
-              onClose={() => setCreateOpen(false)}
-              onConfirm={handleCreate}
-              submitting={creating}
-              error={createError}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      {createOpen && (
+        <CreateGuestForm
+          onClose={() => setCreateOpen(false)}
+          onConfirm={handleCreate}
+          submitting={creating}
+          error={createError}
+        />
+      )}
     </div>
   );
 }
@@ -631,8 +618,16 @@ function GuestDetail({ guest, onCategorieChanged }: GuestDetailProps) {
           <Button
             type="submit"
             size="sm"
-            variant="outline"
             disabled={saving || !motif.trim() || categorie === guest.categorie}
+            disabledReason={
+              saving
+                ? undefined
+                : categorie === guest.categorie
+                  ? 'Sélectionnez une nouvelle catégorie CRM'
+                  : !motif.trim()
+                    ? 'Saisissez un motif de changement de catégorie'
+                    : undefined
+            }
           >
             {saving ? 'Enregistrement…' : 'Enregistrer'}
           </Button>
@@ -790,134 +785,132 @@ function CreateGuestForm({
   const [preferences, setPreferences] = useState('');
   const duplicates = useDuplicateWarning(email, telephone);
 
-  return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Nouveau client</DialogTitle>
-      </DialogHeader>
+  const submitDisabled = !nom || !prenom;
+  const submitDisabledReason =
+    !nom && !prenom
+      ? 'Renseignez le nom et le prénom du client'
+      : !nom
+        ? 'Renseignez le nom du client'
+        : !prenom
+          ? 'Renseignez le prénom du client'
+          : undefined;
 
-      <form
-        className="flex flex-col gap-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!nom || !prenom) return;
-          onConfirm({
-            nom,
-            prenom,
-            pieceIdentite: pieceIdentite || undefined,
-            nationalite: nationalite || undefined,
-            telephone: telephone || undefined,
-            email: email || undefined,
-            preferences: preferences || undefined,
-          });
-        }}
-      >
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="nom">Nom</Label>
-            <Input
-              id="nom"
-              value={nom}
-              onChange={(e) => setNom(e.target.value)}
-              required
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="prenom">Prénom</Label>
-            <Input
-              id="prenom"
-              value={prenom}
-              onChange={(e) => setPrenom(e.target.value)}
-              required
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="pieceIdentite">Pièce d'identité</Label>
-            <Input
-              id="pieceIdentite"
-              value={pieceIdentite}
-              onChange={(e) => setPieceIdentite(e.target.value)}
-              placeholder="CNIE ou Passeport"
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="nationalite">Nationalité</Label>
-            <Input
-              id="nationalite"
-              value={nationalite}
-              onChange={(e) => setNationalite(e.target.value)}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="telephone">Téléphone</Label>
-            <Input
-              id="telephone"
-              value={telephone}
-              onChange={(e) => setTelephone(e.target.value)}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="email">Email</Label>
-            <Input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </div>
-        </div>
+  return (
+    <FormModal
+      open
+      onOpenChange={(next) => {
+        if (!next && !submitting) onClose();
+      }}
+      title="Nouveau client"
+      size="lg"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!nom || !prenom) return;
+        onConfirm({
+          nom,
+          prenom,
+          pieceIdentite: pieceIdentite || undefined,
+          nationalite: nationalite || undefined,
+          telephone: telephone || undefined,
+          email: email || undefined,
+          preferences: preferences || undefined,
+        });
+      }}
+      submitLabel="Créer le client"
+      submitting={submitting}
+      submittingLabel="Création…"
+      submitDisabled={submitDisabled}
+      submitDisabledReason={submitDisabledReason}
+      error={error}
+    >
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="preferences">Préférences</Label>
+          <Label htmlFor="nom">Nom</Label>
           <Input
-            id="preferences"
-            value={preferences}
-            onChange={(e) => setPreferences(e.target.value)}
-            placeholder="Ex. étage élevé, oreiller ferme…"
+            id="nom"
+            value={nom}
+            onChange={(e) => setNom(e.target.value)}
+            required
           />
         </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="prenom">Prénom</Label>
+          <Input
+            id="prenom"
+            value={prenom}
+            onChange={(e) => setPrenom(e.target.value)}
+            required
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="pieceIdentite">Pièce d'identité</Label>
+          <Input
+            id="pieceIdentite"
+            value={pieceIdentite}
+            onChange={(e) => setPieceIdentite(e.target.value)}
+            placeholder="CNIE ou Passeport"
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="nationalite">Nationalité</Label>
+          <Input
+            id="nationalite"
+            value={nationalite}
+            onChange={(e) => setNationalite(e.target.value)}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="telephone">Téléphone</Label>
+          <Input
+            id="telephone"
+            value={telephone}
+            onChange={(e) => setTelephone(e.target.value)}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="email">Email</Label>
+          <Input
+            id="email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </div>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="preferences">Préférences</Label>
+        <Input
+          id="preferences"
+          value={preferences}
+          onChange={(e) => setPreferences(e.target.value)}
+          placeholder="Ex. étage élevé, oreiller ferme…"
+        />
+      </div>
 
-        {duplicates.length > 0 && (
-          <div className="border-warning/50 bg-warning/10 text-warning rounded-md border p-2 text-xs">
-            <p className="font-medium">
-              Client(s) potentiellement déjà en base (email/téléphone similaire)
-              :
-            </p>
-            <ul className="mt-1 list-inside list-disc">
-              {duplicates.map((d) => (
-                <li key={d.id}>
-                  {d.nom} {d.prenom}
-                  {d.telephone ? ` — ${d.telephone}` : ''}
-                  {d.email ? ` — ${d.email}` : ''}
-                </li>
-              ))}
-            </ul>
-            <p className="text-muted-foreground mt-1">
-              Vérification informative — la création reste possible.
-            </p>
-          </div>
-        )}
+      {duplicates.length > 0 && (
+        <div className="border-warning/50 bg-warning/10 text-warning rounded-md border p-2 text-xs">
+          <p className="font-medium">
+            Client(s) potentiellement déjà en base (email/téléphone similaire) :
+          </p>
+          <ul className="mt-1 list-inside list-disc">
+            {duplicates.map((d) => (
+              <li key={d.id}>
+                {d.nom} {d.prenom}
+                {d.telephone ? ` — ${d.telephone}` : ''}
+                {d.email ? ` — ${d.email}` : ''}
+              </li>
+            ))}
+          </ul>
+          <p className="text-muted-foreground mt-1">
+            Vérification informative — la création reste possible.
+          </p>
+        </div>
+      )}
 
-        {error && <p className="text-destructive text-sm">{error}</p>}
-
-        <p className="text-muted-foreground text-xs">
-          Nationalité obligatoire (fiche de police) — la pièce d'identité (CNIE
-          ou Passeport) reste requise avant tout check-in, même si absente ici.
-        </p>
-
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onClose}
-            disabled={submitting}
-          >
-            Annuler
-          </Button>
-          <Button type="submit" disabled={submitting || !nom || !prenom}>
-            {submitting ? 'Création…' : 'Créer le client'}
-          </Button>
-        </DialogFooter>
-      </form>
-    </>
+      <p className="text-muted-foreground text-xs">
+        Nationalité obligatoire (fiche de police) — la pièce d'identité (CNIE ou
+        Passeport) reste requise avant tout check-in, même si absente ici.
+      </p>
+    </FormModal>
   );
 }

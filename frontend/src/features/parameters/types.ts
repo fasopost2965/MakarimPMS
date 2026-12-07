@@ -15,6 +15,7 @@ export interface HotelConfig {
   formatNumeroFacture?: FormatNumeroFacture;
   adresse: string;
   logoUrl: string | null;
+  loginBackgroundUrl?: string | null;
   categorieEtoiles: number;
   devise: string;
   formatDate: string;
@@ -26,6 +27,7 @@ export interface HotelConfig {
 export interface Branding {
   raisonSociale: string;
   logoUrl: string | null;
+  loginBackgroundUrl?: string | null;
 }
 
 export interface UpdateHotelConfigInput {
@@ -42,6 +44,7 @@ export interface UpdateHotelConfigInput {
   formatNumeroFacture?: FormatNumeroFacture;
   adresse?: string;
   logoUrl?: string;
+  loginBackgroundUrl?: string | null;
   categorieEtoiles?: number;
   devise?: string;
   formatDate?: string;

@@ -159,8 +159,9 @@ export function ForgotPasswordPage({
 
             <Button
               type="button"
-              variant="link"
-              className="mt-4 self-center"
+              variant="ghost"
+              size="sm"
+              className="mt-4 self-center text-[#1E2D6B]"
               onClick={onBackToLogin}
             >
               ← Retour à la connexion
@@ -241,6 +242,11 @@ export function ForgotPasswordPage({
             <Button
               type="submit"
               disabled={submitting || motsDePasseDifferents}
+              disabledReason={
+                motsDePasseDifferents
+                  ? 'Les deux mots de passe doivent être identiques'
+                  : undefined
+              }
               className="mt-4 h-[42px]"
             >
               {submitting ? 'Mise à jour…' : 'Réinitialiser le mot de passe'}
@@ -257,8 +263,9 @@ export function ForgotPasswordPage({
 
             <Button
               type="button"
-              variant="link"
-              className="mt-4 self-center"
+              variant="ghost"
+              size="sm"
+              className="mt-4 self-center text-[#1E2D6B]"
               onClick={() => setStep('demande')}
             >
               ← Refaire une demande

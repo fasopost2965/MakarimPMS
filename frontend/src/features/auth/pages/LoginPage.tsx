@@ -8,12 +8,14 @@ import { setCsrfToken, setLoggedInHint } from '@/lib/token-storage';
 import type { RoleActif } from '../types';
 import makarimLogoMark from '@/assets/brand/logo-makarim-mark.png';
 import hotelHeroPhoto from '@/assets/brand/hotel-makarim-hero.jpg';
+import { DEFAULT_LOGIN_BACKGROUND_URL } from '@/features/parameters/login-background-validation';
 
 interface Props {
   onLoginSuccess: () => void;
   onForgotPassword: () => void;
   logoUrl?: string | null;
   raisonSociale?: string;
+  loginBackgroundUrl?: string | null;
 }
 
 const ROLE_LABELS: Record<string, string> = {
@@ -34,6 +36,7 @@ export function LoginPage({
   onForgotPassword,
   logoUrl,
   raisonSociale,
+  loginBackgroundUrl,
 }: Props) {
   const [roles, setRoles] = useState<RoleActif[]>([]);
   const [email, setEmail] = useState('');
@@ -41,6 +44,7 @@ export function LoginPage({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
+  const [heroFallback, setHeroFallback] = useState(false);
 
   const loadRoles = useCallback(async () => {
     try {
@@ -75,6 +79,8 @@ export function LoginPage({
 
   const brandLogo = logoUrl || makarimLogoMark;
   const hotelName = raisonSociale ?? 'Hôtel Makarim';
+  const configuredBg = loginBackgroundUrl?.trim() || DEFAULT_LOGIN_BACKGROUND_URL;
+  const heroImageSrc = heroFallback ? hotelHeroPhoto : configuredBg;
   const timeStr = now.toLocaleTimeString('fr-FR', {
     hour: '2-digit',
     minute: '2-digit',
@@ -88,8 +94,9 @@ export function LoginPage({
       {/* Colonne gauche — Photographie éditoriale Hôtel Makarim Tétouan */}
       <div className="relative hidden w-[54%] shrink-0 overflow-hidden bg-[#131D47] lg:flex lg:flex-col lg:justify-between">
         <img
-          src={hotelHeroPhoto}
+          src={heroImageSrc}
           alt={hotelName}
+          onError={() => setHeroFallback(true)}
           className="absolute inset-0 size-full object-cover object-center"
         />
         {/* Voile dégradé Bleu Logo Makarim en haut et en bas pour lisibilité éditoriale */}
@@ -249,8 +256,9 @@ export function LoginPage({
                     </Label>
                     <Button
                       type="button"
-                      variant="link"
-                      className="h-auto p-0 text-xs font-medium text-[#8C7242] hover:text-[#1E2D6B]"
+                      variant="ghost"
+                      size="xs"
+                      className="h-auto px-1.5 py-0.5 text-xs font-medium text-[#8C7242] hover:bg-[#FAF8F4] hover:text-[#1E2D6B]"
                       onClick={onForgotPassword}
                     >
                       Mot de passe oublié ?

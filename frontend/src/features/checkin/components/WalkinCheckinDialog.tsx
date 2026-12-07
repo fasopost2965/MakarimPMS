@@ -1,11 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { FormModal } from '@/components/ui/form-modal';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
 import { Input } from '@/components/ui/input';
@@ -52,22 +46,26 @@ export function WalkinCheckinDialog({
   submitting,
   error,
 }: Props) {
+  if (!open) {
+    return (
+      <FormModal
+        open={false}
+        onOpenChange={(next) => !next && onClose()}
+        title="Check-in walk-in"
+        size="2xl"
+      >
+        {null}
+      </FormModal>
+    );
+  }
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-2xl">
-        {/* Le formulaire n'est monté que pendant l'ouverture : il repart
-            toujours d'un état vide sans avoir besoin d'un effect de reset. */}
-        {open && (
-          <WalkinForm
-            rooms={rooms}
-            onClose={onClose}
-            onConfirm={onConfirm}
-            submitting={submitting}
-            error={error}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+    <WalkinForm
+      rooms={rooms}
+      onClose={onClose}
+      onConfirm={onConfirm}
+      submitting={submitting}
+      error={error}
+    />
   );
 }
 
@@ -105,7 +103,7 @@ function WalkinForm({
     null,
   );
   const [availabilityRetry, setAvailabilityRetry] = useState(0);
-  const headingRef = useRef<HTMLHeadingElement>(null);
+  const headingRef = useRef<HTMLSpanElement>(null);
   const submitLockRef = useRef(false);
 
   const selectedRoom = rooms.find((room) => String(room.id) === roomId);
@@ -261,10 +259,37 @@ function WalkinForm({
         ? selectedRoom !== undefined && datesValid && occupantsValid
         : canConfirm;
 
+  const stepDisabledReason =
+    step === 1
+      ? guestSelection === null
+        ? 'Sélectionnez ou créez un client'
+        : undefined
+      : step === 2
+        ? !selectedRoom
+          ? 'Sélectionnez une chambre'
+          : !datesValid
+            ? 'Choisissez une date de départ postérieure à aujourd’hui'
+            : !occupantsValid
+              ? 'Saisissez un nombre d’occupants valide'
+              : undefined
+        : availabilityLoading
+          ? 'Vérification de la disponibilité en cours…'
+          : availability?.disponible !== true
+            ? 'La chambre n’est pas disponible pour ces dates'
+            : prixEstime === null
+              ? 'Estimation tarifaire indisponible'
+              : undefined;
+
   return (
-    <form
-      className="flex flex-col gap-5"
-      noValidate
+    <FormModal
+      open
+      onOpenChange={(next) => !next && onClose()}
+      title={
+        <span ref={headingRef} tabIndex={-1} className="outline-none">
+          Check-in walk-in — étape {step} sur 3
+        </span>
+      }
+      size="2xl"
       onSubmit={(event) => {
         event.preventDefault();
         if (step < 3) {
@@ -301,12 +326,53 @@ function WalkinForm({
           ...guestSelection,
         });
       }}
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            disabled={submitting}
+          >
+            Annuler
+          </Button>
+          {step > 1 && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setStep((step - 1) as 1 | 2)}
+              disabled={submitting}
+            >
+              Précédent
+            </Button>
+          )}
+          {step < 3 ? (
+            <Button
+              type="button"
+              onClick={() => {
+                if (stepValid) setStep((step + 1) as 2 | 3);
+              }}
+              disabled={!stepValid || submitting}
+              disabledReason={
+                !submitting && !stepValid ? stepDisabledReason : undefined
+              }
+            >
+              Continuer
+            </Button>
+          ) : (
+            <Button
+              type="submit"
+              disabled={!stepValid || submitting}
+              disabledReason={
+                !submitting && !stepValid ? stepDisabledReason : undefined
+              }
+            >
+              {submitting ? 'Enregistrement…' : 'Enregistrer le check-in'}
+            </Button>
+          )}
+        </>
+      }
     >
-      <DialogHeader>
-        <DialogTitle ref={headingRef} tabIndex={-1}>
-          Check-in walk-in — étape {step} sur 3
-        </DialogTitle>
-      </DialogHeader>
 
       <nav aria-label="Étapes du walk-in" className="grid grid-cols-3 gap-2">
         {['Client', 'Chambre et séjour', 'Confirmation'].map((label, index) => {
@@ -361,7 +427,7 @@ function WalkinForm({
               invalidateAvailability();
               setDateCheckoutPrevue(event.target.value);
             }}
-            required
+            required={step === 2}
           />
         </div>
 
@@ -375,7 +441,7 @@ function WalkinForm({
               max={selectedRoom?.roomType.capacite}
               value={nombreOccupants}
               onChange={(event) => setNombreOccupants(event.target.value)}
-              required
+              required={step === 2}
             />
           </div>
           <div className="flex flex-col gap-1.5">
@@ -505,34 +571,6 @@ function WalkinForm({
 
         {error && <p className="text-destructive text-sm">{error}</p>}
       </section>
-
-      <DialogFooter className="flex-col-reverse gap-2 sm:flex-row">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onClose}
-          disabled={submitting}
-        >
-          Annuler
-        </Button>
-        {step > 1 && (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setStep((step - 1) as 1 | 2)}
-            disabled={submitting}
-          >
-            Précédent
-          </Button>
-        )}
-        <Button type="submit" disabled={!stepValid || submitting}>
-          {step < 3
-            ? 'Continuer'
-            : submitting
-              ? 'Enregistrement…'
-              : 'Enregistrer le check-in'}
-        </Button>
-      </DialogFooter>
-    </form>
+    </FormModal>
   );
 }

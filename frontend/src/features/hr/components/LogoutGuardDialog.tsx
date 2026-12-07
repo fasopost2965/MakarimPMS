@@ -1,12 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { FormModal } from '@/components/ui/form-modal';
 import { mettreEnPause, reprendreService, terminerService } from '../api';
 import type { StatutTimeShift } from '../types';
 
@@ -47,20 +41,13 @@ export function LogoutGuardDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onCancel()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {isPaused ? 'Service en pause' : 'Service en cours'}
-          </DialogTitle>
-        </DialogHeader>
-        <p className="text-muted-foreground text-sm">
-          {isPaused
-            ? 'Votre service de pointage est actuellement en pause. Souhaitez-vous le clôturer ou vous déconnecter en le laissant en pause ?'
-            : 'Un service de pointage est actif sur ce compte. Clôturez-le ou mettez-le en pause avant de vous déconnecter.'}
-        </p>
-        {error && <p className="text-destructive text-sm">{error}</p>}
-        <DialogFooter>
+    <FormModal
+      open={open}
+      onOpenChange={(next) => !next && onCancel()}
+      title={isPaused ? 'Service en pause' : 'Service en cours'}
+      error={error}
+      footer={
+        <>
           <Button
             type="button"
             variant="outline"
@@ -111,8 +98,14 @@ export function LogoutGuardDialog({
               </Button>
             </>
           )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <p className="text-muted-foreground text-sm">
+        {isPaused
+          ? 'Votre service de pointage est actuellement en pause. Souhaitez-vous le clôturer ou vous déconnecter en le laissant en pause ?'
+          : 'Un service de pointage est actif sur ce compte. Clôturez-le ou mettez-le en pause avant de vous déconnecter.'}
+      </p>
+    </FormModal>
   );
 }

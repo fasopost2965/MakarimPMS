@@ -1,12 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
+import { FormModal } from '@/components/ui/form-modal';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import {
@@ -110,7 +103,22 @@ export function HousekeepingAssignmentDialog({
     }
   }
 
-  function handleConfirm() {
+  const submitDisabled =
+    !isValid || loading || error !== null || users.length === 0;
+  const submitDisabledReason = loading
+    ? 'Chargement des utilisateurs en cours'
+    : error !== null
+      ? 'Impossible de charger les utilisateurs'
+      : users.length === 0
+        ? 'Aucun utilisateur disponible pour cette affectation'
+        : selectedUserId === null
+          ? 'Sélectionnez un utilisateur'
+          : requiresMotif && !isValidMotif
+            ? 'Saisissez un motif d’au moins 10 caractères'
+            : undefined;
+
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
     if (!isValid || !task || selectedUserId === null) return;
     onConfirm(
       task.id,
@@ -133,100 +141,76 @@ export function HousekeepingAssignmentDialog({
   }
 
   return (
-    <Dialog open={task !== null} onOpenChange={handleOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {task?.assignedUserId
-              ? 'Modifier l’affectation'
-              : 'Affecter la tâche'}
-          </DialogTitle>
-        </DialogHeader>
-
-        {loading ? (
-          <p className="text-muted-foreground text-sm" role="status">
-            Chargement des utilisateurs…
-          </p>
-        ) : error ? (
-          <ErrorState
-            title="Impossible de charger les utilisateurs"
-            description={error}
-            onRetry={() => void loadUsers()}
-          />
-        ) : users.length === 0 ? (
-          <EmptyState
-            title="Aucun utilisateur disponible"
-            description="Aucun utilisateur ne peut être affecté à cette tâche."
-          />
-        ) : (
-          <div className="grid gap-4 py-4">
-            {actionError && (
-              <div className="text-sm font-medium text-destructive">
-                {actionError}
-              </div>
-            )}
-            <div className="grid gap-2">
-              <Label htmlFor="assign-user">Assignataire</Label>
-              <Select
-                value={selectedUserId === null ? '' : String(selectedUserId)}
-                onValueChange={(val) =>
-                  setSelectedUserId(
-                    val === 'unassigned' ? 'unassigned' : Number(val),
-                  )
-                }
-                disabled={submitting}
-              >
-                <SelectTrigger id="assign-user">
-                  <SelectValue placeholder="Sélectionner un utilisateur" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="unassigned">-- Non assigné --</SelectItem>
-                  {users.map((user) => (
-                    <SelectItem key={user.id} value={String(user.id)}>
-                      {user.nom}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            {requiresMotif && (
-              <div className="grid gap-2">
-                <Label htmlFor="assign-reason">
-                  Motif (minimum 10 caractères)
-                </Label>
-                <Input
-                  id="assign-reason"
-                  value={motif}
-                  onChange={(e) => setMotif(e.target.value)}
-                  disabled={submitting}
-                />
-              </div>
-            )}
+    <FormModal
+      open={task !== null}
+      onOpenChange={handleOpenChange}
+      title={
+        task?.assignedUserId ? 'Modifier l’affectation' : 'Affecter la tâche'
+      }
+      onSubmit={handleSubmit}
+      submitLabel="Confirmer"
+      submitting={submitting}
+      submittingLabel="Confirmation…"
+      submitDisabled={submitDisabled}
+      submitDisabledReason={submitDisabledReason}
+      error={!loading && !error && users.length > 0 ? actionError : null}
+    >
+      {loading ? (
+        <p className="text-muted-foreground text-sm" role="status">
+          Chargement des utilisateurs…
+        </p>
+      ) : error ? (
+        <ErrorState
+          title="Impossible de charger les utilisateurs"
+          description={error}
+          onRetry={() => void loadUsers()}
+        />
+      ) : users.length === 0 ? (
+        <EmptyState
+          title="Aucun utilisateur disponible"
+          description="Aucun utilisateur ne peut être affecté à cette tâche."
+        />
+      ) : (
+        <>
+          <div className="grid gap-2">
+            <Label htmlFor="assign-user">Assignataire</Label>
+            <Select
+              value={selectedUserId === null ? '' : String(selectedUserId)}
+              onValueChange={(val) =>
+                setSelectedUserId(
+                  val === 'unassigned' ? 'unassigned' : Number(val),
+                )
+              }
+              disabled={submitting}
+            >
+              <SelectTrigger id="assign-user">
+                <SelectValue placeholder="Sélectionner un utilisateur" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="unassigned">-- Non assigné --</SelectItem>
+                {users.map((user) => (
+                  <SelectItem key={user.id} value={String(user.id)}>
+                    {user.nom}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
-        )}
-
-        <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => handleOpenChange(false)}
-            disabled={submitting}
-          >
-            Annuler
-          </Button>
-          <Button
-            onClick={handleConfirm}
-            disabled={
-              !isValid ||
-              submitting ||
-              loading ||
-              error !== null ||
-              users.length === 0
-            }
-          >
-            Confirmer
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          {requiresMotif && (
+            <div className="grid gap-2">
+              <Label htmlFor="assign-reason">
+                Motif (minimum 10 caractères)
+              </Label>
+              <Input
+                id="assign-reason"
+                value={motif}
+                onChange={(e) => setMotif(e.target.value)}
+                disabled={submitting}
+              />
+            </div>
+          )}
+        </>
+      )}
+    </FormModal>
   );
 }

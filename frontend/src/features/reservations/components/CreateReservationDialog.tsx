@@ -2,13 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { FormModal } from '@/components/ui/form-modal';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { MoneyDisplay } from '@/components/ui/money-display';
@@ -83,21 +77,29 @@ const STATUT_LABEL: Record<StatutChambre, string> = {
 };
 
 export function CreateReservationDialog(props: Props) {
+  if (!props.open) {
+    return (
+      <FormModal
+        open={false}
+        onOpenChange={(next) => !next && props.onClose()}
+        title="Nouvelle réservation"
+        description="Une création guidée, fondée sur les disponibilités et tarifs réels."
+        size="2xl"
+        className="sm:max-w-3xl"
+      >
+        {null}
+      </FormModal>
+    );
+  }
   return (
-    <Dialog open={props.open} onOpenChange={(next) => !next && props.onClose()}>
-      <DialogContent className="flex max-h-[calc(100dvh-1rem)] flex-col p-0 sm:max-w-3xl">
-        {props.open && (
-          <ReservationForm
-            key={
-              props.selection
-                ? `${props.selection.room.id}-${props.selection.dateArrivee}-${props.selection.dateDepart}`
-                : 'manual'
-            }
-            {...props}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+    <ReservationForm
+      key={
+        props.selection
+          ? `${props.selection.room.id}-${props.selection.dateArrivee}-${props.selection.dateDepart}`
+          : 'manual'
+      }
+      {...props}
+    />
   );
 }
 
@@ -275,20 +277,81 @@ function ReservationForm({
     });
   }
 
+  const stepDisabledReason =
+    step === 0
+      ? roomId === null
+        ? 'Sélectionnez une chambre'
+        : datesInvalides
+          ? 'La date de départ doit être postérieure à la date d’arrivée'
+          : undefined
+      : step === 1
+        ? guestSelection === null
+          ? 'Sélectionnez ou créez un client'
+          : undefined
+        : step === 2
+          ? occupantsManquants
+            ? 'Indiquez le nombre d’occupants (obligatoire pour cette formule)'
+            : occupantsInvalides
+              ? 'Saisissez un nombre d’occupants valide'
+              : prixInvalide
+                ? 'Saisissez un prix final positif'
+                : motifInvalide
+                  ? 'Saisissez un motif d’ajustement d’au moins 10 caractères'
+                  : undefined
+          : undefined;
+
   return (
-    <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
-      <div className="border-b px-4 pt-4 pb-3 sm:px-6">
-        <DialogHeader>
-          <DialogTitle>Nouvelle réservation</DialogTitle>
-        </DialogHeader>
-        <p className="text-text-secondary mt-1 text-sm">
-          Une création guidée, fondée sur les disponibilités et tarifs réels.
-        </p>
-        <StepIndicator steps={STEPS} current={step} onStep={setStep} />
-      </div>
+    <FormModal
+      open
+      onOpenChange={(next) => !next && onClose()}
+      title="Nouvelle réservation"
+      description="Une création guidée, fondée sur les disponibilités et tarifs réels."
+      size="2xl"
+      className="sm:max-w-3xl"
+      onSubmit={submit}
+      error={error}
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={step === 0 ? onClose : () => setStep((value) => value - 1)}
+            disabled={submitting}
+          >
+            {step === 0 ? 'Annuler' : 'Retour'}
+          </Button>
+          {step < 3 ? (
+            <Button
+              type="button"
+              onClick={(event) => {
+                event.preventDefault();
+                if (stepValid[step]) setStep((value) => value + 1);
+              }}
+              disabled={!stepValid[step]}
+              disabledReason={stepDisabledReason}
+            >
+              Continuer
+            </Button>
+          ) : (
+            <Button
+              type="submit"
+              disabled={submitting || !canSubmit}
+              disabledReason={
+                !submitting && !canSubmit
+                  ? 'Complétez toutes les étapes requises avant de créer la réservation'
+                  : undefined
+              }
+            >
+              {submitting ? 'Création…' : 'Créer la réservation'}
+            </Button>
+          )}
+        </>
+      }
+    >
+      <StepIndicator steps={STEPS} current={step} onStep={setStep} />
 
       <div
-        className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6"
+        className="flex flex-col gap-4"
         data-testid="reservation-wizard-fields"
       >
         {selection && step === 0 && (
@@ -573,43 +636,8 @@ function ReservationForm({
             </div>
           </section>
         )}
-        {error && (
-          <Alert
-            className="mt-4"
-            tone="destructive"
-            title="La réservation n’a pas été créée"
-            description={error}
-          />
-        )}
       </div>
-
-      <DialogFooter className="border-t bg-surface px-4 py-3 sm:px-6">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={step === 0 ? onClose : () => setStep((value) => value - 1)}
-          disabled={submitting}
-        >
-          {step === 0 ? 'Annuler' : 'Retour'}
-        </Button>
-        {step < 3 ? (
-          <Button
-            type="button"
-            onClick={(event) => {
-              event.preventDefault();
-              if (stepValid[step]) setStep((value) => value + 1);
-            }}
-            disabled={!stepValid[step]}
-          >
-            Continuer
-          </Button>
-        ) : (
-          <Button type="submit" disabled={submitting || !canSubmit}>
-            {submitting ? 'Création…' : 'Créer la réservation'}
-          </Button>
-        )}
-      </DialogFooter>
-    </form>
+    </FormModal>
   );
 }
 

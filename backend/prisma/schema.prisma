@@ -952,6 +952,10 @@ model HotelConfig {
   // stockage LongText). Utilisé par le frontend (sidebar, écran de
   // connexion) et par la génération de facture PDF.
   logoUrl                                 String?  @db.LongText
+  // Image de fond de l'écran de connexion (data URI base64 JPEG/PNG/WebP
+  // validé en format et dimensions, ou URL HTTP/HTTPS). Null = image par
+  // défaut côté frontend.
+  loginBackgroundUrl                      String?  @db.LongText
   categorieEtoiles                        Int
   devise                                  String   @default("MAD")
   formatDate                              String   @default("DD/MM/YYYY")

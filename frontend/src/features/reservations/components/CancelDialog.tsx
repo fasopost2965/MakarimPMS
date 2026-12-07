@@ -1,12 +1,5 @@
 import { Alert } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { FormModal } from '@/components/ui/form-modal';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -37,67 +30,55 @@ export function CancelDialog({
   onClose,
   onConfirm,
 }: Props) {
+  const motifTooShort = motif.trim().length < 3;
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (cancelling || motifTooShort) return;
+    onConfirm();
+  }
+
   return (
-    <Dialog
+    <FormModal
       open={reservation !== null}
       onOpenChange={(open) => !open && !cancelling && onClose()}
+      title="Annuler la réservation"
+      onSubmit={handleSubmit}
+      cancelLabel="Fermer"
+      submitLabel="Confirmer l’annulation"
+      submittingLabel="Annulation…"
+      submitVariant="destructive"
+      submitting={cancelling}
+      submitDisabled={motifTooShort}
+      submitDisabledReason="Saisissez un motif d’au moins 3 caractères"
+      error={error}
     >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Annuler la réservation</DialogTitle>
-        </DialogHeader>
-        <Alert
-          tone="warning"
-          title="Action irréversible"
-          description={
-            reservation
-              ? `${reservation.guest.nom} ${reservation.guest.prenom} · chambre ${reservation.room.numero}`
-              : undefined
-          }
+      <Alert
+        tone="warning"
+        title="Action irréversible"
+        description={
+          reservation
+            ? `${reservation.guest.nom} ${reservation.guest.prenom} · chambre ${reservation.room.numero}`
+            : undefined
+        }
+      />
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="cancel-motif">Motif de l’annulation</Label>
+        <QuickMotifChips
+          presets={MOTIF_PRESETS.reservationCancel}
+          value={motif}
+          onSelect={setMotif}
         />
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="cancel-motif">Motif de l’annulation</Label>
-          <QuickMotifChips
-            presets={MOTIF_PRESETS.reservationCancel}
-            value={motif}
-            onSelect={setMotif}
-          />
-          <Input
-            id="cancel-motif"
-            value={motif}
-            onChange={(event) => setMotif(event.target.value)}
-            placeholder="Choisir un motif rapide ci-dessus ou saisir…"
-            minLength={3}
-            required
-            disabled={cancelling}
-          />
-        </div>
-        {error && (
-          <Alert
-            tone="destructive"
-            title="Annulation impossible"
-            description={error}
-          />
-        )}
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={cancelling}
-            onClick={onClose}
-          >
-            Fermer
-          </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            disabled={cancelling || motif.trim().length < 3}
-            onClick={onConfirm}
-          >
-            {cancelling ? 'Annulation…' : 'Confirmer l’annulation'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        <Input
+          id="cancel-motif"
+          value={motif}
+          onChange={(event) => setMotif(event.target.value)}
+          placeholder="Choisir un motif rapide ci-dessus ou saisir…"
+          minLength={3}
+          required
+          disabled={cancelling}
+        />
+      </div>
+    </FormModal>
   );
 }

@@ -36,6 +36,7 @@ import {
 } from '../api';
 import { listRooms } from '../../reservations/api';
 import type {
+  Branding,
   CanalOTA,
   ChannelRoomTypeMapping,
   CreateChannelRoomTypeMappingInput,
@@ -46,6 +47,16 @@ import type {
   TaxRateConfig,
   UpdateSeasonRateInput,
 } from '../types';
+import {
+  DEFAULT_LOGIN_BACKGROUND_URL,
+  LOGIN_BG_MAX_HEIGHT,
+  LOGIN_BG_MAX_SIZE_MB,
+  LOGIN_BG_MAX_WIDTH,
+  LOGIN_BG_MIN_HEIGHT,
+  LOGIN_BG_MIN_WIDTH,
+  validateLoginBackgroundFile,
+  validateLoginBackgroundUrlInput,
+} from '../login-background-validation';
 import type { RoomType } from '../../reservations/types';
 import { RoomsSection } from '../../rooms/components/RoomsSection';
 
@@ -115,7 +126,11 @@ const SUBNAV_ITEMS: SubNavItem[] = [
 // la maquette — conservé tel quel, simplement replacé dans la même page
 // plutôt que silencieusement retiré (même discipline que le rapport
 // « arrivées du jour » conservé en CH-066 malgré son absence du mockup).
-export function ParametersPage() {
+export function ParametersPage({
+  onBrandingUpdated,
+}: {
+  onBrandingUpdated?: (branding: Branding) => void;
+} = {}) {
   return (
     <div className="flex h-full flex-col gap-4 overflow-auto p-6">
       <div className="flex items-center justify-between">
@@ -139,7 +154,7 @@ export function ParametersPage() {
 
         <div className="flex min-w-0 flex-col gap-6">
           <section id="identite" className="scroll-mt-4">
-            <HotelIdentitySection />
+            <HotelIdentitySection onBrandingUpdated={onBrandingUpdated} />
           </section>
           <section id="taxes" className="scroll-mt-4">
             <TaxRatesSection />
@@ -171,7 +186,11 @@ export function ParametersPage() {
   );
 }
 
-function HotelIdentitySection() {
+function HotelIdentitySection({
+  onBrandingUpdated,
+}: {
+  onBrandingUpdated?: (branding: Branding) => void;
+}) {
   const [config, setConfig] = useState<HotelConfig | null>(null);
   const [motif, setMotif] = useState('');
   const [loading, setLoading] = useState(true);
@@ -181,6 +200,12 @@ function HotelIdentitySection() {
   const [saved, setSaved] = useState(false);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoError, setLogoError] = useState<string | null>(null);
+  const [bgFile, setBgFile] = useState<File | null>(null);
+  const [bgUrlInput, setBgUrlInput] = useState('');
+  const [bgDraft, setBgDraft] = useState<string | null | undefined>(undefined);
+  const [bgMeta, setBgMeta] = useState<string | null>(null);
+  const [bgError, setBgError] = useState<string | null>(null);
+  const [bgValidating, setBgValidating] = useState(false);
 
   useEffect(() => {
     getHotelConfig()
@@ -198,9 +223,51 @@ function HotelIdentitySection() {
   if (loadError) return <p className="text-destructive text-sm">{loadError}</p>;
   if (!config) return null;
 
+  async function handleBgFileChange(file: File | null) {
+    setBgFile(file);
+    setBgError(null);
+    setBgMeta(null);
+    if (!file) {
+      setBgDraft(undefined);
+      return;
+    }
+    setBgValidating(true);
+    const result = await validateLoginBackgroundFile(file);
+    setBgValidating(false);
+    if (!result.ok) {
+      setBgError(result.error);
+      setBgDraft(undefined);
+      return;
+    }
+    setBgUrlInput('');
+    setBgDraft(result.dataUrl);
+    setBgMeta(`Image validée : ${result.width}×${result.height} px`);
+  }
+
+  function handleApplyBgUrl() {
+    setBgError(null);
+    setBgMeta(null);
+    const result = validateLoginBackgroundUrlInput(bgUrlInput);
+    if (!result.ok) {
+      setBgError(result.error);
+      return;
+    }
+    setBgFile(null);
+    setBgDraft(result.normalized);
+    setBgMeta('URL externe prête à être enregistrée');
+  }
+
+  function handleResetBgToDefault() {
+    setBgFile(null);
+    setBgUrlInput('');
+    setBgError(null);
+    setBgDraft(null);
+    setBgMeta("L'image par défaut sera rétablie après enregistrement");
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!config || motif.length < 10) return;
+    if (!config || motif.length < 10 || bgError || bgValidating) return;
     setSaving(true);
     setSaveError(null);
     setLogoError(null);
@@ -253,14 +320,24 @@ function HotelIdentitySection() {
         formatNumeroFacture: config.formatNumeroFacture,
         adresse: config.adresse,
         logoUrl,
+        ...(bgDraft !== undefined ? { loginBackgroundUrl: bgDraft } : {}),
         categorieEtoiles: config.categorieEtoiles,
         devise: config.devise,
         formatDate: config.formatDate,
         motif,
       });
       setConfig(updated);
+      onBrandingUpdated?.({
+        raisonSociale: updated.raisonSociale,
+        logoUrl: updated.logoUrl,
+        loginBackgroundUrl: updated.loginBackgroundUrl ?? null,
+      });
       setMotif('');
       setLogoFile(null);
+      setBgFile(null);
+      setBgUrlInput('');
+      setBgDraft(undefined);
+      setBgMeta(null);
       setSaved(true);
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : 'Erreur');
@@ -479,6 +556,107 @@ function HotelIdentitySection() {
           {logoError && <p className="text-destructive text-sm">{logoError}</p>}
         </div>
 
+        <div className="flex flex-col gap-3 border-t pt-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <Label htmlFor="loginBackgroundFile">
+                Image de fond de l&apos;écran de connexion
+              </Label>
+              <p className="text-muted-foreground mt-0.5 text-xs">
+                Formats acceptés : JPEG, PNG, WebP · Paysage (largeur ≥ hauteur)
+                · Min {LOGIN_BG_MIN_WIDTH}×{LOGIN_BG_MIN_HEIGHT} px · Max{' '}
+                {LOGIN_BG_MAX_WIDTH}×{LOGIN_BG_MAX_HEIGHT} px · Max{' '}
+                {LOGIN_BG_MAX_SIZE_MB} Mo.
+              </p>
+            </div>
+            {(bgDraft !== null &&
+              (bgDraft !== undefined || Boolean(config.loginBackgroundUrl))) && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleResetBgToDefault}
+              >
+                Réinitialiser par défaut
+              </Button>
+            )}
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-[240px_1fr]">
+            <div className="relative overflow-hidden rounded-lg border border-[#E6E0D4] bg-[#131D47] aspect-[16/10]">
+              <img
+                src={
+                  bgDraft !== undefined
+                    ? bgDraft || DEFAULT_LOGIN_BACKGROUND_URL
+                    : config.loginBackgroundUrl || DEFAULT_LOGIN_BACKGROUND_URL
+                }
+                alt="Aperçu de l'image de fond de connexion"
+                className="size-full object-cover object-center"
+              />
+              <span className="absolute bottom-2 left-2 rounded-full bg-[#131D47]/80 px-2 py-0.5 text-[10px] font-medium text-[#FAF8F4]">
+                {(bgDraft !== undefined
+                  ? Boolean(bgDraft)
+                  : Boolean(config.loginBackgroundUrl))
+                  ? 'Image personnalisée'
+                  : 'Image par défaut'}
+              </span>
+            </div>
+
+            <div className="flex flex-col gap-2.5">
+              <FileUpload
+                id="loginBackgroundFile"
+                accept="image/jpeg,image/png,image/webp"
+                value={bgFile}
+                onChange={(f) => {
+                  void handleBgFileChange(f);
+                }}
+                hint={`Téléverser une image (JPEG, PNG, WebP — max ${LOGIN_BG_MAX_SIZE_MB} Mo, min ${LOGIN_BG_MIN_WIDTH}×${LOGIN_BG_MIN_HEIGHT} px)`}
+              />
+
+              <div className="flex items-end gap-2">
+                <div className="flex flex-1 flex-col gap-1">
+                  <Label htmlFor="loginBackgroundUrlInput" className="text-xs">
+                    Ou saisir une URL d&apos;image (HTTPS)
+                  </Label>
+                  <Input
+                    id="loginBackgroundUrlInput"
+                    type="url"
+                    value={bgUrlInput}
+                    onChange={(e) => setBgUrlInput(e.target.value)}
+                    placeholder="https://…"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleApplyBgUrl}
+                  disabled={!bgUrlInput.trim()}
+                  disabledReason="Saisissez une URL HTTPS avant de l'appliquer"
+                >
+                  Prévisualiser URL
+                </Button>
+              </div>
+
+              {bgValidating && (
+                <p className="text-muted-foreground text-xs">
+                  Vérification du format et des dimensions…
+                </p>
+              )}
+              {bgMeta && !bgError && (
+                <p className="text-success text-xs font-medium">{bgMeta}</p>
+              )}
+              {bgError && (
+                <p
+                  role="alert"
+                  className="rounded-md border border-[#F6C8C5] bg-[#FDECEB] px-2.5 py-1.5 text-xs font-medium text-[#8F241D]"
+                >
+                  {bgError}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+
         <div className="grid grid-cols-[1fr_auto] items-end gap-2.5 border-t pt-3.5">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="motif">
@@ -493,7 +671,17 @@ function HotelIdentitySection() {
               required
             />
           </div>
-          <Button type="submit" disabled={saving || motif.length < 10}>
+          <Button
+            type="submit"
+            disabled={saving || motif.length < 10 || Boolean(bgError) || bgValidating}
+            disabledReason={
+              bgError
+                ? "Corrigez l'image de fond Login invalide avant d'enregistrer"
+                : motif.length < 10
+                  ? 'Saisissez un motif d’au moins 10 caractères'
+                  : undefined
+            }
+          >
             {saving ? 'Enregistrement…' : 'Enregistrer'}
           </Button>
         </div>

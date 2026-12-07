@@ -6,13 +6,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { FormModal } from '@/components/ui/form-modal';
 import { Tabs, TabsList, TabsPanel, TabsTrigger } from '@/components/ui/tabs';
 import { toastManager } from '@/components/ui/toast';
 import {
@@ -220,10 +214,7 @@ export function NightAuditPage({ permissions }: NightAuditPageProps) {
                 <>
                   {/* Lot B4 — Barre de progression inspirée de Kamra Close Day */}
                   {(() => {
-                    const totalChecks = Math.max(
-                      1,
-                      run.exceptions.length + 4,
-                    );
+                    const totalChecks = Math.max(1, run.exceptions.length + 4);
                     const openIssues =
                       blockers.length +
                       warnings.filter((w) => w.status === 'OPEN').length;
@@ -340,6 +331,15 @@ export function NightAuditPage({ permissions }: NightAuditPageProps) {
                           run.status !== 'EXCEPTIONS' ||
                           blockers.length > 0
                         }
+                        disabledReason={
+                          busy
+                            ? undefined
+                            : blockers.length > 0
+                              ? `Résolvez d'abord les ${blockers.length} point(s) bloquant(s)`
+                              : run.status !== 'EXCEPTIONS'
+                                ? "Disponible uniquement à l'étape de revue des exceptions"
+                                : undefined
+                        }
                         onClick={() =>
                           runAction('Posting foundation validé', () =>
                             posting(run.id),
@@ -351,6 +351,13 @@ export function NightAuditPage({ permissions }: NightAuditPageProps) {
                       <Button
                         variant="outline"
                         disabled={busy || run.status !== 'POSTING'}
+                        disabledReason={
+                          busy
+                            ? undefined
+                            : run.status !== 'POSTING'
+                              ? 'Effectuez le posting avant la réconciliation'
+                              : undefined
+                        }
                         onClick={() =>
                           runAction('Réconciliation calculée', () =>
                             reconcile(run.id),
@@ -362,6 +369,13 @@ export function NightAuditPage({ permissions }: NightAuditPageProps) {
                       <Button
                         variant="outline"
                         disabled={busy || run.status !== 'RECONCILIATION'}
+                        disabledReason={
+                          busy
+                            ? undefined
+                            : run.status !== 'RECONCILIATION'
+                              ? 'Effectuez la réconciliation avant de préparer la clôture'
+                              : undefined
+                        }
                         onClick={() =>
                           runAction('Prêt pour clôture', () =>
                             prepareClosing(run.id),
@@ -475,43 +489,34 @@ export function NightAuditPage({ permissions }: NightAuditPageProps) {
         </TabsPanel>
       </Tabs>
 
-      <Dialog
-        open={ackTarget !== null}
-        onOpenChange={(o) => !o && setAckTarget(null)}
-      >
-        <DialogContent>
-          {ackTarget && run && (
-            <AcknowledgeForm
-              exceptionMessage={ackTarget.message}
-              onClose={() => setAckTarget(null)}
-              onSubmit={async (motif) => {
-                await acknowledgeWarning(run.id, ackTarget.id, motif);
-              }}
-              onDone={() => {
-                setAckTarget(null);
-                void refetchCurrent();
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      {ackTarget && run && (
+        <AcknowledgeForm
+          open
+          exceptionMessage={ackTarget.message}
+          onClose={() => setAckTarget(null)}
+          onSubmit={async (motif) => {
+            await acknowledgeWarning(run.id, ackTarget.id, motif);
+          }}
+          onDone={() => {
+            setAckTarget(null);
+            void refetchCurrent();
+          }}
+        />
+      )}
 
-      <Dialog open={closeDialogOpen} onOpenChange={setCloseDialogOpen}>
-        <DialogContent>
-          {run && (
-            <CloseForm
-              onClose={() => setCloseDialogOpen(false)}
-              onSubmit={async (motif) => {
-                await closeNightAudit(run.id, motif);
-              }}
-              onDone={() => {
-                setCloseDialogOpen(false);
-                void refetchCurrent();
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      {closeDialogOpen && run && (
+        <CloseForm
+          open
+          onClose={() => setCloseDialogOpen(false)}
+          onSubmit={async (motif) => {
+            await closeNightAudit(run.id, motif);
+          }}
+          onDone={() => {
+            setCloseDialogOpen(false);
+            void refetchCurrent();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -564,6 +569,7 @@ function SnapshotSummary({ snapshot }: { snapshot: ReconciliationSnapshot }) {
 }
 
 interface AcknowledgeFormProps {
+  open: boolean;
   exceptionMessage: string;
   onClose: () => void;
   onSubmit: (motif: string) => Promise<void>;
@@ -574,6 +580,7 @@ interface AcknowledgeFormProps {
 // (features/purchase-orders) — jamais un simple bouton "acquitté" sans
 // justification (mission ARCH-011A).
 function AcknowledgeForm({
+  open,
   exceptionMessage,
   onClose,
   onSubmit,
@@ -601,48 +608,42 @@ function AcknowledgeForm({
   }
 
   return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Acquitter l&apos;avertissement</DialogTitle>
-      </DialogHeader>
-      <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-        <p className="text-muted-foreground text-sm">{exceptionMessage}</p>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="ackMotif">Motif (≥ 10 caractères)</Label>
-          <Input
-            id="ackMotif"
-            value={motif}
-            onChange={(e) => setMotif(e.target.value)}
-            placeholder="Ex. Fiche police en cours de saisie manuelle"
-            required
-          />
-        </div>
-        {error && <p className="text-destructive text-sm">{error}</p>}
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onClose}
-            disabled={submitting}
-          >
-            Fermer
-          </Button>
-          <Button type="submit" disabled={submitting || !canSubmit}>
-            {submitting ? 'Enregistrement…' : 'Acquitter'}
-          </Button>
-        </DialogFooter>
-      </form>
-    </>
+    <FormModal
+      open={open}
+      onOpenChange={(next) => !next && onClose()}
+      title="Acquitter l'avertissement"
+      description={exceptionMessage}
+      onSubmit={handleSubmit}
+      cancelLabel="Fermer"
+      submitLabel="Acquitter"
+      submitting={submitting}
+      submittingLabel="Enregistrement…"
+      submitDisabled={!canSubmit}
+      submitDisabledReason="Saisissez un motif d'au moins 10 caractères"
+      error={error}
+    >
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="ackMotif">Motif (≥ 10 caractères)</Label>
+        <Input
+          id="ackMotif"
+          value={motif}
+          onChange={(e) => setMotif(e.target.value)}
+          placeholder="Ex. Fiche police en cours de saisie manuelle"
+          required
+        />
+      </div>
+    </FormModal>
   );
 }
 
 interface CloseFormProps {
+  open: boolean;
   onClose: () => void;
   onSubmit: (motif: string) => Promise<void>;
   onDone: () => void;
 }
 
-function CloseForm({ onClose, onSubmit, onDone }: CloseFormProps) {
+function CloseForm({ open, onClose, onSubmit, onDone }: CloseFormProps) {
   const [motif, setMotif] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -665,44 +666,31 @@ function CloseForm({ onClose, onSubmit, onDone }: CloseFormProps) {
   }
 
   return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Confirmer la clôture de la Business Date</DialogTitle>
-      </DialogHeader>
-      <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-        <p className="text-muted-foreground text-sm">
-          Cette action est irréversible : la journée courante sera clôturée et
-          le jour suivant ouvert automatiquement.
-        </p>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="closeMotif">Motif (≥ 10 caractères)</Label>
-          <Input
-            id="closeMotif"
-            value={motif}
-            onChange={(e) => setMotif(e.target.value)}
-            placeholder="Ex. Contrôle de nuit complet, aucun bloquant"
-            required
-          />
-        </div>
-        {error && <p className="text-destructive text-sm">{error}</p>}
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onClose}
-            disabled={submitting}
-          >
-            Annuler
-          </Button>
-          <Button
-            type="submit"
-            variant="destructive"
-            disabled={submitting || !canSubmit}
-          >
-            {submitting ? 'Clôture…' : 'Clôturer'}
-          </Button>
-        </DialogFooter>
-      </form>
-    </>
+    <FormModal
+      open={open}
+      onOpenChange={(next) => !next && onClose()}
+      title="Confirmer la clôture de la Business Date"
+      description="Cette action est irréversible : la journée courante sera clôturée et le jour suivant ouvert automatiquement."
+      onSubmit={handleSubmit}
+      cancelLabel="Annuler"
+      submitLabel="Clôturer"
+      submitVariant="destructive"
+      submitting={submitting}
+      submittingLabel="Clôture…"
+      submitDisabled={!canSubmit}
+      submitDisabledReason="Saisissez un motif d'au moins 10 caractères"
+      error={error}
+    >
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="closeMotif">Motif (≥ 10 caractères)</Label>
+        <Input
+          id="closeMotif"
+          value={motif}
+          onChange={(e) => setMotif(e.target.value)}
+          placeholder="Ex. Contrôle de nuit complet, aucun bloquant"
+          required
+        />
+      </div>
+    </FormModal>
   );
 }

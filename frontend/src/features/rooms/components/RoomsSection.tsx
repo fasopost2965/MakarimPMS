@@ -3,13 +3,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { FormModal } from '@/components/ui/form-modal';
 import {
   Select,
   SelectContent,
@@ -147,6 +141,7 @@ export function RoomsSection() {
               setRoomDialogOpen(true);
             }}
             disabled={roomTypes.length === 0}
+            disabledReason="Créez d’abord un type de chambre"
           >
             + Nouvelle chambre
           </Button>
@@ -248,9 +243,16 @@ export function RoomsSection() {
                           </Button>
                           <Button
                             size="sm"
-                            variant="outline"
+                            variant="destructive"
                             disabled={
                               deletingId === room.id || motif.length < 10
+                            }
+                            disabledReason={
+                              deletingId === room.id
+                                ? undefined
+                                : motif.length < 10
+                                  ? 'Saisissez un motif d’au moins 10 caractères'
+                                  : undefined
                             }
                             onClick={() => handleDeleteRoom(room.id)}
                           >
@@ -326,42 +328,28 @@ export function RoomsSection() {
         </div>
       )}
 
-      <Dialog
-        open={roomDialogOpen}
-        onOpenChange={(next) => !next && setRoomDialogOpen(false)}
-      >
-        <DialogContent>
-          {roomDialogOpen && (
-            <RoomForm
-              room={editingRoom}
-              roomTypes={roomTypes}
-              onClose={() => setRoomDialogOpen(false)}
-              onDone={async () => {
-                setRoomDialogOpen(false);
-                await refetch();
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      {roomDialogOpen && (
+        <RoomForm
+          room={editingRoom}
+          roomTypes={roomTypes}
+          onClose={() => setRoomDialogOpen(false)}
+          onDone={async () => {
+            setRoomDialogOpen(false);
+            await refetch();
+          }}
+        />
+      )}
 
-      <Dialog
-        open={typeDialogOpen}
-        onOpenChange={(next) => !next && setTypeDialogOpen(false)}
-      >
-        <DialogContent>
-          {typeDialogOpen && (
-            <RoomTypeForm
-              roomType={editingType}
-              onClose={() => setTypeDialogOpen(false)}
-              onDone={async () => {
-                setTypeDialogOpen(false);
-                await refetch();
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      {typeDialogOpen && (
+        <RoomTypeForm
+          roomType={editingType}
+          onClose={() => setTypeDialogOpen(false)}
+          onDone={async () => {
+            setTypeDialogOpen(false);
+            await refetch();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -389,6 +377,14 @@ function RoomForm({ room, roomTypes, onClose, onDone }: RoomFormProps) {
 
   const canSubmit =
     numero.trim() !== '' && roomTypeId !== '' && motif.length >= 10;
+  const submitDisabledReason =
+    numero.trim() === ''
+      ? 'Renseignez le numéro de chambre'
+      : roomTypeId === ''
+        ? 'Sélectionnez un type de chambre'
+        : motif.length < 10
+          ? 'Saisissez un motif d’au moins 10 caractères'
+          : undefined;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -421,78 +417,68 @@ function RoomForm({ room, roomTypes, onClose, onDone }: RoomFormProps) {
   }
 
   return (
-    <>
-      <DialogHeader>
-        <DialogTitle>
-          {room ? `Modifier la chambre ${room.numero}` : 'Nouvelle chambre'}
-        </DialogTitle>
-      </DialogHeader>
-      <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="numero">Numéro</Label>
-          <Input
-            id="numero"
-            value={numero}
-            onChange={(e) => setNumero(e.target.value)}
-            placeholder="Ex. 101"
-            required
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="etage">Étage (optionnel)</Label>
-          <Input
-            id="etage"
-            type="number"
-            value={etage}
-            onChange={(e) => setEtage(e.target.value)}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="roomType">Type de chambre</Label>
-          <Select
-            value={roomTypeId}
-            onValueChange={(v) => v && setRoomTypeId(v)}
-          >
-            <SelectTrigger id="roomType">
-              <SelectValue placeholder="Sélectionner un type" />
-            </SelectTrigger>
-            <SelectContent>
-              {roomTypes.map((rt) => (
-                <SelectItem key={rt.id} value={String(rt.id)}>
-                  {rt.nom} ({Number(rt.prixBase).toFixed(2)} MAD)
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="motif">Motif (≥ 10 caractères)</Label>
-          <Input
-            id="motif"
-            value={motif}
-            onChange={(e) => setMotif(e.target.value)}
-            placeholder="Ex. Ouverture d'une nouvelle chambre au 2e étage"
-            required
-          />
-        </div>
-
-        {error && <p className="text-destructive text-sm">{error}</p>}
-
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onClose}
-            disabled={submitting}
-          >
-            Annuler
-          </Button>
-          <Button type="submit" disabled={submitting || !canSubmit}>
-            {submitting ? 'Enregistrement…' : 'Enregistrer'}
-          </Button>
-        </DialogFooter>
-      </form>
-    </>
+    <FormModal
+      open
+      onOpenChange={(next) => {
+        if (!next && !submitting) onClose();
+      }}
+      title={room ? `Modifier la chambre ${room.numero}` : 'Nouvelle chambre'}
+      onSubmit={handleSubmit}
+      submitLabel="Enregistrer"
+      submitting={submitting}
+      submittingLabel="Enregistrement…"
+      submitDisabled={!canSubmit}
+      submitDisabledReason={submitDisabledReason}
+      error={error}
+    >
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="numero">Numéro</Label>
+        <Input
+          id="numero"
+          value={numero}
+          onChange={(e) => setNumero(e.target.value)}
+          placeholder="Ex. 101"
+          required
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="etage">Étage (optionnel)</Label>
+        <Input
+          id="etage"
+          type="number"
+          value={etage}
+          onChange={(e) => setEtage(e.target.value)}
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="roomType">Type de chambre</Label>
+        <Select
+          value={roomTypeId}
+          onValueChange={(v) => v && setRoomTypeId(v)}
+        >
+          <SelectTrigger id="roomType">
+            <SelectValue placeholder="Sélectionner un type" />
+          </SelectTrigger>
+          <SelectContent>
+            {roomTypes.map((rt) => (
+              <SelectItem key={rt.id} value={String(rt.id)}>
+                {rt.nom} ({Number(rt.prixBase).toFixed(2)} MAD)
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="motif">Motif (≥ 10 caractères)</Label>
+        <Input
+          id="motif"
+          value={motif}
+          onChange={(e) => setMotif(e.target.value)}
+          placeholder="Ex. Ouverture d'une nouvelle chambre au 2e étage"
+          required
+        />
+      </div>
+    </FormModal>
   );
 }
 
@@ -526,6 +512,16 @@ function RoomTypeForm({ roomType, onClose, onDone }: RoomTypeFormProps) {
     prixBase !== '' &&
     Number(capacite) > 0 &&
     motif.length >= 10;
+  const submitDisabledReason =
+    nom.trim() === ''
+      ? 'Renseignez le nom du type de chambre'
+      : prixBase === ''
+        ? 'Renseignez le tarif de base'
+        : Number(capacite) <= 0
+          ? 'Indiquez une capacité supérieure à 0'
+          : motif.length < 10
+            ? 'Saisissez un motif d’au moins 10 caractères'
+            : undefined;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -561,106 +557,97 @@ function RoomTypeForm({ roomType, onClose, onDone }: RoomTypeFormProps) {
   }
 
   return (
-    <>
-      <DialogHeader>
-        <DialogTitle>
-          {roomType ? `Modifier ${roomType.nom}` : 'Nouveau type de chambre'}
-        </DialogTitle>
-      </DialogHeader>
-      <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
+    <FormModal
+      open
+      onOpenChange={(next) => {
+        if (!next && !submitting) onClose();
+      }}
+      title={roomType ? `Modifier ${roomType.nom}` : 'Nouveau type de chambre'}
+      size="lg"
+      onSubmit={handleSubmit}
+      submitLabel="Enregistrer"
+      submitting={submitting}
+      submittingLabel="Enregistrement…"
+      submitDisabled={!canSubmit}
+      submitDisabledReason={submitDisabledReason}
+      error={error}
+    >
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="nom">Nom</Label>
+        <Input
+          id="nom"
+          value={nom}
+          onChange={(e) => setNom(e.target.value)}
+          placeholder="Ex. Suite Deluxe"
+          required
+        />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="nom">Nom</Label>
+          <Label htmlFor="prixBase">Tarif de base (MAD)</Label>
           <Input
-            id="nom"
-            value={nom}
-            onChange={(e) => setNom(e.target.value)}
-            placeholder="Ex. Suite Deluxe"
+            id="prixBase"
+            type="number"
+            step="0.01"
+            value={prixBase}
+            onChange={(e) => setPrixBase(e.target.value)}
             required
           />
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="prixBase">Tarif de base (MAD)</Label>
-            <Input
-              id="prixBase"
-              type="number"
-              step="0.01"
-              value={prixBase}
-              onChange={(e) => setPrixBase(e.target.value)}
-              required
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="capacite">Capacité (pers.)</Label>
-            <Input
-              id="capacite"
-              type="number"
-              min="1"
-              value={capacite}
-              onChange={(e) => setCapacite(e.target.value)}
-              required
-            />
-          </div>
-        </div>
-        <div className="grid grid-cols-3 gap-3">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="prixPetitDejeuner">Petit-déj. (MAD)</Label>
-            <Input
-              id="prixPetitDejeuner"
-              type="number"
-              step="0.01"
-              value={prixPetitDejeuner}
-              onChange={(e) => setPrixPetitDejeuner(e.target.value)}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="prixDemiPension">Demi-pension (MAD)</Label>
-            <Input
-              id="prixDemiPension"
-              type="number"
-              step="0.01"
-              value={prixDemiPension}
-              onChange={(e) => setPrixDemiPension(e.target.value)}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="prixPensionComplete">Pension complète (MAD)</Label>
-            <Input
-              id="prixPensionComplete"
-              type="number"
-              step="0.01"
-              value={prixPensionComplete}
-              onChange={(e) => setPrixPensionComplete(e.target.value)}
-            />
-          </div>
-        </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="typeMotif">Motif (≥ 10 caractères)</Label>
+          <Label htmlFor="capacite">Capacité (pers.)</Label>
           <Input
-            id="typeMotif"
-            value={motif}
-            onChange={(e) => setMotif(e.target.value)}
-            placeholder="Ex. Ajout d'une nouvelle catégorie tarifaire"
+            id="capacite"
+            type="number"
+            min="1"
+            value={capacite}
+            onChange={(e) => setCapacite(e.target.value)}
             required
           />
         </div>
-
-        {error && <p className="text-destructive text-sm">{error}</p>}
-
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onClose}
-            disabled={submitting}
-          >
-            Annuler
-          </Button>
-          <Button type="submit" disabled={submitting || !canSubmit}>
-            {submitting ? 'Enregistrement…' : 'Enregistrer'}
-          </Button>
-        </DialogFooter>
-      </form>
-    </>
+      </div>
+      <div className="grid grid-cols-3 gap-3">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="prixPetitDejeuner">Petit-déj. (MAD)</Label>
+          <Input
+            id="prixPetitDejeuner"
+            type="number"
+            step="0.01"
+            value={prixPetitDejeuner}
+            onChange={(e) => setPrixPetitDejeuner(e.target.value)}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="prixDemiPension">Demi-pension (MAD)</Label>
+          <Input
+            id="prixDemiPension"
+            type="number"
+            step="0.01"
+            value={prixDemiPension}
+            onChange={(e) => setPrixDemiPension(e.target.value)}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="prixPensionComplete">Pension complète (MAD)</Label>
+          <Input
+            id="prixPensionComplete"
+            type="number"
+            step="0.01"
+            value={prixPensionComplete}
+            onChange={(e) => setPrixPensionComplete(e.target.value)}
+          />
+        </div>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="typeMotif">Motif (≥ 10 caractères)</Label>
+        <Input
+          id="typeMotif"
+          value={motif}
+          onChange={(e) => setMotif(e.target.value)}
+          placeholder="Ex. Ajout d'une nouvelle catégorie tarifaire"
+          required
+        />
+      </div>
+    </FormModal>
   );
 }

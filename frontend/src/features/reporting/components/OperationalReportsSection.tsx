@@ -88,8 +88,8 @@ export function OperationalReportsSection({
     <section className="space-y-4 rounded-xl border bg-card p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold tracking-tight">
-            États d&apos;exploitation &amp; Contrôle Caisse (Lot B4)
+          <h2 className="font-serif text-base font-semibold tracking-tight text-[#141C2F]">
+            États d&apos;exploitation &amp; Contrôle Caisse
           </h2>
           <p className="text-xs text-muted-foreground">
             Main courante journalière, réconciliation Z-caisse par moyen et

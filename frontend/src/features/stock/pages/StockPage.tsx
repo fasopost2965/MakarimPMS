@@ -1,18 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Package } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { FormModal } from '@/components/ui/form-modal';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import {
   Select,
   SelectContent,
@@ -313,42 +306,28 @@ export function StockPage() {
         </>
       )}
 
-      <Dialog
-        open={replenishingItem !== null}
-        onOpenChange={(next) => !next && setReplenishingItem(null)}
-      >
-        <DialogContent>
-          {replenishingItem && (
-            <ReplenishForm
-              item={replenishingItem}
-              onClose={() => setReplenishingItem(null)}
-              onDone={async () => {
-                setReplenishingItem(null);
-                await refetch();
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      {replenishingItem && (
+        <ReplenishForm
+          item={replenishingItem}
+          onClose={() => setReplenishingItem(null)}
+          onDone={async () => {
+            setReplenishingItem(null);
+            await refetch();
+          }}
+        />
+      )}
 
-      <Dialog
-        open={sortingOutItem !== null}
-        onOpenChange={(next) => !next && setSortingOutItem(null)}
-      >
-        <DialogContent>
-          {sortingOutItem && (
-            <ManualStockOutForm
-              item={sortingOutItem}
-              rooms={rooms}
-              onClose={() => setSortingOutItem(null)}
-              onDone={async () => {
-                setSortingOutItem(null);
-                await refetch();
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      {sortingOutItem && (
+        <ManualStockOutForm
+          item={sortingOutItem}
+          rooms={rooms}
+          onClose={() => setSortingOutItem(null)}
+          onDone={async () => {
+            setSortingOutItem(null);
+            await refetch();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -366,7 +345,13 @@ function ReplenishForm({ item, onClose, onDone }: ReplenishFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const canSubmit = quantite && Number(quantite) > 0 && motif;
+  const canSubmit = Boolean(quantite && Number(quantite) > 0 && motif);
+  const submitDisabledReason =
+    !quantite || Number(quantite) <= 0
+      ? 'Saisissez une quantité strictement positive'
+      : !motif
+        ? 'Saisissez un motif de réassort'
+        : undefined;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -397,60 +382,52 @@ function ReplenishForm({ item, onClose, onDone }: ReplenishFormProps) {
   }
 
   return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Réassort — {item.libelle}</DialogTitle>
-      </DialogHeader>
-      <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="quantite">Quantité reçue ({item.uniteMesure})</Label>
-          <Input
-            id="quantite"
-            type="number"
-            min="1"
-            value={quantite}
-            onChange={(e) => setQuantite(e.target.value)}
-            required
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="referenceFournisseur">
-            Référence fournisseur (bon de livraison)
-          </Label>
-          <Input
-            id="referenceFournisseur"
-            value={referenceFournisseur}
-            onChange={(e) => setReferenceFournisseur(e.target.value)}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="motif">Motif</Label>
-          <Input
-            id="motif"
-            value={motif}
-            onChange={(e) => setMotif(e.target.value)}
-            placeholder="Ex. Livraison hebdomadaire fournisseur habituel"
-            required
-          />
-        </div>
-
-        {error && <p className="text-destructive text-sm">{error}</p>}
-
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onClose}
-            disabled={submitting}
-          >
-            Annuler
-          </Button>
-          <Button type="submit" disabled={submitting || !canSubmit}>
-            {submitting ? 'Enregistrement…' : 'Enregistrer'}
-          </Button>
-        </DialogFooter>
-      </form>
-    </>
+    <FormModal
+      open
+      onOpenChange={(next) => {
+        if (!next && !submitting) onClose();
+      }}
+      title={`Réassort — ${item.libelle}`}
+      onSubmit={handleSubmit}
+      submitLabel="Enregistrer"
+      submitting={submitting}
+      submittingLabel="Enregistrement…"
+      submitDisabled={!canSubmit}
+      submitDisabledReason={submitDisabledReason}
+      error={error}
+    >
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="quantite">Quantité reçue ({item.uniteMesure})</Label>
+        <Input
+          id="quantite"
+          type="number"
+          min="1"
+          value={quantite}
+          onChange={(e) => setQuantite(e.target.value)}
+          required
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="referenceFournisseur">
+          Référence fournisseur (bon de livraison)
+        </Label>
+        <Input
+          id="referenceFournisseur"
+          value={referenceFournisseur}
+          onChange={(e) => setReferenceFournisseur(e.target.value)}
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="motif">Motif</Label>
+        <Input
+          id="motif"
+          value={motif}
+          onChange={(e) => setMotif(e.target.value)}
+          placeholder="Ex. Livraison hebdomadaire fournisseur habituel"
+          required
+        />
+      </div>
+    </FormModal>
   );
 }
 
@@ -477,7 +454,15 @@ function ManualStockOutForm({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const canSubmit = quantite && Number(quantite) > 0 && motif.length >= 10;
+  const canSubmit = Boolean(
+    quantite && Number(quantite) > 0 && motif.length >= 10,
+  );
+  const submitDisabledReason =
+    !quantite || Number(quantite) <= 0
+      ? 'Saisissez une quantité strictement positive'
+      : motif.length < 10
+        ? 'Saisissez un motif d’au moins 10 caractères'
+        : undefined;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -505,75 +490,67 @@ function ManualStockOutForm({
   }
 
   return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Sortie manuelle — {item.libelle}</DialogTitle>
-      </DialogHeader>
-      <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="sortieQuantite">
-            Quantité sortie ({item.uniteMesure})
-          </Label>
-          <Input
-            id="sortieQuantite"
-            type="number"
-            min="1"
-            max={item.quantiteDisponible}
-            value={quantite}
-            onChange={(e) => setQuantite(e.target.value)}
-            required
-          />
-          <span className="text-muted-foreground text-xs">
-            Disponible : {item.quantiteDisponible} {item.uniteMesure}
-          </span>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="sortieChambre">
-            Chambre concernée (optionnel — laisser vide pour une perte/casse)
-          </Label>
-          <Select value={roomId} onValueChange={(v) => v && setRoomId(v)}>
-            <SelectTrigger id="sortieChambre">
-              <SelectValue placeholder="Aucune (perte/casse/péremption)" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="NONE">
-                Aucune (perte/casse/péremption)
+    <FormModal
+      open
+      onOpenChange={(next) => {
+        if (!next && !submitting) onClose();
+      }}
+      title={`Sortie manuelle — ${item.libelle}`}
+      onSubmit={handleSubmit}
+      submitLabel="Enregistrer"
+      submitting={submitting}
+      submittingLabel="Enregistrement…"
+      submitDisabled={!canSubmit}
+      submitDisabledReason={submitDisabledReason}
+      error={error}
+    >
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="sortieQuantite">
+          Quantité sortie ({item.uniteMesure})
+        </Label>
+        <Input
+          id="sortieQuantite"
+          type="number"
+          min="1"
+          max={item.quantiteDisponible}
+          value={quantite}
+          onChange={(e) => setQuantite(e.target.value)}
+          required
+        />
+        <span className="text-muted-foreground text-xs">
+          Disponible : {item.quantiteDisponible} {item.uniteMesure}
+        </span>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="sortieChambre">
+          Chambre concernée (optionnel — laisser vide pour une perte/casse)
+        </Label>
+        <Select value={roomId} onValueChange={(v) => v && setRoomId(v)}>
+          <SelectTrigger id="sortieChambre">
+            <SelectValue placeholder="Aucune (perte/casse/péremption)" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="NONE">
+              Aucune (perte/casse/péremption)
+            </SelectItem>
+            {rooms.map((room) => (
+              <SelectItem key={room.id} value={String(room.id)}>
+                Chambre {room.numero}
               </SelectItem>
-              {rooms.map((room) => (
-                <SelectItem key={room.id} value={String(room.id)}>
-                  Chambre {room.numero}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="sortieMotif">Motif (≥ 10 caractères)</Label>
-          <Input
-            id="sortieMotif"
-            value={motif}
-            onChange={(e) => setMotif(e.target.value)}
-            placeholder="Ex. Réfection chambre — linge envoyé en buanderie"
-            required
-          />
-        </div>
-
-        {error && <p className="text-destructive text-sm">{error}</p>}
-
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onClose}
-            disabled={submitting}
-          >
-            Annuler
-          </Button>
-          <Button type="submit" disabled={submitting || !canSubmit}>
-            {submitting ? 'Enregistrement…' : 'Enregistrer'}
-          </Button>
-        </DialogFooter>
-      </form>
-    </>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="sortieMotif">Motif (≥ 10 caractères)</Label>
+        <Input
+          id="sortieMotif"
+          value={motif}
+          onChange={(e) => setMotif(e.target.value)}
+          placeholder="Ex. Réfection chambre — linge envoyé en buanderie"
+          required
+        />
+      </div>
+    </FormModal>
   );
 }

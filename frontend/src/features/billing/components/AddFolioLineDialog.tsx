@@ -1,14 +1,7 @@
 import { useState } from 'react';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { FormModal } from '@/components/ui/form-modal';
 import { addFolioLine } from '../api';
 import type { FolioLine } from '../types';
 
@@ -56,55 +49,49 @@ export function AddFolioLineDialog({ open, folioId, onClose, onAdded }: Props) {
     }
   }
 
+  const submitDisabled = !libelle || !montant;
+  const submitDisabledReason = !libelle
+    ? 'Saisissez un libellé pour la charge'
+    : !montant
+      ? 'Saisissez un montant TTC'
+      : undefined;
+
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Ajouter une charge (extra)</DialogTitle>
-        </DialogHeader>
+    <FormModal
+      open={open}
+      onOpenChange={(next) => !next && onClose()}
+      title="Ajouter une charge (extra)"
+      onSubmit={handleSubmit}
+      submitLabel="Ajouter"
+      submitting={submitting}
+      submittingLabel="Ajout…"
+      submitDisabled={submitDisabled}
+      submitDisabledReason={submitDisabledReason}
+      error={error}
+    >
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="ligne-libelle">Libellé</Label>
+        <Input
+          id="ligne-libelle"
+          value={libelle}
+          onChange={(e) => setLibelle(e.target.value)}
+          placeholder="Ex. Café restaurant"
+          required
+        />
+      </div>
 
-        <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="ligne-libelle">Libellé</Label>
-            <Input
-              id="ligne-libelle"
-              value={libelle}
-              onChange={(e) => setLibelle(e.target.value)}
-              placeholder="Ex. Café restaurant"
-              required
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="ligne-montant">Montant TTC (MAD)</Label>
-            <Input
-              id="ligne-montant"
-              type="number"
-              step="0.01"
-              min="0"
-              value={montant}
-              onChange={(e) => setMontant(e.target.value)}
-              required
-            />
-          </div>
-
-          {error && <p className="text-destructive text-sm">{error}</p>}
-
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onClose}
-              disabled={submitting}
-            >
-              Annuler
-            </Button>
-            <Button type="submit" disabled={submitting || !libelle || !montant}>
-              {submitting ? 'Ajout…' : 'Ajouter'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="ligne-montant">Montant TTC (MAD)</Label>
+        <Input
+          id="ligne-montant"
+          type="number"
+          step="0.01"
+          min="0"
+          value={montant}
+          onChange={(e) => setMontant(e.target.value)}
+          required
+        />
+      </div>
+    </FormModal>
   );
 }

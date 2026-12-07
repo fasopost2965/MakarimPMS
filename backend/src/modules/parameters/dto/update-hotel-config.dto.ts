@@ -9,6 +9,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 
 // Même convention que CH-055 (MaintenanceTicket.photoUrl) : data URI base64
@@ -80,6 +81,18 @@ export class UpdateHotelConfigDto {
     message: 'logoUrl dépasse la taille maximale autorisée (~2,2 Mo).',
   })
   logoUrl?: string;
+
+  // Image de fond de l'écran de connexion : data URI JPEG/PNG/WebP validé
+  // côté service (format, taille, dimensions), URL HTTP(S), ou null/vide pour
+  // réinitialiser vers l'image par défaut.
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null && value !== undefined)
+  @IsString()
+  @MaxLength(7_000_000, {
+    message:
+      "L'image de fond Login dépasse la taille maximale autorisée (4 Mo).",
+  })
+  loginBackgroundUrl?: string | null;
 
   @IsOptional()
   @IsInt()
