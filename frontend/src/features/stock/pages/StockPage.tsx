@@ -1,9 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Package } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowDownLeft,
+  ArrowLeftRight,
+  ArrowUpRight,
+  Package,
+  PackageMinus,
+  PackagePlus,
+  PackageX,
+  RotateCcw,
+  Search,
+} from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FormModal } from '@/components/ui/form-modal';
 import { Input } from '@/components/ui/input';
+import { KpiCard, KpiCardSkeleton } from '@/components/ui/kpi-card';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -34,19 +47,24 @@ function isToday(iso: string) {
   );
 }
 
-// Inventaire (docs/modules/stock.md ; refonte visuelle batch 3 design
-// handoff, Stock.dc.html) : page unique à sections empilées (KPI, articles,
-// journal des mouvements), remplace l'ancien commutateur d'onglets Articles/
-// Mouvements — même convention que HrPage/GuestsPage. Consultation des
-// niveaux (avec badge d'alerte sous seuil, BR-STK-002), réassort manuel,
-// historique des mouvements. Le décompte automatique du kit d'accueil au
-// ménage validé (BR-STK-001) n'a pas d'action manuelle — il se produit côté
-// backend.
+function stockFillPercent(quantite: number, seuil: number) {
+  if (quantite <= 0) return 0;
+  const reference = Math.max(seuil * 2, quantite, 1);
+  return Math.min(100, Math.round((quantite / reference) * 100));
+}
+
+// Inventaire (docs/modules/stock.md ; Direction 1 — Makarim Palace) :
+// page unique à sections empilées (en-tête Palace, KPI, recherche & filtre
+// alertes, articles avec jauges visuelles, journal des mouvements).
+// Le décompte automatique du kit d'accueil au ménage validé (BR-STK-001)
+// se produit côté backend.
 export function StockPage() {
   const [items, setItems] = useState<StockItem[]>([]);
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [alertsOnly, setAlertsOnly] = useState(false);
   const [replenishingItem, setReplenishingItem] = useState<StockItem | null>(
     null,
   );
@@ -55,6 +73,7 @@ export function StockPage() {
 
   const kpi = useMemo(() => {
     const sousSeuil = items.filter((i) => i.sousSeuilAlerte).length;
+    const ruptures = items.filter((i) => i.quantiteDisponible <= 0).length;
     const entreesAujourdhui = movements
       .filter((m) => m.typeMouvement === 'ENTREE' && isToday(m.createdAt))
       .reduce((sum, m) => sum + m.quantite, 0);
@@ -64,10 +83,38 @@ export function StockPage() {
     return {
       total: items.length,
       sousSeuil,
+      ruptures,
+      mouvementsRecents: movements.length,
       entreesAujourdhui,
       sortiesAujourdhui,
     };
   }, [items, movements]);
+
+  const filteredItems = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return items.filter((item) => {
+      if (alertsOnly && !item.sousSeuilAlerte && item.quantiteDisponible > 0) {
+        return false;
+      }
+      if (!q) return true;
+      const haystack = [
+        item.code,
+        item.libelle,
+        item.uniteMesure,
+        item.kitAccueil ? 'kit accueil' : '',
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [items, search, alertsOnly]);
+
+  const hasActiveFilters = search.trim().length > 0 || alertsOnly;
+
+  function resetFilters() {
+    setSearch('');
+    setAlertsOnly(false);
+  }
 
   const refetch = useCallback(async () => {
     setLoading(true);
@@ -94,215 +141,399 @@ export function StockPage() {
   }, [refetch]);
 
   return (
-    <div className="flex h-full flex-col gap-5 overflow-auto p-6">
-      {loadError && <p className="text-destructive text-sm">{loadError}</p>}
+    <div className="flex h-full flex-col gap-6 overflow-auto bg-[#FAF8F4] p-6 text-[#141C2F]">
+      {/* En-tête Palace */}
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E6E0D4] pb-4">
+        <div className="flex flex-col gap-1">
+          <span className="text-[11px] font-semibold tracking-[0.14em] text-[#C29B59] uppercase">
+            Économat · Magasin central
+          </span>
+          <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#1E2D6B]">
+            Stock &amp; Inventaire
+          </h1>
+          <p className="text-sm text-[#535C6E]">
+            Suivi des niveaux de stock, seuils d&apos;alerte et journal des
+            entrées/sorties.
+          </p>
+        </div>
+        {!loading && kpi.sousSeuil > 0 && (
+          <Badge variant="destructive" className="h-7 gap-1.5 px-3 text-xs">
+            <AlertTriangle className="size-3.5" />
+            <span className="tabular-nums">
+              {kpi.sousSeuil} article{kpi.sousSeuil > 1 ? 's' : ''} sous seuil
+            </span>
+          </Badge>
+        )}
+      </header>
+
+      {loadError && (
+        <p
+          role="alert"
+          className="rounded-xl border border-[#F6C8C5] bg-[#FDECEB] px-4 py-2.5 text-sm font-medium text-[#8F241D]"
+        >
+          {loadError}
+        </p>
+      )}
 
       {loading ? (
-        <div className="flex flex-col gap-5">
-          <div className="grid grid-cols-4 gap-3">
+        <div className="flex flex-col gap-6">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {Array.from({ length: 4 }, (_, i) => (
-              <div
-                key={i}
-                className="flex flex-col gap-2 rounded-lg border p-4"
-              >
-                <Skeleton className="h-2.5 w-24" />
-                <Skeleton className="h-7 w-14" />
-              </div>
+              <KpiCardSkeleton key={i} />
             ))}
           </div>
-          <div className="bg-card overflow-hidden rounded-lg border">
-            <div className="border-b px-4.5 py-3.5">
-              <Skeleton className="h-3 w-32" />
+          <div className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
+            <div className="border-b border-[#E6E0D4] px-5 py-4">
+              <Skeleton className="h-4 w-40" />
             </div>
             {['70%', '55%', '85%', '60%', '75%', '50%'].map((w, i) => (
               <div
                 key={i}
-                className="grid min-w-[720px] grid-cols-[110px_minmax(150px,2fr)_90px_70px_70px_90px_100px_150px] items-center gap-2 border-t px-4.5 py-2.5"
+                className="grid min-w-[820px] grid-cols-[110px_minmax(180px,2fr)_180px_80px_90px_110px_220px] items-center gap-3 border-t border-[#E6E0D4]/70 px-5 py-3"
               >
-                <Skeleton className="h-3.5 w-14" />
+                <Skeleton className="h-3.5 w-16" />
                 <Skeleton className="h-3.5" style={{ width: w }} />
+                <Skeleton className="h-3.5 w-32" />
                 <Skeleton className="h-3.5 w-10" />
-                <Skeleton className="h-3.5 w-8" />
-                <Skeleton className="h-3.5 w-8" />
-                <Skeleton className="h-3.5 w-8" />
-                <Skeleton className="h-5 w-16 rounded-full" />
-                <Skeleton className="ml-auto h-6 w-20 rounded-md" />
+                <Skeleton className="h-3.5 w-10" />
+                <Skeleton className="h-5 w-20 rounded-full" />
+                <Skeleton className="ml-auto h-7 w-40 rounded-md" />
               </div>
             ))}
           </div>
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-4 gap-3">
-            <div className="flex flex-col gap-2 rounded-lg border p-4">
-              <span className="text-muted-foreground text-[10.5px] font-bold tracking-wide uppercase">
-                Articles suivis
-              </span>
-              <span className="text-2xl font-bold tracking-tight">
-                {kpi.total}
-              </span>
-            </div>
-            <div
-              className={`flex flex-col gap-2 rounded-lg border p-4 ${
-                kpi.sousSeuil > 0 ? 'border-destructive/40' : ''
-              }`}
-            >
-              <span
-                className={`text-[10.5px] font-bold tracking-wide uppercase ${
-                  kpi.sousSeuil > 0
-                    ? 'text-destructive'
-                    : 'text-muted-foreground'
-                }`}
-              >
-                Sous seuil critique
-              </span>
-              <span
-                className={`text-2xl font-bold tracking-tight ${
-                  kpi.sousSeuil > 0 ? 'text-destructive' : ''
-                }`}
-              >
-                {kpi.sousSeuil}
-              </span>
-            </div>
-            <div className="flex flex-col gap-2 rounded-lg border p-4">
-              <span className="text-muted-foreground text-[10.5px] font-bold tracking-wide uppercase">
-                Entrées aujourd'hui
-              </span>
-              <span className="text-success text-2xl font-bold tracking-tight">
-                {kpi.entreesAujourdhui}
-              </span>
-            </div>
-            <div className="flex flex-col gap-2 rounded-lg border p-4">
-              <span className="text-muted-foreground text-[10.5px] font-bold tracking-wide uppercase">
-                Sorties aujourd'hui
-              </span>
-              <span className="text-2xl font-bold tracking-tight">
-                {kpi.sortiesAujourdhui}
-              </span>
-            </div>
-          </div>
+          {/* Bandeau KPI Palace */}
+          <section
+            aria-label="Indicateurs de stock"
+            className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+          >
+            <KpiCard
+              label="Articles suivis"
+              value={kpi.total}
+              icon={Package}
+              tone="primary"
+              hint="Références actives en économat"
+            />
+            <KpiCard
+              label="Alertes seuil bas"
+              value={kpi.sousSeuil}
+              icon={AlertTriangle}
+              tone={kpi.sousSeuil > 0 ? 'danger' : 'success'}
+              hint={
+                kpi.sousSeuil > 0
+                  ? 'Cliquer pour filtrer les alertes'
+                  : 'Tous les niveaux sont conformes'
+              }
+              onClick={() => setAlertsOnly((prev) => !prev)}
+            />
+            <KpiCard
+              label="Ruptures de stock"
+              value={kpi.ruptures}
+              icon={PackageX}
+              tone={kpi.ruptures > 0 ? 'danger' : 'neutral'}
+              hint={
+                kpi.ruptures > 0
+                  ? 'Réapprovisionnement urgent requis'
+                  : 'Aucune rupture constatée'
+              }
+            />
+            <KpiCard
+              label="Mouvements récents"
+              value={kpi.mouvementsRecents}
+              icon={ArrowLeftRight}
+              tone="neutral"
+              hint={`Aujourd'hui : +${kpi.entreesAujourdhui} / −${kpi.sortiesAujourdhui}`}
+            />
+          </section>
 
-          <div className="bg-card overflow-hidden rounded-lg border">
-            <div className="border-b px-4.5 py-3.5">
-              <span className="text-muted-foreground text-xs font-bold tracking-wide uppercase">
-                Articles en stock
-              </span>
+          {/* Barre de recherche & filtres */}
+          <section
+            aria-label="Recherche et filtres d'inventaire"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E6E0D4] bg-white px-4 py-3 shadow-[var(--shadow-card)]"
+          >
+            <div className="relative min-w-[240px] flex-1 sm:max-w-md">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#535C6E]"
+                aria-hidden="true"
+              />
+              <Input
+                type="search"
+                aria-label="Rechercher un article"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Rechercher par libellé, code, unité ou kit accueil…"
+                className="border-[#E6E0D4] bg-[#FAF8F4]/60 pl-9"
+              />
             </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant={alertsOnly ? 'destructive' : 'outline'}
+                size="sm"
+                aria-pressed={alertsOnly}
+                onClick={() => setAlertsOnly((prev) => !prev)}
+              >
+                <AlertTriangle className="size-3.5" />
+                Alertes uniquement
+                <span className="ml-0.5 rounded-full bg-black/10 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums">
+                  {kpi.sousSeuil}
+                </span>
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={resetFilters}
+                disabled={!hasActiveFilters}
+                disabledReason="Aucun filtre actif à réinitialiser"
+              >
+                <RotateCcw className="size-3.5" />
+                Réinitialiser
+              </Button>
+            </div>
+          </section>
+
+          {/* Tableau des articles en stock */}
+          <section className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
+              <div className="flex items-center gap-2">
+                <h2 className="font-serif text-base font-semibold text-[#1E2D6B]">
+                  Articles en stock
+                </h2>
+                <Badge variant="secondary" className="tabular-nums">
+                  {filteredItems.length} / {items.length}
+                </Badge>
+              </div>
+              {alertsOnly && (
+                <span className="text-xs font-medium text-[#8F241D]">
+                  Filtre actif : articles sous seuil ou en rupture
+                </span>
+              )}
+            </div>
+
             <div className="overflow-x-auto">
-              <div className="bg-muted/60 text-muted-foreground grid min-w-[720px] grid-cols-[110px_minmax(150px,2fr)_90px_70px_70px_90px_100px_150px] gap-2 px-4.5 py-2 text-[11px] font-bold">
+              <div className="grid min-w-[880px] grid-cols-[110px_minmax(170px,1.8fr)_190px_80px_90px_115px_245px] gap-3 bg-[#FAF8F4] px-5 py-2.5 text-[11px] font-semibold tracking-wide text-[#535C6E] uppercase">
                 <span>Code</span>
-                <span>Libellé</span>
-                <span>Disponible</span>
-                <span>Seuil</span>
+                <span>Article</span>
+                <span>Niveau / Seuil</span>
                 <span>Unité</span>
                 <span>Kit accueil</span>
                 <span>Statut</span>
-                <span className="text-right">Action</span>
+                <span className="text-right">Actions</span>
               </div>
+
               {items.length === 0 ? (
                 <EmptyState
-                  className="rounded-none border-0 border-t"
+                  className="rounded-none border-0 border-t border-[#E6E0D4]"
                   icon={<Package className="size-6" strokeWidth={1.7} />}
                   title="Aucun article dans le magasin économat"
                   description="Le stock ne contient encore aucune référence."
                 />
+              ) : filteredItems.length === 0 ? (
+                <EmptyState
+                  className="rounded-none border-0 border-t border-[#E6E0D4]"
+                  icon={<Search className="size-6" strokeWidth={1.7} />}
+                  title="Aucun article ne correspond aux filtres"
+                  description="Modifiez votre recherche ou réinitialisez les filtres actifs."
+                />
               ) : (
-                items.map((item) => (
-                  <div
-                    key={item.id}
-                    className="grid min-w-[720px] grid-cols-[110px_minmax(150px,2fr)_90px_70px_70px_90px_100px_150px] items-center gap-2 border-t px-4.5 py-2.5 text-sm"
-                  >
-                    <span className="text-muted-foreground truncate font-mono text-xs">
-                      {item.code}
-                    </span>
-                    <span className="truncate">{item.libelle}</span>
-                    <span>{item.quantiteDisponible}</span>
-                    <span>{item.seuilAlerte}</span>
-                    <span className="text-muted-foreground text-xs">
-                      {item.uniteMesure}
-                    </span>
-                    <span className="text-muted-foreground text-xs">
-                      {item.kitAccueil ? 'Oui' : 'Non'}
-                    </span>
-                    <Badge
-                      variant={item.sousSeuilAlerte ? 'destructive' : 'success'}
-                      className="w-fit"
+                filteredItems.map((item) => {
+                  const isOutOfStock = item.quantiteDisponible <= 0;
+                  const isLow = item.sousSeuilAlerte || isOutOfStock;
+                  const fillPct = stockFillPercent(
+                    item.quantiteDisponible,
+                    item.seuilAlerte,
+                  );
+
+                  return (
+                    <div
+                      key={item.id}
+                      data-low-stock={isLow ? 'true' : 'false'}
+                      className={`grid min-w-[880px] grid-cols-[110px_minmax(170px,1.8fr)_190px_80px_90px_115px_245px] items-center gap-3 border-t border-[#E6E0D4]/80 px-5 py-3 text-sm transition-colors ${
+                        isOutOfStock
+                          ? 'border-l-2 border-l-[#B42318] bg-[#FDECEB]/45'
+                          : isLow
+                            ? 'border-l-2 border-l-[#D97706] bg-[#FEF6E7]/50'
+                            : 'hover:bg-[#FAF8F4]/70'
+                      }`}
                     >
-                      {item.sousSeuilAlerte ? 'Sous seuil' : 'OK'}
-                    </Badge>
-                    <div className="flex justify-end gap-3">
-                      <button
-                        type="button"
-                        className="text-primary text-xs font-semibold hover:underline"
-                        onClick={() => setReplenishingItem(item)}
+                      <span className="truncate font-mono text-xs text-[#535C6E] tabular-nums">
+                        {item.code}
+                      </span>
+
+                      <span className="truncate font-medium text-[#141C2F]">
+                        {item.libelle}
+                      </span>
+
+                      <div className="flex flex-col gap-1.5">
+                        <div className="flex items-baseline justify-between text-xs tabular-nums">
+                          <span
+                            className={`font-semibold ${
+                              isOutOfStock
+                                ? 'text-[#B42318]'
+                                : isLow
+                                  ? 'text-[#B45309]'
+                                  : 'text-[#141C2F]'
+                            }`}
+                          >
+                            {item.quantiteDisponible}
+                          </span>
+                          <span className="text-[#535C6E]">
+                            Seuil : {item.seuilAlerte}
+                          </span>
+                        </div>
+                        <div
+                          className="h-1.5 w-full overflow-hidden rounded-full bg-[#E6E0D4]/80"
+                          aria-hidden="true"
+                        >
+                          <div
+                            className={`h-full rounded-full transition-all ${
+                              isOutOfStock
+                                ? 'bg-[#B42318]'
+                                : isLow
+                                  ? 'bg-[#D97706]'
+                                  : 'bg-[#1E2D6B]'
+                            }`}
+                            style={{ width: `${fillPct}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <span className="text-xs text-[#535C6E]">
+                        {item.uniteMesure}
+                      </span>
+
+                      <span className="text-xs text-[#535C6E]">
+                        {item.kitAccueil ? (
+                          <Badge variant="brand">Oui</Badge>
+                        ) : (
+                          'Non'
+                        )}
+                      </span>
+
+                      <Badge
+                        variant={
+                          isOutOfStock
+                            ? 'destructive'
+                            : item.sousSeuilAlerte
+                              ? 'warning'
+                              : 'success'
+                        }
+                        className="w-fit"
                       >
-                        Réassort
-                      </button>
-                      <button
-                        type="button"
-                        className="text-primary text-xs font-semibold hover:underline"
-                        onClick={() => setSortingOutItem(item)}
-                      >
-                        Sortie
-                      </button>
+                        {isOutOfStock
+                          ? 'Rupture'
+                          : item.sousSeuilAlerte
+                            ? 'Sous seuil'
+                            : 'OK'}
+                      </Badge>
+
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          type="button"
+                          variant="default"
+                          size="xs"
+                          onClick={() => setReplenishingItem(item)}
+                        >
+                          <PackagePlus className="size-3.5" />
+                          Réapprovisionner
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          disabled={isOutOfStock}
+                          disabledReason="Stock épuisé — réapprovisionnez avant une sortie"
+                          onClick={() => setSortingOutItem(item)}
+                        >
+                          <PackageMinus className="size-3.5" />
+                          Sortie manuelle
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
-          </div>
+          </section>
 
-          <div className="bg-card overflow-hidden rounded-lg border">
-            <div className="border-b px-4.5 py-3.5">
-              <span className="text-muted-foreground text-xs font-bold tracking-wide uppercase">
-                Journal des mouvements
-              </span>
+          {/* Journal des mouvements */}
+          <section className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
+            <div className="flex items-center justify-between border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
+              <div className="flex items-center gap-2">
+                <h2 className="font-serif text-base font-semibold text-[#1E2D6B]">
+                  Journal des mouvements
+                </h2>
+                <Badge variant="secondary" className="tabular-nums">
+                  {movements.length}
+                </Badge>
+              </div>
             </div>
+
             <div className="overflow-x-auto">
-              <div className="bg-muted/60 text-muted-foreground grid min-w-[720px] grid-cols-[130px_90px_minmax(0,1fr)_90px_minmax(0,1fr)] gap-2 px-4.5 py-2 text-[11px] font-bold">
-                <span>Date</span>
+              <div className="grid min-w-[760px] grid-cols-[155px_105px_minmax(0,1fr)_95px_minmax(0,1.2fr)] gap-3 bg-[#FAF8F4] px-5 py-2.5 text-[11px] font-semibold tracking-wide text-[#535C6E] uppercase">
+                <span>Date &amp; heure</span>
                 <span>Type</span>
                 <span>Article</span>
-                <span>Quantité</span>
+                <span className="text-right">Quantité</span>
                 <span>Motif</span>
               </div>
+
               {movements.length === 0 ? (
-                <p className="text-muted-foreground px-4.5 py-3 text-sm">
-                  Aucun mouvement.
+                <p className="px-5 py-4 text-sm text-[#535C6E]">
+                  Aucun mouvement enregistré.
                 </p>
               ) : (
-                movements.map((m) => (
-                  <div
-                    key={m.id}
-                    className="grid min-w-[720px] grid-cols-[130px_90px_minmax(0,1fr)_90px_minmax(0,1fr)] items-center gap-2 border-t px-4.5 py-2.5 text-sm"
-                  >
-                    <span className="text-muted-foreground text-xs whitespace-nowrap">
-                      {new Date(m.createdAt).toLocaleString('fr-FR')}
-                    </span>
-                    <Badge
-                      variant={
-                        m.typeMouvement === 'ENTREE' ? 'success' : 'outline'
-                      }
-                      className="w-fit"
+                movements.map((m) => {
+                  const isEntry = m.typeMouvement === 'ENTREE';
+                  return (
+                    <div
+                      key={m.id}
+                      className="grid min-w-[760px] grid-cols-[155px_105px_minmax(0,1fr)_95px_minmax(0,1.2fr)] items-center gap-3 border-t border-[#E6E0D4]/80 px-5 py-2.5 text-sm hover:bg-[#FAF8F4]/70"
                     >
-                      {m.typeMouvement === 'ENTREE' ? 'Entrée' : 'Sortie'}
-                    </Badge>
-                    <span className="text-muted-foreground truncate">
-                      {m.stockItem?.libelle ?? `Article #${m.stockItemId}`}
-                    </span>
-                    <span className="font-mono">
-                      {m.typeMouvement === 'ENTREE' ? '+' : '−'}
-                      {m.quantite}
-                    </span>
-                    <span className="text-muted-foreground truncate text-xs">
-                      {m.motif}
-                      {m.room ? ` — Chambre ${m.room.numero}` : ''}
-                    </span>
-                  </div>
-                ))
+                      <span className="text-xs whitespace-nowrap text-[#535C6E] tabular-nums">
+                        {new Date(m.createdAt).toLocaleString('fr-FR')}
+                      </span>
+
+                      <Badge
+                        variant={isEntry ? 'success' : 'warning'}
+                        className="w-fit gap-1"
+                      >
+                        {isEntry ? (
+                          <ArrowDownLeft className="size-3" />
+                        ) : (
+                          <ArrowUpRight className="size-3" />
+                        )}
+                        {isEntry ? 'ENTREE' : 'SORTIE'}
+                      </Badge>
+
+                      <span className="truncate font-medium text-[#141C2F]">
+                        {m.stockItem?.libelle ?? `Article #${m.stockItemId}`}
+                      </span>
+
+                      <span
+                        className={`text-right font-mono font-semibold tabular-nums ${
+                          isEntry ? 'text-success' : 'text-[#141C2F]'
+                        }`}
+                      >
+                        {isEntry ? '+' : '−'}
+                        {m.quantite}
+                      </span>
+
+                      <span className="truncate text-xs text-[#535C6E]">
+                        {m.motif}
+                        {m.room ? ` — Chambre ${m.room.numero}` : ''}
+                      </span>
+                    </div>
+                  );
+                })
               )}
             </div>
-          </div>
+          </section>
         </>
       )}
 
@@ -345,11 +576,11 @@ function ReplenishForm({ item, onClose, onDone }: ReplenishFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const canSubmit = Boolean(quantite && Number(quantite) > 0 && motif);
+  const canSubmit = Boolean(quantite && Number(quantite) > 0 && motif.trim());
   const submitDisabledReason =
     !quantite || Number(quantite) <= 0
       ? 'Saisissez une quantité strictement positive'
-      : !motif
+      : !motif.trim()
         ? 'Saisissez un motif de réassort'
         : undefined;
 
@@ -365,9 +596,6 @@ function ReplenishForm({ item, onClose, onDone }: ReplenishFormProps) {
         motif,
         referenceFournisseur: referenceFournisseur || undefined,
       });
-      // CH-032 (Lot B3) — auparavant silencieux (le dialogue se fermait
-      // sans confirmation) ; EXIGENCES_UX.md : « une confirmation dit ce
-      // qui s'est passé ».
       toastManager.add({
         title: 'Réassort enregistré',
         description: `+${quantite} ${item.uniteMesure} — ${item.libelle}`,
@@ -387,9 +615,10 @@ function ReplenishForm({ item, onClose, onDone }: ReplenishFormProps) {
       onOpenChange={(next) => {
         if (!next && !submitting) onClose();
       }}
-      title={`Réassort — ${item.libelle}`}
+      title={`Réapprovisionner — ${item.libelle}`}
+      description={`Stock actuel : ${item.quantiteDisponible} ${item.uniteMesure} (seuil d'alerte : ${item.seuilAlerte})`}
       onSubmit={handleSubmit}
-      submitLabel="Enregistrer"
+      submitLabel="Enregistrer le réassort"
       submitting={submitting}
       submittingLabel="Enregistrement…"
       submitDisabled={!canSubmit}
@@ -404,6 +633,7 @@ function ReplenishForm({ item, onClose, onDone }: ReplenishFormProps) {
           min="1"
           value={quantite}
           onChange={(e) => setQuantite(e.target.value)}
+          className="tabular-nums"
           required
         />
       </div>
@@ -415,6 +645,7 @@ function ReplenishForm({ item, onClose, onDone }: ReplenishFormProps) {
           id="referenceFournisseur"
           value={referenceFournisseur}
           onChange={(e) => setReferenceFournisseur(e.target.value)}
+          placeholder="Ex. BL-2026-0412"
         />
       </div>
       <div className="flex flex-col gap-1.5">
@@ -438,10 +669,9 @@ interface ManualStockOutFormProps {
   onDone: () => void;
 }
 
-// CH-039/CH-052 (docs/execution/PLAN_FRONTEND_PARITE_ADMIN.md §2) — sortie
-// manuelle : réfection de chambre (roomId choisi), consommation minibar, ou
-// constat de perte/casse/péremption (roomId laissé sur « Aucune »). Motif
-// toujours obligatoire (BR-STK-003), même rigueur que ReplenishForm.
+// CH-039/CH-052 — sortie manuelle : réfection de chambre (roomId choisi),
+// consommation minibar, ou constat de perte/casse/péremption (roomId laissé
+// sur « Aucune »). Motif toujours obligatoire ≥ 10 caractères (BR-STK-003).
 function ManualStockOutForm({
   item,
   rooms,
@@ -454,15 +684,19 @@ function ManualStockOutForm({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const qtyNumber = Number(quantite);
+  const exceedsStock = qtyNumber > item.quantiteDisponible;
   const canSubmit = Boolean(
-    quantite && Number(quantite) > 0 && motif.length >= 10,
+    quantite && qtyNumber > 0 && !exceedsStock && motif.trim().length >= 10,
   );
   const submitDisabledReason =
-    !quantite || Number(quantite) <= 0
+    !quantite || qtyNumber <= 0
       ? 'Saisissez une quantité strictement positive'
-      : motif.length < 10
-        ? 'Saisissez un motif d’au moins 10 caractères'
-        : undefined;
+      : exceedsStock
+        ? `La quantité dépasse le disponible (${item.quantiteDisponible} ${item.uniteMesure})`
+        : motif.trim().length < 10
+          ? 'Saisissez un motif d’au moins 10 caractères'
+          : undefined;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -472,7 +706,7 @@ function ManualStockOutForm({
     try {
       await manualStockOut({
         stockItemId: item.id,
-        quantite: Number(quantite),
+        quantite: qtyNumber,
         motif,
         roomId: roomId === 'NONE' ? undefined : Number(roomId),
       });
@@ -496,8 +730,9 @@ function ManualStockOutForm({
         if (!next && !submitting) onClose();
       }}
       title={`Sortie manuelle — ${item.libelle}`}
+      description={`Disponible : ${item.quantiteDisponible} ${item.uniteMesure}`}
       onSubmit={handleSubmit}
-      submitLabel="Enregistrer"
+      submitLabel="Enregistrer la sortie"
       submitting={submitting}
       submittingLabel="Enregistrement…"
       submitDisabled={!canSubmit}
@@ -515,9 +750,10 @@ function ManualStockOutForm({
           max={item.quantiteDisponible}
           value={quantite}
           onChange={(e) => setQuantite(e.target.value)}
+          className="tabular-nums"
           required
         />
-        <span className="text-muted-foreground text-xs">
+        <span className="text-xs text-[#535C6E] tabular-nums">
           Disponible : {item.quantiteDisponible} {item.uniteMesure}
         </span>
       </div>
