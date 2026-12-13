@@ -3,6 +3,9 @@
 > [!IMPORTANT]
 > **Post-audit (10 phases, code réel vérifié) — lire en priorité :**
 > - **État réel du projet et de ses écarts** : [`governance/ETAT_ACTUEL_PROJET.md`](./governance/ETAT_ACTUEL_PROJET.md)
+> - **Verdict GO / NO-GO Lot 8B & Clôture Go-Live (2026-12-13)** : [`qa/lot8b-verdict-go-nogo.md`](./qa/lot8b-verdict-go-nogo.md)
+> - **Guide de Formation & Cahier de Recette Utilisateur (PDF 14 p.)** : [`formation/Guide_Recette_Utilisateur_MakarimPMS.pdf`](./formation/Guide_Recette_Utilisateur_MakarimPMS.pdf)
+> - **Charte Icône 3D / Favicon (hors documents PDF)** : [`design_icone_hotel_makarim.md`](./design_icone_hotel_makarim.md)
 > - **Rapports d'audit complets** : [`audits/README.md`](./audits/README.md)
 > - **Chantiers actionnables issus de l'audit** : [`governance/REGISTRE_CHANTIERS.md`](./governance/REGISTRE_CHANTIERS.md)
 > - **Écarts confirmés entre CE document et le code réel** : [`governance/ECARTS_DOC_VS_CODE.md`](./governance/ECARTS_DOC_VS_CODE.md)

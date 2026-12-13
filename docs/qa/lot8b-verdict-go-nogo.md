@@ -111,3 +111,16 @@
 ### Post-Go-Live immédiat (Lot 8C)
 1. **PR Dépendances (`MAJ-11`)** : mise à jour contrôlée des dépendances prod (`npm audit --omit=dev`) + passe E2E complète.
 2. **Durcissements mineurs (`MIN-01..20`)** : `CsrfGuard` `/auth/refresh`, longueur minimale JWT (`>= 32`), alignement Node 22 sur `backend/Dockerfile`, rotation logs Docker, `smoke-test.sh` / `restore-mysql.sh`.
+
+---
+
+## 6. Journal de clôture Go-Live (2026-12-13)
+
+| Étape | Statut | Preuve factuelle |
+| :--- | :---: | :--- |
+| **PR #133 CI + CodeQL** | **PASS (6/6)** | `CI/backend` (457/457 E2E), `CI/frontend` (447/447 Vitest), `CI/e2e-frontend` (9/9 Playwright), `CodeQL` (0 alerte critique) — mergée dans `main` (`504edf0`). |
+| **Réserve `MAJ-15` (Certbot VPS)** | **CLOS** | `sudo certbot renew --dry-run` réussi sur les 6 certificats (`hotelmakarim.cloud`, `pms.hotelmakarim.cloud`, etc.). |
+| **Sauvegarde pré-bascule** | **OK** | `pms_makarim_20261213T195558Z.sql.gz` (368K) & `pms_makarim_audit_20261213T195558Z.sql.gz` (24K). |
+| **Déploiement Production** | **SUCCESS** | Workflow `deploy.yml` Run `49157446109` (`build-and-push`, `deploy-attempt-1`, `promote-stable`, `deployment-result` tous verts). Prod active sur `https://hotelmakarim.cloud` + `https://api.hotelmakarim.cloud` (CORS `Access-Control-Allow-Origin: https://hotelmakarim.cloud` vérifié). |
+| **Environnement Test isolé** | **OK** | Instance séparée `/opt/MakarimPMS-test` (`makarimpms-test`, ports `8082`/`3001`/`3308`/`6381`, base MySQL dédiée) active sur `https://pms.hotelmakarim.cloud`. |
+| **Guide Formation & Recette PDF** | **LIVRÉ** | `docs/formation/Guide_Recette_Utilisateur_MakarimPMS.pdf` (14 pages A4 illustrées de captures réelles HD). |
