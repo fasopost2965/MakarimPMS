@@ -29,7 +29,7 @@ test('changement de chambre : aperçu tarifaire puis confirmation déplace bien 
   await gotoTab(page, 'checkin');
 
   // Check-in walk-in sur la chambre 202 (Double, LIBRE_PROPRE en seed).
-  await page.getByRole('button', { name: '+ Check-in walk-in' }).click();
+  await page.getByRole('button', { name: 'Check-in walk-in' }).click();
   await page.locator('#guest-nom').fill(guest.nom);
   await page.locator('#guest-prenom').fill(guest.prenom);
   await page.getByRole('button', { name: 'Continuer' }).click();
@@ -132,7 +132,7 @@ test('changement de chambre : capacité insuffisante bloque l’aperçu, jamais 
   await gotoTab(page, 'checkin');
 
   // Check-in walk-in à 2 occupants sur une chambre Double (204).
-  await page.getByRole('button', { name: '+ Check-in walk-in' }).click();
+  await page.getByRole('button', { name: 'Check-in walk-in' }).click();
   await page.locator('#guest-nom').fill(guest.nom);
   await page.locator('#guest-prenom').fill(guest.prenom);
   await page.getByRole('button', { name: 'Continuer' }).click();

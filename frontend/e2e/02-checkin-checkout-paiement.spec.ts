@@ -20,7 +20,7 @@ test('check-in walk-in, check-out bloqué sur solde impayé, débloqué après p
   await openAuthenticatedApp(page);
   await gotoTab(page, 'checkin');
 
-  await page.getByRole('button', { name: '+ Check-in walk-in' }).click();
+  await page.getByRole('button', { name: 'Check-in walk-in' }).click();
   await page.locator('#guest-nom').fill(guest.nom);
   await page.locator('#guest-prenom').fill(guest.prenom);
   await page.getByRole('button', { name: 'Continuer' }).click();
