@@ -141,7 +141,6 @@ describe('COMMERCIAL-001C — Ventilation TTC nuitée (e2e)', () => {
     });
     await prisma.room.deleteMany({ where: { roomTypeId } });
     await prisma.roomType.delete({ where: { id: roomTypeId } });
-    await prisma.taxRateConfig.deleteMany({ where: { type: 'TPT' } });
     await app.close();
   });
 
@@ -182,7 +181,7 @@ describe('COMMERCIAL-001C — Ventilation TTC nuitée (e2e)', () => {
       // ── Présence des 4 composantes ──────────────────────────────────────────
       const heb = principal.lignes.find((l) => l.type === 'HEBERGEMENT');
       const pd = principal.lignes.find(
-        (l) => l.type === 'EXTRA' && l.libelle.startsWith('PD'),
+        (l) => l.type === 'RESTAURANT' && l.libelle.startsWith('PD'),
       );
       const ts = principal.lignes.find(
         (l) => l.type === 'TAXE_SEJOUR' && l.libelle === 'TS',
@@ -301,7 +300,7 @@ describe('COMMERCIAL-001C — Ventilation TTC nuitée (e2e)', () => {
     // Les 4 libellés sont bien présents sur la facture ventilée
     const types = principal.lignes.map((l) => l.type);
     expect(types).toContain('HEBERGEMENT');
-    expect(types).toContain('EXTRA');
+    expect(types).toContain('RESTAURANT');
     expect(types).toContain('TAXE_SEJOUR');
 
     const libelles = principal.lignes.map((l) => l.libelle);
@@ -332,7 +331,7 @@ describe('COMMERCIAL-001C — Ventilation TTC nuitée (e2e)', () => {
     const stay = checkinRes.body as StayResponse;
     const principal = findFolioPrincipal(stay);
 
-    const hbLine = principal.lignes.find((l) => l.type === 'EXTRA');
+    const hbLine = principal.lignes.find((l) => l.type === 'RESTAURANT');
     expect(hbLine).toBeDefined();
     // 1 nuit × 2 occ × prixDemiPension(150) = 300
     expect(Number(hbLine!.montant)).toBe(300);

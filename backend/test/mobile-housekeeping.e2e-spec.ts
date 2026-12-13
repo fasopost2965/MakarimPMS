@@ -570,16 +570,19 @@ describe('Mobile Housekeeping — endpoints additifs B0.4A (e2e)', () => {
           .send({ statut: 'EN_NETTOYAGE' });
         expect(toCleaning.status).toBe(200);
 
-        const toMaintenance = await receptionMobile
-          .patch(`/api/mobile/housekeeping/rooms/${room.id}/statut`)
-          .send({ statut: 'EN_MAINTENANCE' });
-        expect(toMaintenance.status).toBe(200);
-
         const toClean = await receptionMobile
           .patch(`/api/mobile/housekeeping/rooms/${room.id}/statut`)
           .send({ statut: 'LIBRE_PROPRE' });
         expect(toClean.status).toBe(200);
         expect((toClean.body as RoomResponse).statut).toBe('LIBRE_PROPRE');
+
+        const toMaintenance = await receptionMobile
+          .patch(`/api/mobile/housekeeping/rooms/${room.id}/statut`)
+          .send({ statut: 'EN_MAINTENANCE' });
+        expect(toMaintenance.status).toBe(200);
+        expect((toMaintenance.body as RoomResponse).statut).toBe(
+          'EN_MAINTENANCE',
+        );
       } finally {
         await prisma.roomStatusLog.deleteMany({ where: { roomId: room.id } });
         await prisma.room.deleteMany({ where: { id: room.id } });

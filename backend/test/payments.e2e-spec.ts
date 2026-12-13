@@ -500,10 +500,18 @@ describe('Payments Module', () => {
   });
 
   describe('Permissions', () => {
-    it("la Réception n'a pas le droit d'enregistrer un règlement (payments:write)", async () => {
+    it("un rôle sans payments:write (Housekeeping) n'a pas le droit d'enregistrer un règlement", async () => {
       const ctx = await createStayWithFolio('rbac-write');
+      const housekeepingToken = await loginAs(
+        app.getHttpServer(),
+        'gouvernante',
+      );
+      const housekeepingClient = authedRequest(
+        app.getHttpServer(),
+        housekeepingToken,
+      );
 
-      const res = await receptionClient.post('/api/payments').send({
+      const res = await housekeepingClient.post('/api/payments').send({
         folioId: ctx.folio.id,
         moyen: MoyenPaiement.ESPECES,
         montant: '10.00',

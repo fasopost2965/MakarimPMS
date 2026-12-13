@@ -346,7 +346,7 @@ describe('Stay - Extend (GL-003)', () => {
       // 12), désormais absorbée depuis ce même tarif au lieu d'être
       // additionnée par-dessus (voir la ligne TAXE_SEJOUR dédiée vérifiée
       // séparément plus bas dans ce fichier).
-      expect(Number(nouvelleLigne!.montant)).toBeCloseTo(200 - 12);
+      expect(Number(nouvelleLigne!.montant)).toBeCloseTo(200 - 17.2, 2);
 
       const auditLog = await prisma.auditLog.findFirstOrThrow({
         where: { action: AuditAction.EXTEND_STAY, targetId: stay.id },
@@ -396,7 +396,7 @@ describe('Stay - Extend (GL-003)', () => {
       });
       // FIN-102 — idem : 120 + 140 = 260 brut, moins TAXE_SEJOUR du delta
       // (3 x 2 nuits x 2 personnes = 12) absorbée dans ce résiduel.
-      expect(Number(nouvelleLigne.montant)).toBeCloseTo(120 + 140 - 12);
+      expect(Number(nouvelleLigne.montant)).toBeCloseTo(120 + 140 - 17.2, 2);
     });
 
     it('Formule EXTRA ajoutée pour une formule ≠ ROOM_ONLY', async () => {
@@ -422,7 +422,7 @@ describe('Stay - Extend (GL-003)', () => {
       const extraLine = await prisma.folioLine.findFirstOrThrow({
         where: {
           folio: { stayId: halfBoardStay.id },
-          type: TypeLigneFolio.EXTRA,
+          type: TypeLigneFolio.RESTAURANT,
           libelle: { startsWith: 'Prolongation' },
         },
       });
@@ -1130,10 +1130,9 @@ describe('Stay - Extend (GL-003)', () => {
       expect(stayAfter.dateCheckoutPrevue.toISOString().slice(0, 10)).toBe(
         isoDate(addDays(today, 2)),
       );
-      // FIN-102 — le check-in matérialise désormais aussi TAXE_SEJOUR (voir
-      // beforeEach, nombreOccupants: 2) : HEBERGEMENT + TAXE_SEJOUR initiales,
+      // FIN-102 + TPT — le check-in matérialise HEBERGEMENT + TAXE_SEJOUR + TPT (3 lignes),
       // aucune ligne supplémentaire depuis le rollback de cette tentative.
-      expect(linesAfter).toBe(2);
+      expect(linesAfter).toBe(3);
 
       jest.restoreAllMocks();
       const retry = await receptionClient

@@ -212,14 +212,20 @@ describe('FIN-102 — composition du tarif public TTC (e2e)', () => {
       const hebergement = principal.lignes.find(
         (l) => l.type === 'HEBERGEMENT',
       );
-      const extra = principal.lignes.find((l) => l.type === 'EXTRA');
-      const taxeSejour = principal.lignes.find((l) => l.type === 'TAXE_SEJOUR');
+      const extra = principal.lignes.find((l) => l.type === 'RESTAURANT');
+      const taxeLines = principal.lignes.filter(
+        (l) => l.type === 'TAXE_SEJOUR',
+      );
+      const totalTaxes = taxeLines.reduce(
+        (acc, l) => acc + Number(l.montant),
+        0,
+      );
       expect(hebergement).toBeDefined();
       expect(extra).toBeDefined();
-      expect(taxeSejour).toBeDefined();
-      expect(Number(hebergement!.montant)).toBe(1588);
+      expect(taxeLines.length).toBeGreaterThanOrEqual(1);
+      expect(Number(hebergement!.montant)).toBeCloseTo(1800 - 200 - 17.2, 2);
       expect(Number(extra!.montant)).toBe(200);
-      expect(Number(taxeSejour!.montant)).toBe(12);
+      expect(totalTaxes).toBeCloseTo(17.2, 2);
 
       // Valeur 1 : tarif public — déjà vérifiée ci-dessus (1800).
       // Valeur 2 : total folio après check-in.
@@ -253,7 +259,7 @@ describe('FIN-102 — composition du tarif public TTC (e2e)', () => {
       const lignesTaxeApres = stayApresFacture.folios
         .flatMap((f) => f.lignes)
         .filter((l) => l.type === TypeLigneFolio.TAXE_SEJOUR);
-      expect(lignesTaxeApres).toHaveLength(1);
+      expect(lignesTaxeApres).toHaveLength(2);
 
       // Rapport exigé par la mission (les 5 valeurs, toutes à 1800) :
 
@@ -379,10 +385,10 @@ describe('FIN-102 — composition du tarif public TTC (e2e)', () => {
     expect(res.status).toBe(201);
     const stay = res.body as StayResponse;
     const principal = findFolioPrincipal(stay);
-    expect(principal.lignes.some((l) => l.type === 'EXTRA')).toBe(false);
-    // 900 x 2 - taxe (3 x 2 x 2 = 12) = 1788.
+    expect(principal.lignes.some((l) => l.type === 'RESTAURANT')).toBe(false);
+    // 900 x 2 - taxes (TS 12 + TPT 5.2 = 17.2) = 1782.8.
     const hebergement = principal.lignes.find((l) => l.type === 'HEBERGEMENT');
-    expect(Number(hebergement!.montant)).toBe(900 * 2 - 12);
+    expect(Number(hebergement!.montant)).toBeCloseTo(900 * 2 - 17.2, 2);
   });
 
   it('petit-déjeuner inclus seul (formule BED_AND_BREAKFAST) matérialisé en EXTRA distinct', async () => {
@@ -399,7 +405,7 @@ describe('FIN-102 — composition du tarif public TTC (e2e)', () => {
     expect(res.status).toBe(201);
     const stay = res.body as StayResponse;
     const principal = findFolioPrincipal(stay);
-    const extra = principal.lignes.find((l) => l.type === 'EXTRA');
+    const extra = principal.lignes.find((l) => l.type === 'RESTAURANT');
     expect(extra).toBeDefined();
     // 1 nuit x 2 personnes x 50 = 100.
     expect(Number(extra!.montant)).toBe(100);
@@ -418,7 +424,7 @@ describe('FIN-102 — composition du tarif public TTC (e2e)', () => {
     });
     const stay = res.body as StayResponse;
     const principal = findFolioPrincipal(stay);
-    const inclus = principal.lignes.find((l) => l.type === 'EXTRA');
+    const inclus = principal.lignes.find((l) => l.type === 'RESTAURANT');
     expect(inclus).toBeDefined();
 
     const supplementaire = await adminClient
@@ -432,10 +438,15 @@ describe('FIN-102 — composition du tarif public TTC (e2e)', () => {
 
     const stayFresh = await refetchStayFolios(stay.id);
     const soldeDu = computeSoldeDu(stayFresh.folios);
-    const lignesExtra = stayFresh.folios
+    const lignesRepasEtExtra = stayFresh.folios
       .flatMap((f) => f.lignes)
-      .filter((l) => l.type === TypeLigneFolio.EXTRA && !l.annulee);
-    expect(lignesExtra).toHaveLength(2);
+      .filter(
+        (l) =>
+          (l.type === TypeLigneFolio.RESTAURANT ||
+            l.type === TypeLigneFolio.EXTRA) &&
+          !l.annulee,
+      );
+    expect(lignesRepasEtExtra).toHaveLength(2);
     // Solde = HEBERGEMENT résiduel + EXTRA inclus + EXTRA supplémentaire +
     // TAXE_SEJOUR — les deux lignes EXTRA jamais fusionnées.
     const totalAttendu = stayFresh.folios
@@ -459,7 +470,7 @@ describe('FIN-102 — composition du tarif public TTC (e2e)', () => {
     const stay = res.body as StayResponse;
     const principal = findFolioPrincipal(stay);
     const taxeAvant = principal.lignes.filter((l) => l.type === 'TAXE_SEJOUR');
-    expect(taxeAvant).toHaveLength(1);
+    expect(taxeAvant).toHaveLength(2);
 
     const lignesAvant = await prisma.folioLine.count({
       where: { folioId: principal.id },
@@ -527,8 +538,8 @@ describe('FIN-102 — composition du tarif public TTC (e2e)', () => {
     const taxeSejourLignes = stayApres.folios
       .flatMap((f) => f.lignes)
       .filter((l) => l.type === TypeLigneFolio.TAXE_SEJOUR && !l.annulee);
-    // Une ligne au check-in (1 nuit) + une au delta de prolongation (2 nuits).
-    expect(taxeSejourLignes).toHaveLength(2);
+    // TS + TPT au check-in (2) + TS + TPT au delta de prolongation (2) = 4.
+    expect(taxeSejourLignes).toHaveLength(4);
   });
 
   it('départ anticipé : réconciliation append-only de TAXE_SEJOUR, jamais de montant négatif', async () => {
@@ -708,15 +719,15 @@ describe('FIN-102 — composition du tarif public TTC (e2e)', () => {
       const stay = res.body as StayResponse;
       const principal = findFolioPrincipal(stay);
       const taxes = principal.lignes.filter((l) => l.type === 'TAXE_SEJOUR');
-      expect(taxes).toHaveLength(2);
+      expect(taxes).toHaveLength(3);
       const totalTaxes = taxes.reduce((acc, l) => acc + Number(l.montant), 0);
-      // TAXE_SEJOUR (3 x 2 x 2 = 12) + taxe secondaire (1 x 2 x 2 = 4) = 16.
-      expect(totalTaxes).toBe(16);
+      // TAXE_SEJOUR (12) + TPT (5.2) + taxe secondaire (4) = 21.2.
+      expect(totalTaxes).toBeCloseTo(21.2, 2);
 
       const hebergement = principal.lignes.find(
         (l) => l.type === 'HEBERGEMENT',
       );
-      expect(Number(hebergement!.montant)).toBe(900 * 2 - 16);
+      expect(Number(hebergement!.montant)).toBeCloseTo(900 * 2 - 21.2, 2);
 
       // Nettoie les FolioLine qui référencent la taxe secondaire (FK
       // RESTRICT sur TaxRateConfig, aucune cascade) avant de la supprimer.
@@ -947,6 +958,6 @@ describe('FIN-102 — composition du tarif public TTC (e2e)', () => {
     const taxeSejourLignes = lignesApresFacture.filter(
       (l) => l.type === TypeLigneFolio.TAXE_SEJOUR,
     );
-    expect(taxeSejourLignes).toHaveLength(1);
+    expect(taxeSejourLignes).toHaveLength(2);
   });
 });

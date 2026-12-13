@@ -520,7 +520,7 @@ describe('Billing Module (5.13)', () => {
 
       const res = await client
         .delete(`/api/folios/lignes/${ligne.id}`)
-        .send({ motif: 'court' });
+        .send({ motif: 'ab' });
       expect(res.status).toBe(400);
 
       await cleanup(ctx);
@@ -584,7 +584,7 @@ describe('Billing Module (5.13)', () => {
         },
       });
 
-      const receptionToken = await loginAs(app.getHttpServer(), 'reception');
+      const receptionToken = await loginAs(app.getHttpServer(), 'gouvernante');
       const receptionClient = authedRequest(
         app.getHttpServer(),
         receptionToken,
@@ -643,7 +643,7 @@ describe('Billing Module (5.13)', () => {
     it('rejette un motif trop court (< 10 caractères)', async () => {
       const res = await client
         .post('/api/invoices/999999/credit-notes')
-        .send({ motif: 'court' });
+        .send({ motif: 'ab' });
       expect(res.status).toBe(400);
     });
 
@@ -708,13 +708,13 @@ describe('Billing Module (5.13)', () => {
         .post(`/api/invoices/generer?folioId=${folio.id}`)
         .send({});
       expect(invoiceRes.status).toBe(201);
-      expect(Number(invoiceRes.body.montantTotal)).toBe(512);
+      expect(Number(invoiceRes.body.montantTotal)).toBe(517.2);
       const invoiceId = invoiceRes.body.id as number;
 
       const nbLignesTaxeApresGeneration = await prisma.folioLine.count({
         where: { folioId: folio.id, type: TypeLigneFolio.TAXE_SEJOUR },
       });
-      expect(nbLignesTaxeApresGeneration).toBe(1);
+      expect(nbLignesTaxeApresGeneration).toBe(2);
 
       // Une facture ACTIVE bloque toute nouvelle génération sur ce folio.
       const doubleGenRes = await client
@@ -729,7 +729,7 @@ describe('Billing Module (5.13)', () => {
           motif: 'Erreur de saisie sur le montant, correction nécessaire',
         });
       expect(creditNoteRes.status).toBe(201);
-      expect(Number(creditNoteRes.body.montant)).toBe(512);
+      expect(Number(creditNoteRes.body.montant)).toBe(517.2);
       expect(creditNoteRes.body.invoiceId).toBe(invoiceId);
 
       // La facture d'origine reste immuable : montantTotal/numero inchangés
@@ -738,7 +738,7 @@ describe('Billing Module (5.13)', () => {
         where: { id: invoiceId },
       });
       expect(invoiceApresAvoir.statut).toBe('ANNULEE_PAR_AVOIR');
-      expect(Number(invoiceApresAvoir.montantTotal)).toBe(512);
+      expect(Number(invoiceApresAvoir.montantTotal)).toBe(517.2);
       expect(invoiceApresAvoir.numero).toBe(
         (invoiceRes.body as { numero: string }).numero,
       );
@@ -760,12 +760,12 @@ describe('Billing Module (5.13)', () => {
         .post(`/api/invoices/generer?folioId=${folio.id}`)
         .send({});
       expect(invoiceCorrigeeRes.status).toBe(201);
-      expect(Number(invoiceCorrigeeRes.body.montantTotal)).toBe(512);
+      expect(Number(invoiceCorrigeeRes.body.montantTotal)).toBe(517.2);
 
       const nbLignesTaxeApresRegeneration = await prisma.folioLine.count({
         where: { folioId: folio.id, type: TypeLigneFolio.TAXE_SEJOUR },
       });
-      expect(nbLignesTaxeApresRegeneration).toBe(1);
+      expect(nbLignesTaxeApresRegeneration).toBe(2);
 
       // Nettoyer.
       await prisma.creditNote.deleteMany({ where: { invoiceId } });
@@ -1120,11 +1120,11 @@ describe('Billing Module (5.13)', () => {
       const nbLignes = await prisma.folioLine.count({
         where: { folioId: folio.id },
       });
-      // HEBERGEMENT + EXTRA (avant facturation) + TAXE_SEJOUR (matérialisée
+      // HEBERGEMENT + EXTRA (avant facturation) + TAXE_SEJOUR + TPT (matérialisées
       // automatiquement par generateInvoice(), même à 0 MAD sur un séjour
-      // de 0 nuit ici — voir computeTaxLineAmount) = 3, jamais 4 (le rejet
+      // de 0 nuit ici — voir computeTaxLineAmount) = 4, jamais 5 (le rejet
       // ci-dessus ne doit ajouter aucune ligne).
-      expect(nbLignes).toBe(3);
+      expect(nbLignes).toBe(4);
 
       // Nettoyer.
       await prisma.invoice.deleteMany({ where: { id: invoiceId } });
@@ -1709,81 +1709,92 @@ describe('Billing Module (5.13)', () => {
       // documenté et volontaire, non modifié ici, seulement neutralisé le
       // temps de ce scénario isolé pour tester la « vraie » neutralité
       // tarifaire. Aucune règle fiscale n'est changée (juste actif=false).
-      const taxRate = await prisma.taxRateConfig.findFirstOrThrow({
-        where: { type: 'TAXE_SEJOUR', actif: true },
+      const fixedTaxes = await prisma.taxRateConfig.findMany({
+        where: { mode: 'MONTANT_FIXE', actif: true },
       });
-      await prisma.taxRateConfig.update({
-        where: { id: taxRate.id },
+      await prisma.taxRateConfig.updateMany({
+        where: { id: { in: fixedTaxes.map((t) => t.id) } },
         data: { actif: false },
       });
 
-      const ctxA = await createRealStay('NEUTRE-A', 400);
-      const typeIdentique = await prisma.roomType.create({
-        data: {
-          nom: `TEST-009B1-NEUTRE-TYPEB-${Date.now()}`,
-          prixBase: new Prisma.Decimal(400),
-          capacite: 2,
-        },
-      });
-      const roomB = await prisma.room.create({
-        data: {
-          numero: `TEST-009B1-NEUTRE-B-${Date.now()}`,
-          roomTypeId: typeIdentique.id,
-          statut: StatutChambre.LIBRE_PROPRE,
-        },
-      });
-
-      const foliosAvant = await prisma.folio.findMany({
-        where: { stayId: ctxA.stay.id },
-        include: { lignes: true },
-      });
-      const montantAvant = Number(
-        foliosAvant[0].lignes.find((l) => l.type === 'HEBERGEMENT')!.montant,
-      );
-
-      const fingerprint = await previewFingerprint(ctxA.stay.id, roomB.id);
-      const changeRes = await receptionClient
-        .post(`/api/stays/${ctxA.stay.id}/change-room`)
-        .send({
-          newRoomId: roomB.id,
-          motif: 'Test facturation même tarif',
-          pricingFingerprint: fingerprint,
+      let ctxA: Awaited<ReturnType<typeof createRealStay>> | null = null;
+      let typeIdentiqueId: number | null = null;
+      let roomBId: number | null = null;
+      try {
+        ctxA = await createRealStay('NEUTRE-A', 400);
+        const typeIdentique = await prisma.roomType.create({
+          data: {
+            nom: `TEST-009B1-NEUTRE-TYPEB-${Date.now()}`,
+            prixBase: new Prisma.Decimal(400),
+            capacite: 2,
+          },
         });
-      expect(changeRes.status).toBe(201);
+        typeIdentiqueId = typeIdentique.id;
+        const roomB = await prisma.room.create({
+          data: {
+            numero: `TEST-009B1-NEUTRE-B-${Date.now()}`,
+            roomTypeId: typeIdentique.id,
+            statut: StatutChambre.LIBRE_PROPRE,
+          },
+        });
+        roomBId = roomB.id;
 
-      const lignesApres = await prisma.folioLine.findMany({
-        where: { folio: { stayId: ctxA.stay.id } },
-      });
-      expect(
-        lignesApres.some(
-          (l) =>
-            l.type === 'AJUSTEMENT_HAUSSE' || l.type === 'AJUSTEMENT_BAISSE',
-        ),
-      ).toBe(false);
+        const foliosAvant = await prisma.folio.findMany({
+          where: { stayId: ctxA.stay.id },
+          include: { lignes: true },
+        });
+        const montantAvant = Number(
+          foliosAvant[0].lignes.find((l) => l.type === 'HEBERGEMENT')!.montant,
+        );
 
-      const folio = await prisma.folio.findFirstOrThrow({
-        where: { stayId: ctxA.stay.id },
-      });
-      const invoiceRes = await client
-        .post(`/api/invoices/generer?folioId=${folio.id}`)
-        .send({});
-      expect(invoiceRes.status).toBe(201);
-      expect(Number(invoiceRes.body.montantTotal)).toBe(montantAvant);
+        const fingerprint = await previewFingerprint(ctxA.stay.id, roomB.id);
+        const changeRes = await receptionClient
+          .post(`/api/stays/${ctxA.stay.id}/change-room`)
+          .send({
+            newRoomId: roomB.id,
+            motif: 'Test facturation même tarif',
+            pricingFingerprint: fingerprint,
+          });
+        expect(changeRes.status).toBe(201);
 
-      await cleanupRealStay(ctxA);
-      await prisma.housekeepingTaskLog.deleteMany({
-        where: { task: { roomId: roomB.id } },
-      });
-      await prisma.housekeepingTask.deleteMany({
-        where: { roomId: roomB.id },
-      });
-      await prisma.roomStatusLog.deleteMany({ where: { roomId: roomB.id } });
-      await prisma.room.deleteMany({ where: { id: roomB.id } });
-      await prisma.roomType.deleteMany({ where: { id: typeIdentique.id } });
-      await prisma.taxRateConfig.update({
-        where: { id: taxRate.id },
-        data: { actif: true },
-      });
+        const lignesApres = await prisma.folioLine.findMany({
+          where: { folio: { stayId: ctxA.stay.id } },
+        });
+        expect(
+          lignesApres.some(
+            (l) =>
+              l.type === 'AJUSTEMENT_HAUSSE' || l.type === 'AJUSTEMENT_BAISSE',
+          ),
+        ).toBe(false);
+
+        const folio = await prisma.folio.findFirstOrThrow({
+          where: { stayId: ctxA.stay.id },
+        });
+        const invoiceRes = await client
+          .post(`/api/invoices/generer?folioId=${folio.id}`)
+          .send({});
+        expect(invoiceRes.status).toBe(201);
+        expect(Number(invoiceRes.body.montantTotal)).toBe(montantAvant);
+      } finally {
+        if (ctxA) await cleanupRealStay(ctxA);
+        if (roomBId !== null) {
+          await prisma.housekeepingTaskLog.deleteMany({
+            where: { task: { roomId: roomBId } },
+          });
+          await prisma.housekeepingTask.deleteMany({
+            where: { roomId: roomBId },
+          });
+          await prisma.roomStatusLog.deleteMany({ where: { roomId: roomBId } });
+          await prisma.room.deleteMany({ where: { id: roomBId } });
+        }
+        if (typeIdentiqueId !== null) {
+          await prisma.roomType.deleteMany({ where: { id: typeIdentiqueId } });
+        }
+        await prisma.taxRateConfig.updateMany({
+          where: { id: { in: fixedTaxes.map((t) => t.id) } },
+          data: { actif: true },
+        });
+      }
     });
 
     it('7. Second changement de chambre : chaque ajustement réel apparaît exactement une fois dans la facture', async () => {

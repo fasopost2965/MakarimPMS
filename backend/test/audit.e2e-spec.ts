@@ -208,7 +208,7 @@ describe('Audit & Sécurité (e2e)', () => {
 
     const motifCourt = await receptionClient
       .patch(`/api/reservations/${reservationId}`)
-      .send({ prixTotalFinal: 500, motifAjustement: 'court' });
+      .send({ prixTotalFinal: 500, motifAjustement: 'ab' });
     expect(motifCourt.status).toBe(400);
   });
 

@@ -182,8 +182,10 @@ describe('Stay - Extension Deposit (GL-003B)', () => {
       });
     });
 
-    it('RBAC combiné : stay:extend sans payments:write (Réception) → 403, aucune écriture', async () => {
-      const res = await receptionClient
+    it('RBAC combiné : rôle sans payments:write (Housekeeping) → 403, aucune écriture', async () => {
+      const hkToken = await loginAs(app.getHttpServer(), 'gouvernante');
+      const hkClient = authedRequest(app.getHttpServer(), hkToken);
+      const res = await hkClient
         .post(`/api/stays/${stay.id}/extension-deposit`)
         .send({
           nouvelleDateCheckoutPrevue: isoDate(addDays(today, 4)),
