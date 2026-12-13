@@ -636,7 +636,7 @@ export function RestaurantPage() {
             />
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-[11px] font-semibold tracking-wider text-[#C29B59] uppercase">
+                <p className="text-[11px] font-semibold tracking-wider text-[#7B5E2A] uppercase">
                   Rapport journalier · {formatDateFr(reportDate)}
                 </p>
                 <p className="mt-1 text-xs text-[#FAF8F4]/80 tabular-nums">

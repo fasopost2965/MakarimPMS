@@ -18,8 +18,8 @@ name: Deploy
 # OPERATIONS_RUNBOOK.md §1.2) à côté, MySQL/Redis déjà démarrés au moins une fois.
 on:
   # Désactivé en bêta : plus aucun déploiement automatique après CI sur main.
-  # workflow_dispatch seul ; le job build-and-push est alors ignoré (il exige
-  # workflow_run). Réactiver après validation de la checklist go-live (J2).
+  # Déclenchement manuel uniquement via workflow_dispatch ; réactiver
+  # workflow_run après validation de la checklist go-live (J2).
   workflow_dispatch:
 
 concurrency:
@@ -562,7 +562,7 @@ jobs:
 
   deployment-result:
     needs: [build-and-push, prepare-deploy-state-1, prepare-deploy-state-2, deploy-attempt-1, deploy-attempt-2, rollback, promote-stable]
-    if: ${{ always() && github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ always() && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success') }}
     runs-on: ubuntu-latest
     steps:
       - name: Conclure explicitement le déploiement

@@ -3,10 +3,9 @@ import { Prisma, TypeLigneFolio } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ParametersService } from '../parameters/parameters.service';
 import { calculerVentilationFiscale } from './utils/ventilation-fiscale.util';
-import { toCsv } from './utils/csv.util';
+import { buildSanitizedCsv } from '../../common/utils/csv-sanitize.util';
 import {
   buildCashierControl,
-  buildDgiExportCsv,
   buildMainCourante,
   buildRestaurantPrep,
 } from './utils/operational-reports.util';
@@ -59,7 +58,7 @@ export class FinancialReportingService {
       orderBy: { createdAt: 'asc' },
     });
 
-    return toCsv(
+    return buildSanitizedCsv(
       [
         'date',
         'folioId',
@@ -265,7 +264,8 @@ export class FinancialReportingService {
         cashierName: p.user?.nom ?? 'Système / Non attribué',
         cashierEmail: p.user?.email ?? null,
         roomNumero: p.folio.stay.room.numero,
-        guestName: `${p.folio.stay.guest.prenom} ${p.folio.stay.guest.nom}`.trim(),
+        guestName:
+          `${p.folio.stay.guest.prenom} ${p.folio.stay.guest.nom}`.trim(),
         invoiceNumero: p.invoice?.numero ?? null,
       })),
     );
@@ -334,7 +334,24 @@ export class FinancialReportingService {
       orderBy: { createdAt: 'asc' },
     });
 
-    return buildDgiExportCsv(
+    return buildSanitizedCsv(
+      [
+        'Date',
+        'NumeroFacture',
+        'Statut',
+        'TypeFacture',
+        'Consolidee',
+        'ClientOuSociete',
+        'ICEClient',
+        'Chambre',
+        'TotalHT',
+        'TVA10',
+        'TVA20',
+        'TaxesStatutaires',
+        'TotalTTC',
+        'ModePaiement',
+        'DateEcheance',
+      ],
       invoices.map((inv) => {
         const company = inv.company ?? inv.folio.company;
         const guest = inv.folio.stay.guest;
@@ -348,23 +365,23 @@ export class FinancialReportingService {
               ? 'EN_COMPTE'
               : 'NON_REGLE';
 
-        return {
-          dateEmission: inv.createdAt,
-          numero: inv.numero,
-          statut: inv.statut,
-          typeFacture: inv.typeFacture,
-          estConsolidee: inv.estConsolidee,
+        return [
+          inv.createdAt.toISOString().slice(0, 10),
+          inv.numero,
+          inv.statut,
+          inv.typeFacture,
+          inv.estConsolidee ? 'OUI' : 'NON',
           clientOuSociete,
-          clientIce: inv.clientIce ?? company?.ice ?? null,
-          chambre: inv.estConsolidee ? 'CONSOLIDEE' : inv.folio.stay.room.numero,
-          totalHt: Number(inv.totalHt),
-          totalTva10: Number(inv.totalTva10),
-          totalTva20: Number(inv.totalTva20),
-          totalTaxes: Number(inv.totalTaxes),
-          montantTotal: Number(inv.montantTotal),
+          inv.clientIce ?? company?.ice ?? '',
+          inv.estConsolidee ? 'CONSOLIDEE' : inv.folio.stay.room.numero,
+          Number(inv.totalHt).toFixed(2),
+          Number(inv.totalTva10).toFixed(2),
+          Number(inv.totalTva20).toFixed(2),
+          Number(inv.totalTaxes).toFixed(2),
+          Number(inv.montantTotal).toFixed(2),
           modePaiement,
-          dateEcheance: inv.dateEcheance,
-        };
+          inv.dateEcheance ? inv.dateEcheance.toISOString().slice(0, 10) : '',
+        ];
       }),
     );
   }

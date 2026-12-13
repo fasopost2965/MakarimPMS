@@ -422,7 +422,7 @@ export function ReportingChartsSection({
               <span className="block text-[10px] font-semibold tracking-wide text-[#535C6E] uppercase">
                 ADR moy.
               </span>
-              <span className="text-sm font-semibold text-[#C29B59] tabular-nums">
+              <span className="text-sm font-semibold text-[#7B5E2A] tabular-nums">
                 {formatMadCompact(yieldSummary.avgAdr)}
               </span>
             </div>

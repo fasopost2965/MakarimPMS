@@ -151,15 +151,16 @@ export class AuthController {
     return this.authService.rolesActifs();
   }
 
-  // Handoff design final, lot 6 — matrice RBAC en lecture seule (écran
-  // Paramètres). Réutilise `parameters:read` (même convention que
-  // channel-manager mappings, RD-024) : configuration exceptionnelle
-  // réservée à l'Administrateur, pas une opération métier quotidienne.
+  // Lot 8B-3 (SEC-001) — matrice RBAC et liste des comptes utilisateurs
+  // strictement réservées à l'Administrateur (`parameters:write`, même
+  // permission que la création/modification d'utilisateurs et de rôles),
+  // afin d'éviter le sur-privilège de Réception/Comptable qui disposent de
+  // `parameters:read` pour lire la configuration hôtel/TVA.
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Matrice RBAC (rôles × modules × actions + catalogue permissions)',
   })
-  @RequirePermission('parameters', 'read')
+  @RequirePermission('parameters', 'write')
   @Get('rbac-matrix')
   rbacMatrix() {
     return this.authService.getRbacMatrix();
@@ -169,7 +170,7 @@ export class AuthController {
   @ApiOperation({
     summary: 'Liste les comptes utilisateurs (sans hash de mot de passe)',
   })
-  @RequirePermission('parameters', 'read')
+  @RequirePermission('parameters', 'write')
   @Get('users')
   listUsers() {
     return this.authService.listUsers();

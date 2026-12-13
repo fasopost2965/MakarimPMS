@@ -249,6 +249,7 @@ export async function apiRequestBlob(
   path: string,
   filename: string,
   options?: { silent?: boolean },
+  _retried = false,
 ): Promise<void> {
   const silent = options?.silent ?? false;
   let res: Response;
@@ -265,6 +266,23 @@ export async function apiRequestBlob(
     throw error;
   }
 
+  if (res.status === 401 && !_retried) {
+    refreshPromise ??= refreshAccessToken().finally(() => {
+      refreshPromise = null;
+    });
+    const refreshed = await refreshPromise;
+    if (refreshed) {
+      return apiRequestBlob(path, filename, options, true);
+    }
+    clearLoggedInHint();
+    authFailureListener?.();
+    const expiredMessage = 'Session expirée, veuillez vous reconnecter.';
+    if (!silent) {
+      notifyApiError(401, expiredMessage, path);
+    }
+    throw new Error(expiredMessage);
+  }
+
   if (!res.ok) {
     const apiError = await parseErrorBody(res);
     if (!silent) {
@@ -279,5 +297,5 @@ export async function apiRequestBlob(
   link.href = url;
   link.download = filename;
   link.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

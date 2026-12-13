@@ -167,7 +167,7 @@ export function GlobalSearch({
             if (!cancelled) setGuests([]);
           });
       }
-      if (can('companies:read')) {
+      if (can('guests:read')) {
         void searchCompanies(trimmed)
           .then((r) => {
             if (!cancelled) setCompanies(r.slice(0, 5));

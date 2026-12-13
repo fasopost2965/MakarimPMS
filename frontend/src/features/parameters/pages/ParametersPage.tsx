@@ -149,7 +149,7 @@ export function ParametersPage({
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-2">
             <span className="h-0.5 w-6 rounded-full bg-[#C29B59]" />
-            <span className="text-[11px] font-bold tracking-[0.14em] text-[#C29B59] uppercase">
+            <span className="text-[11px] font-bold tracking-[0.14em] text-[#7B5E2A] uppercase">
               Administration &amp; Gouvernance
             </span>
           </div>

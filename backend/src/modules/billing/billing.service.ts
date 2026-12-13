@@ -220,19 +220,60 @@ export class BillingService {
   // marge par calculateInvoiceTotal (les montants HEBERGEMENT/EXTRA/
   // RESTAURANT sont déjà TTC dès leur écriture) — elles restent exclues de
   // cette injection de FolioLine, il ne s'agit jamais d'une charge propre.
-  // Lot B1 — allocation atomique du prochain numéro séquentiel dans
-  // InvoiceSequence (verrouillage SELECT ... FOR UPDATE sur la ligne de scope,
-  // zéro collision concurrente, supprime generateInvoiceNumber(0)).
+  // Lot B1 + Lot 8B-2 (BLK-02) — allocation atomique du prochain numéro
+  // séquentiel dans InvoiceSequence (verrouillage SELECT ... FOR UPDATE sur la
+  // ligne de scope, zéro collision concurrente). Si la ligne InvoiceSequence
+  // n'existe pas encore pour ce scope, on initialise lastNumber au maximum déjà
+  // présent dans Invoice pour ce préfixe/format (garde runtime en complément du
+  // backfill migration).
   private async allocateInvoiceNumber(
     tx: Prisma.TransactionClient,
     format: string,
     now: Date = new Date(),
   ): Promise<string> {
     const scope = getInvoiceSequenceScope(format, now);
-    await tx.$executeRaw`
-      INSERT IGNORE INTO InvoiceSequence (scope, lastNumber, updatedAt)
-      VALUES (${scope}, 0, NOW(3))
-    `;
+    const existingSeq = await tx.invoiceSequence.findUnique({
+      where: { scope },
+      select: { scope: true },
+    });
+
+    if (!existingSeq) {
+      let maxExisting = 0;
+      if (scope.startsWith('FAC-')) {
+        const prefix = `${scope}-`;
+        const existingInvoices = await tx.invoice.findMany({
+          where: { numero: { startsWith: prefix } },
+          select: { numero: true },
+        });
+        for (const inv of existingInvoices) {
+          const suffix = inv.numero.slice(prefix.length);
+          const parsed = /^\d+$/.test(suffix) ? Number.parseInt(suffix, 10) : 0;
+          if (parsed > maxExisting) {
+            maxExisting = parsed;
+          }
+        }
+      } else if (scope.startsWith('YY-')) {
+        const yy = scope.slice('YY-'.length);
+        const suffix = `/${yy}`;
+        const existingInvoices = await tx.invoice.findMany({
+          where: { numero: { endsWith: suffix } },
+          select: { numero: true },
+        });
+        for (const inv of existingInvoices) {
+          const head = inv.numero.slice(0, inv.numero.length - suffix.length);
+          const parsed = /^\d+$/.test(head) ? Number.parseInt(head, 10) : 0;
+          if (parsed > maxExisting) {
+            maxExisting = parsed;
+          }
+        }
+      }
+
+      await tx.$executeRaw`
+        INSERT IGNORE INTO InvoiceSequence (scope, lastNumber, updatedAt)
+        VALUES (${scope}, ${maxExisting}, NOW(3))
+      `;
+    }
+
     const rows = await tx.$queryRaw<Array<{ lastNumber: number }>>`
       SELECT lastNumber FROM InvoiceSequence WHERE scope = ${scope} FOR UPDATE
     `;
@@ -246,6 +287,15 @@ export class BillingService {
 
   async generateInvoice(folioId: number, dto?: GenerateInvoiceDto) {
     return this.prisma.$transaction(async (tx) => {
+      // Lot 8B-2 (BLK-03) — verrou pessimiste sur le Folio avant toute lecture
+      // des factures EMISE pour empêcher la double facturation DGI concurrente.
+      const lockedFolio = await tx.$queryRaw<Array<{ id: number }>>`
+        SELECT id FROM Folio WHERE id = ${folioId} FOR UPDATE
+      `;
+      if (lockedFolio.length === 0) {
+        throw new NotFoundException(`Folio ${folioId} introuvable.`);
+      }
+
       const folio = await tx.folio.findUnique({
         where: { id: folioId },
         include: {
@@ -416,7 +466,7 @@ export class BillingService {
     options?: { typeFacture?: TypeFacture; notes?: string },
     userId?: number,
   ) {
-    const uniqueFolioIds = [...new Set(folioIds)];
+    const uniqueFolioIds = [...new Set(folioIds)].sort((a, b) => a - b);
     if (uniqueFolioIds.length === 0) {
       throw new ConflictException(
         'Sélectionnez au moins un folio à consolider.',
@@ -430,6 +480,16 @@ export class BillingService {
       if (!company) {
         throw new NotFoundException(`Entreprise ${companyId} introuvable.`);
       }
+
+      // Lot 8B-2 (BLK-03) — verrou pessimiste sur les Folios triés par ID
+      // croissant (ordre déterministe anti-deadlock) avant le contrôle des
+      // factures EMISE.
+      await tx.$queryRaw<Array<{ id: number }>>`
+        SELECT id FROM Folio
+        WHERE id IN (${Prisma.join(uniqueFolioIds)})
+        ORDER BY id ASC
+        FOR UPDATE
+      `;
 
       const folios = await tx.folio.findMany({
         where: { id: { in: uniqueFolioIds } },
@@ -788,7 +848,10 @@ export class BillingService {
         folio: {
           include: {
             lignes: true,
-            payments: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' } },
+            payments: {
+              where: { deletedAt: null },
+              orderBy: { createdAt: 'asc' },
+            },
             stay: {
               include: { guest: true, room: { include: { roomType: true } } },
             },
@@ -799,7 +862,10 @@ export class BillingService {
             folio: {
               include: {
                 lignes: true,
-                payments: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' } },
+                payments: {
+                  where: { deletedAt: null },
+                  orderBy: { createdAt: 'asc' },
+                },
                 stay: {
                   include: {
                     guest: true,
@@ -825,7 +891,8 @@ export class BillingService {
           const stay = link.folio.stay;
           const prefix = `[Ch. ${stay.room.numero} · ${stay.guest.nom}] `;
           return link.folio.lignes.map((l) => ({
-            libelle: l.type === 'PAIEMENT' ? l.libelle : `${prefix}${l.libelle}`,
+            libelle:
+              l.type === 'PAIEMENT' ? l.libelle : `${prefix}${l.libelle}`,
             montant: l.montant.toString(),
             tauxTva: l.tauxTva.toString(),
             annulee: l.annulee,
@@ -1060,7 +1127,9 @@ export class BillingService {
           where: { id: dto.companyId },
         });
         if (!company) {
-          throw new NotFoundException(`Entreprise ${dto.companyId} introuvable.`);
+          throw new NotFoundException(
+            `Entreprise ${dto.companyId} introuvable.`,
+          );
         }
       }
 
@@ -1119,7 +1188,9 @@ export class BillingService {
       ]);
 
       if (!source) {
-        throw new NotFoundException(`Folio source ${sourceFolioId} introuvable.`);
+        throw new NotFoundException(
+          `Folio source ${sourceFolioId} introuvable.`,
+        );
       }
       if (!target) {
         throw new NotFoundException(

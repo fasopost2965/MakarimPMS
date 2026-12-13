@@ -313,7 +313,7 @@ export function GuestsPage({
       {/* En-tête Palace */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-0.5">
-          <span className="text-[11px] font-semibold tracking-[0.14em] text-[#C29B59] uppercase">
+          <span className="text-[11px] font-semibold tracking-[0.14em] text-[#7B5E2A] uppercase">
             Répertoire Clients · Relation &amp; Fidélité
           </span>
           <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#141C2F]">

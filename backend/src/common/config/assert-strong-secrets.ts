@@ -32,6 +32,41 @@ export function assertStrongSecrets(): void {
         `injecte-le via un gestionnaire de secrets réel.`,
     );
   }
+
+  // MAJ-14 — vérifier que FRONTEND_URL est explicitement configuré en
+  // production et ne pointe jamais vers localhost (sinon CORS bloque 100 % des
+  // requêtes du domaine public).
+  const rawFrontendUrl = process.env.FRONTEND_URL?.trim();
+  if (!rawFrontendUrl) {
+    throw new Error(
+      `Démarrage refusé (NODE_ENV=production) : FRONTEND_URL doit être défini ` +
+        `(ex. https://pms.hotelmakarim.cloud).`,
+    );
+  }
+
+  let parsedFrontendUrl: URL;
+  try {
+    parsedFrontendUrl = new URL(rawFrontendUrl);
+  } catch {
+    throw new Error(
+      `Démarrage refusé (NODE_ENV=production) : FRONTEND_URL est invalide ` +
+        `("${rawFrontendUrl}").`,
+    );
+  }
+
+  const host = parsedFrontendUrl.hostname.toLowerCase();
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host === '127.0.0.1' ||
+    host === '::1' ||
+    host === '[::1]'
+  ) {
+    throw new Error(
+      `Démarrage refusé (NODE_ENV=production) : FRONTEND_URL ne peut pas ` +
+        `pointer vers localhost ("${rawFrontendUrl}").`,
+    );
+  }
 }
 
 // CH-004 — contrairement aux secrets JWT ci-dessus (n'importe quelle chaîne

@@ -483,7 +483,7 @@ export function HousekeepingPage({
                 aria-hidden="true"
                 className="h-0.5 w-6 rounded-full bg-[#C29B59]"
               />
-              <p className="text-[11px] font-semibold tracking-widest text-[#C29B59] uppercase">
+              <p className="text-[11px] font-semibold tracking-widest text-[#7B5E2A] uppercase">
                 Exploitation hôtel · Gouvernance
               </p>
             </div>

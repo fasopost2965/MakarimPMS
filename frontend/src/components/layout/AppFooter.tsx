@@ -4,7 +4,7 @@ export function AppFooter() {
   return (
     <footer
       data-slot="app-footer"
-      className="mt-8 border-t border-[#E6E0D4] bg-[#FAF8F4] px-6 py-4"
+      className="mt-8 border-t border-[#E6E0D4] bg-[#FAF8F4] px-6 py-4 print:hidden"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#535C6E]">
         <div className="flex items-center gap-2">
@@ -20,7 +20,7 @@ export function AppFooter() {
           </span>
           <span>MakarimPMS</span>
         </div>
-        <p className="text-[11px] text-[#7A8294] tabular-nums">
+        <p className="text-[11px] text-[#535C6E] tabular-nums">
           © {year} Hôtel Makarim — Exploitation Palace
         </p>
       </div>

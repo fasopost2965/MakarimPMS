@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Get,
   Header,
@@ -103,11 +104,24 @@ export class ReportingController {
     @Query('date') date: string,
     @Res({ passthrough: true }) res: Response,
   ) {
+    // Lot 8B-3 (SEC-009) — validation stricte YYYY-MM-DD avant toute
+    // interpolation dans Content-Disposition (prévention d'injection d'en-tête).
+    if (
+      typeof date !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      Number.isNaN(Date.parse(`${date}T00:00:00.000Z`)) ||
+      new Date(`${date}T00:00:00.000Z`).toISOString().slice(0, 10) !== date
+    ) {
+      throw new BadRequestException(
+        'Le paramètre date est obligatoire et doit respecter le format YYYY-MM-DD.',
+      );
+    }
+    const csv = await this.policeReportService.exportDailyReportCsv(date);
     res.setHeader(
       'Content-Disposition',
       `attachment; filename="rapport-police-${date}.csv"`,
     );
-    return this.policeReportService.exportDailyReportCsv(date);
+    return csv;
   }
 
   // Registre légal complet (PoliceRecord, obligation DGSN) sur une plage de

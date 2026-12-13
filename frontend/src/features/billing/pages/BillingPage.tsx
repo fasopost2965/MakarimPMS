@@ -148,7 +148,7 @@ export function BillingPage({
         {/* En-tête Palace 5* */}
         <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E6E0D4] pb-4">
           <div className="flex min-w-0 flex-col gap-1">
-            <span className="inline-flex items-center gap-2 text-[11px] font-semibold tracking-[0.14em] text-[#C29B59] uppercase">
+            <span className="inline-flex items-center gap-2 text-[11px] font-semibold tracking-[0.14em] text-[#7B5E2A] uppercase">
               <span className="h-0.5 w-5 rounded-full bg-[#C29B59]" />
               Finance &amp; Trésorerie · Makarim Palace
             </span>

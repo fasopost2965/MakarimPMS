@@ -150,7 +150,7 @@ describe('GlobalSearch (Portal + raccourcis clavier + deep-link)', () => {
 
     render(
       <GlobalSearch
-        permissions={['reservations:read', 'guests:read', 'companies:read']}
+        permissions={['reservations:read', 'guests:read']}
         onNavigate={onNavigate}
         onNavigateIntent={onNavigateIntent}
       />,

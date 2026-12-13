@@ -375,7 +375,7 @@ export function ReportingPage() {
               className="h-0.5 w-6 rounded-full bg-[#C29B59]"
               aria-hidden="true"
             />
-            <span className="text-[11px] font-semibold tracking-widest text-[#C29B59] uppercase">
+            <span className="text-[11px] font-semibold tracking-widest text-[#7B5E2A] uppercase">
               Direction financière &amp; exploitation
             </span>
           </div>

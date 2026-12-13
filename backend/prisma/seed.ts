@@ -691,7 +691,9 @@ async function main() {
         'billing:read',
         'billing:write',
         'billing:send',
-        'reporting:read',
+        // Lot 8B-3 (SEC-002) — `reporting:read` retiré de Réception (réservé
+        // Direction/Administrateur + Comptable). La réception conserve l'accès
+        // à sa vue personnelle `GET /reporting/agent-activity/me` (@AuthenticatedOnly).
         'parameters:read',
         'notifications:read',
         'rooms:read',

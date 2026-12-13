@@ -212,7 +212,7 @@ export function PurchaseOrdersPage() {
       {/* En-tête Palace */}
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E6E0D4] pb-4">
         <div className="flex flex-col gap-1">
-          <span className="text-[11px] font-semibold tracking-[0.14em] text-[#C29B59] uppercase">
+          <span className="text-[11px] font-semibold tracking-[0.14em] text-[#7B5E2A] uppercase">
             Achats &amp; Approvisionnement
           </span>
           <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#1E2D6B]">

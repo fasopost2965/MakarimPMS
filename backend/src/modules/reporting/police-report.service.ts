@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { TypeOccupant } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { sanitizeCsvCell } from '../../common/utils/csv-sanitize.util';
 
 type CsvCell = string | number | boolean | null | undefined;
 
@@ -11,18 +12,10 @@ const TYPE_PIECE_LABEL: Record<string, string> = {
   AUTRE: 'Autre',
 };
 
-function escapeExcelCsvCell(value: CsvCell): string {
-  const str = value == null ? '' : String(value);
-  if (/[";\r\n]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
-}
-
 function toExcelCsv(headers: string[], rows: Array<Array<CsvCell>>): string {
-  const lines = [headers.map(escapeExcelCsvCell).join(';')];
+  const lines = [headers.map(sanitizeCsvCell).join(';')];
   for (const row of rows) {
-    lines.push(row.map(escapeExcelCsvCell).join(';'));
+    lines.push(row.map(sanitizeCsvCell).join(';'));
   }
   return `\uFEFF${lines.join('\r\n')}`;
 }

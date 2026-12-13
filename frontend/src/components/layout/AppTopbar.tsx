@@ -96,7 +96,7 @@ export function AppTopbar({
   }, [windowsMenuOpen, updateMenuCoords]);
 
   return (
-    <header className="bg-[#FAF8F4]/95 border-[#E6E0D4] flex h-16 shrink-0 items-center justify-between gap-3 border-b px-4 backdrop-blur-sm sm:px-6">
+    <header className="bg-[#FAF8F4]/95 border-[#E6E0D4] flex h-16 shrink-0 items-center justify-between gap-3 border-b px-4 backdrop-blur-sm sm:px-6 print:hidden">
       <div className="flex min-w-0 items-center gap-2.5">
         <Button
           type="button"
@@ -126,7 +126,7 @@ export function AppTopbar({
         )}
         <div className="min-w-0">
           {categoryLabel && (
-            <p className="text-[#8C7242] hidden truncate text-[10.5px] leading-3 font-semibold tracking-[0.06em] uppercase sm:block">
+            <p className="text-[#7B5E2A] hidden truncate text-[10.5px] leading-3 font-semibold tracking-[0.06em] uppercase sm:block">
               {categoryLabel}
             </p>
           )}

@@ -14,7 +14,6 @@ import {
   StatutGroupe,
   StatutSejour,
   TypeLigneFolio,
-  TypeOccupant,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { getNightsBetween } from '../reservations/utils/nights';
@@ -59,7 +58,10 @@ const GROUP_DETAIL_INCLUDE = {
             ],
           },
           folios: {
-            orderBy: [{ numero: 'asc' as const }, { createdAt: 'asc' as const }],
+            orderBy: [
+              { numero: 'asc' as const },
+              { createdAt: 'asc' as const },
+            ],
             include: {
               lignes: { orderBy: { createdAt: 'asc' as const } },
               invoices: { orderBy: { createdAt: 'desc' as const } },
@@ -128,9 +130,7 @@ export class GroupsService {
         if (a.stay?.folios?.length) {
           const stayTotal = a.stay.folios.reduce(
             (fAcc, f) =>
-              fAcc.add(
-                calculateInvoiceTotal(f.lignes as unknown as any[]),
-              ),
+              fAcc.add(calculateInvoiceTotal(f.lignes as unknown as any[])),
             new Prisma.Decimal(0),
           );
           return acc.add(stayTotal);
@@ -178,7 +178,9 @@ export class GroupsService {
     const numNights = Math.max(1, nights.length);
 
     // Chambres disponibles pour le sélecteur d'attribution du rooming list
-    const roomTypeIds = [...new Set(group.allocations.map((a) => a.roomTypeId))];
+    const roomTypeIds = [
+      ...new Set(group.allocations.map((a) => a.roomTypeId)),
+    ];
     const [allRooms, busyNights] = await Promise.all([
       this.prisma.room.findMany({
         where: {
@@ -200,7 +202,9 @@ export class GroupsService {
     ]);
 
     const groupStayIds = new Set(
-      group.allocations.map((a) => a.stayId).filter((s): s is number => s != null),
+      group.allocations
+        .map((a) => a.stayId)
+        .filter((s): s is number => s != null),
     );
     const busyRoomIds = new Set(
       busyNights
@@ -234,9 +238,7 @@ export class GroupsService {
     for (const a of actives) {
       if (a.stay?.folios?.length) {
         for (const f of a.stay.folios) {
-          totalMontant = totalMontant.add(
-            calculateInvoiceTotal(f.lignes as unknown as any[]),
-          );
+          totalMontant = totalMontant.add(calculateInvoiceTotal(f.lignes));
           const s = computeSoldeDu([f]);
           if (s.gt(0)) soldeRestant = soldeRestant.add(s);
           if (!consolidatedInvoice) {
@@ -290,7 +292,9 @@ export class GroupsService {
     }
     const nights = getNightsBetween(dateArrivee, dateDepart);
     if (nights.length === 0) {
-      throw new BadRequestException('Le séjour doit comporter au moins 1 nuit.');
+      throw new BadRequestException(
+        'Le séjour doit comporter au moins 1 nuit.',
+      );
     }
 
     if (dto.companyId) {
@@ -298,7 +302,9 @@ export class GroupsService {
         where: { id: dto.companyId },
       });
       if (!company) {
-        throw new NotFoundException(`Entreprise #${dto.companyId} introuvable.`);
+        throw new NotFoundException(
+          `Entreprise #${dto.companyId} introuvable.`,
+        );
       }
     }
 
@@ -318,7 +324,9 @@ export class GroupsService {
     const roomTypeMap = new Map(roomTypes.map((rt) => [rt.id, rt]));
     for (const rtId of roomTypeIds) {
       if (!roomTypeMap.has(rtId)) {
-        throw new NotFoundException(`Catégorie de chambre #${rtId} introuvable.`);
+        throw new NotFoundException(
+          `Catégorie de chambre #${rtId} introuvable.`,
+        );
       }
     }
 
@@ -550,151 +558,170 @@ export class GroupsService {
   }
 
   async checkInGroup(id: number, dto: GroupCheckinDto, userId?: number) {
-    const group = await this.prisma.groupBooking.findUnique({
-      where: { id },
-      include: {
-        allocations: {
-          orderBy: { id: 'asc' },
-          include: { roomType: true, room: true },
-        },
-      },
-    });
-    if (!group) {
-      throw new NotFoundException(`Dossier groupe #${id} introuvable.`);
-    }
-    if (
-      group.statut === StatutGroupe.ANNULE ||
-      group.statut === StatutGroupe.CLOTURE
-    ) {
-      throw new ConflictException(
-        `Check-in impossible sur un groupe au statut ${group.statut}.`,
-      );
-    }
-
-    const selectedSet = dto.allocationIds?.length
-      ? new Set(dto.allocationIds)
-      : null;
-
-    const candidates = group.allocations.filter((a) => {
-      if (a.exclu || a.stayId !== null) return false;
-      if (selectedSet && !selectedSet.has(a.id)) return false;
-      return true;
-    });
-
-    if (candidates.length === 0) {
-      throw new ConflictException(
-        'Aucune chambre éligible à enregistrer en check-in.',
-      );
-    }
-
-    // Date de départ prévue (au moins demain si dateDepart est aujourd'hui ou passée)
-    const today = new Date();
-    today.setUTCHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
-    const effectiveCheckout =
-      group.dateDepart > today ? group.dateDepart : tomorrow;
-
-    const usedRoomIds = new Set<number>();
-    let checkedInCount = 0;
-    const errors: Array<{ allocationId: number; message: string }> = [];
-
-    for (const alloc of candidates) {
-      try {
-        let targetRoomId = alloc.roomId;
-        if (!targetRoomId) {
-          // Auto-assignation d'une chambre disponible de la catégorie demandée
-          const nights = getNightsBetween(today, effectiveCheckout);
-          const busy = await this.prisma.roomNight.findMany({
-            where: { date: { in: nights } },
-            select: { roomId: true },
-          });
-          const busyIds = new Set(busy.map((b) => b.roomId));
-          const freeRoom = await this.prisma.room.findFirst({
-            where: {
-              roomTypeId: alloc.roomTypeId,
-              deletedAt: null,
-              statut: StatutChambre.LIBRE_PROPRE,
-              id: { notIn: [...busyIds, ...usedRoomIds] },
-            },
-            orderBy: { numero: 'asc' },
-          });
-          if (!freeRoom) {
-            throw new ConflictException(
-              `Aucune chambre ${alloc.roomType.nom} disponible pour l'allocation #${alloc.id}.`,
-            );
-          }
-          targetRoomId = freeRoom.id;
+    // Lot 8B-2 (BLK-04) — verrou pessimiste sur GroupBooking dans une
+    // transaction pour empêcher un double-clic de créer des séjours fantômes.
+    const { checkedInCount, errors } = await this.prisma.$transaction(
+      async (tx) => {
+        const lockedGroups = await tx.$queryRaw<Array<{ id: number }>>`
+          SELECT id FROM GroupBooking WHERE id = ${id} FOR UPDATE
+        `;
+        if (lockedGroups.length === 0) {
+          throw new NotFoundException(`Dossier groupe #${id} introuvable.`);
         }
-        usedRoomIds.add(targetRoomId);
 
-        const nom = alloc.guestNom?.trim() || group.nom;
-        const prenom = alloc.guestPrenom?.trim() || `Participant #${alloc.id}`;
-
-        const stay = await this.stayService.checkinWalkIn(
-          {
-            roomId: targetRoomId,
-            dateCheckoutPrevue: effectiveCheckout.toISOString().slice(0, 10),
-            formule: group.formule,
-            nbAdultes: alloc.nbAdultes,
-            nbEnfants: alloc.nbEnfants,
-            companyId: group.companyId ?? undefined,
-            guest: {
-              nom,
-              prenom,
-              telephone: alloc.guestTelephone || undefined,
-              pieceIdentite: alloc.guestCin || undefined,
+        const group = await tx.groupBooking.findUnique({
+          where: { id },
+          include: {
+            allocations: {
+              orderBy: { id: 'asc' },
+              include: { roomType: true, room: true },
             },
           },
-          userId,
-        );
-
-        await this.prisma.groupAllocation.update({
-          where: { id: alloc.id },
-          data: { stayId: stay.id, roomId: targetRoomId },
         });
-
-        // Pré-remplissage automatique de la fiche de police principale si CIN renseigné
-        if (alloc.guestCin?.trim()) {
-          await this.policeService.upsert(
-            stay.id,
-            {
-              typePiece: 'CIN',
-              numeroPiece: alloc.guestCin.trim(),
-              nationalite: 'Marocaine',
-              dateNaissance: '1990-01-01',
-              estPrincipal: true,
-              typeOccupant: TypeOccupant.ADULTE,
-              nomComplet: `${prenom} ${nom}`.trim(),
-            },
-            userId,
+        if (!group) {
+          throw new NotFoundException(`Dossier groupe #${id} introuvable.`);
+        }
+        if (
+          group.statut === StatutGroupe.ANNULE ||
+          group.statut === StatutGroupe.CLOTURE
+        ) {
+          throw new ConflictException(
+            `Check-in impossible sur un groupe au statut ${group.statut}.`,
           );
         }
 
-        checkedInCount += 1;
-      } catch (err) {
-        const msg =
-          err instanceof Error ? err.message : 'Erreur inconnue au check-in';
-        errors.push({ allocationId: alloc.id, message: msg });
-      }
-    }
+        const selectedSet = dto.allocationIds?.length
+          ? new Set(dto.allocationIds)
+          : null;
 
-    if (checkedInCount > 0) {
-      await this.prisma.$transaction(async (tx) => {
-        await tx.groupBooking.update({
-          where: { id: group.id },
-          data: { statut: StatutGroupe.EN_SEJOUR },
+        const candidates = group.allocations.filter((a) => {
+          if (a.exclu || a.stayId !== null) return false;
+          if (selectedSet && !selectedSet.has(a.id)) return false;
+          return true;
         });
-        await this.auditService.writeLog(tx, {
-          userId,
-          action: AuditAction.GROUP_CHECKIN,
-          targetEntity: AuditEntity.GroupBooking,
-          targetId: group.id,
-          newValue: { checkedInCount, errorsCount: errors.length },
-          motif: `Check-in groupé ${group.code} : ${checkedInCount} chambre(s) enregistrée(s).`,
-        });
-      });
-    }
+
+        if (candidates.length === 0) {
+          throw new ConflictException(
+            'Aucune chambre éligible à enregistrer en check-in.',
+          );
+        }
+
+        // Date de départ prévue (au moins demain si dateDepart est aujourd'hui ou passée)
+        const today = new Date();
+        today.setUTCHours(0, 0, 0, 0);
+        const tomorrow = new Date(today);
+        tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+        const effectiveCheckout =
+          group.dateDepart > today ? group.dateDepart : tomorrow;
+
+        const usedRoomIds = new Set<number>();
+        let checkedIn = 0;
+        const checkinErrors: Array<{ allocationId: number; message: string }> =
+          [];
+
+        for (const alloc of candidates) {
+          try {
+            let targetRoomId = alloc.roomId;
+            if (!targetRoomId) {
+              // Auto-assignation d'une chambre disponible de la catégorie demandée
+              const nights = getNightsBetween(today, effectiveCheckout);
+              const busy = await tx.roomNight.findMany({
+                where: { date: { in: nights } },
+                select: { roomId: true },
+              });
+              const busyIds = new Set(busy.map((b) => b.roomId));
+              const freeRoom = await tx.room.findFirst({
+                where: {
+                  roomTypeId: alloc.roomTypeId,
+                  deletedAt: null,
+                  statut: StatutChambre.LIBRE_PROPRE,
+                  id: { notIn: [...busyIds, ...usedRoomIds] },
+                },
+                orderBy: { numero: 'asc' },
+              });
+              if (!freeRoom) {
+                throw new ConflictException(
+                  `Aucune chambre ${alloc.roomType.nom} disponible pour l'allocation #${alloc.id}.`,
+                );
+              }
+              targetRoomId = freeRoom.id;
+            }
+            usedRoomIds.add(targetRoomId);
+
+            const nom = alloc.guestNom?.trim() || group.nom;
+            const prenom =
+              alloc.guestPrenom?.trim() || `Participant #${alloc.id}`;
+
+            // Lot 8B-2 (BLK-04) — appliquer le tarif négocié alloc.tarifNuit
+            // lorsqu'il est défini et > 0 au lieu du tarif public/saisonnier.
+            const tarifNuitNum = Number(alloc.tarifNuit);
+            const stay = await this.stayService.checkinWalkIn(
+              {
+                roomId: targetRoomId,
+                dateCheckoutPrevue: effectiveCheckout
+                  .toISOString()
+                  .slice(0, 10),
+                formule: group.formule,
+                nbAdultes: alloc.nbAdultes,
+                nbEnfants: alloc.nbEnfants,
+                companyId: group.companyId ?? undefined,
+                guest: {
+                  nom,
+                  prenom,
+                  telephone: alloc.guestTelephone || undefined,
+                  pieceIdentite: alloc.guestCin || undefined,
+                },
+              },
+              userId,
+              tarifNuitNum > 0
+                ? { tarifNuitOverride: alloc.tarifNuit }
+                : undefined,
+            );
+
+            await tx.groupAllocation.updateMany({
+              where: { id: alloc.id, stayId: null },
+              data: { stayId: stay.id, roomId: targetRoomId },
+            });
+
+            // Lot 8B-2 (BLK-04) — conformité légale DGSN : ne jamais fabriquer
+            // de PoliceRecord avec des valeurs fictives codées en dur
+            // (dateNaissance: '1990-01-01', nationalite: 'Marocaine').
+            // GroupAllocation ne portant pas les champs d'identité complets
+            // (dateNaissance, nationalite), la fiche de police reste à
+            // compléter par la réception avec les vraies informations du client.
+
+            checkedIn += 1;
+          } catch (err) {
+            const msg =
+              err instanceof Error
+                ? err.message
+                : 'Erreur inconnue au check-in';
+            checkinErrors.push({ allocationId: alloc.id, message: msg });
+          }
+        }
+
+        if (checkedIn > 0) {
+          await tx.groupBooking.update({
+            where: { id: group.id },
+            data: { statut: StatutGroupe.EN_SEJOUR },
+          });
+          await this.auditService.writeLog(tx, {
+            userId,
+            action: AuditAction.GROUP_CHECKIN,
+            targetEntity: AuditEntity.GroupBooking,
+            targetId: group.id,
+            newValue: {
+              checkedInCount: checkedIn,
+              errorsCount: checkinErrors.length,
+            },
+            motif: `Check-in groupé ${group.code} : ${checkedIn} chambre(s) enregistrée(s).`,
+          });
+        }
+
+        return { checkedInCount: checkedIn, errors: checkinErrors };
+      },
+      { timeout: 30_000 },
+    );
 
     return {
       group: await this.findOne(id),
@@ -739,8 +766,11 @@ export class GroupsService {
 
     const miseEnCompte = dto.miseEnCompte ?? Boolean(group.companyId);
     let checkedOutCount = 0;
-    const errors: Array<{ allocationId: number; stayId: number; message: string }> =
-      [];
+    const errors: Array<{
+      allocationId: number;
+      stayId: number;
+      message: string;
+    }> = [];
 
     for (const alloc of candidates) {
       try {
@@ -775,8 +805,7 @@ export class GroupsService {
       });
       const hasRemaining = refreshed.allocations.some(
         (a) =>
-          !a.exclu &&
-          (!a.stayId || a.stay?.statut === StatutSejour.EN_COURS),
+          !a.exclu && (!a.stayId || a.stay?.statut === StatutSejour.EN_COURS),
       );
       await this.prisma.$transaction(async (tx) => {
         if (!hasRemaining) {
@@ -790,7 +819,11 @@ export class GroupsService {
           action: AuditAction.GROUP_CHECKOUT,
           targetEntity: AuditEntity.GroupBooking,
           targetId: group.id,
-          newValue: { checkedOutCount, miseEnCompte, errorsCount: errors.length },
+          newValue: {
+            checkedOutCount,
+            miseEnCompte,
+            errorsCount: errors.length,
+          },
           motif: `Check-out groupé ${group.code} : ${checkedOutCount} chambre(s) clôturée(s).`,
         });
       });
@@ -926,9 +959,7 @@ export class GroupsService {
         a.stay?.guest?.pieceIdentite ||
         '—';
       const montantTtc = principalFolio
-        ? Number(
-            calculateInvoiceTotal(principalFolio.lignes as unknown as any[]),
-          )
+        ? Number(calculateInvoiceTotal(principalFolio.lignes))
         : Number(new Prisma.Decimal(a.tarifNuit).mul(numNights));
 
       return {

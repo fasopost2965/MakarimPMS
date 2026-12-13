@@ -7,6 +7,7 @@ import { ParametersService } from '../parameters/parameters.service';
 import { UpsertPoliceRecordDto } from './dto/upsert-police-record.dto';
 import { buildPoliceRecordPdf } from './utils/police-record.pdf';
 import { resolveHotelLogoDataUri } from '../../common/pdf/makarim-pdf-theme';
+import { sanitizeCsvCell } from '../../common/utils/csv-sanitize.util';
 
 // Lot B3 (DGSN Maroc 1-to-N) — gestion de la fiche principale (POST /police/:stayId,
 // 100 % rétrocompatible) ET des co-occupants (GET/POST /police/:stayId/records,
@@ -219,7 +220,9 @@ export class PoliceService {
   async generatePdf(stayId: number, recordId?: number): Promise<Buffer> {
     const [record, allRecords, stay, hotelConfig] = await Promise.all([
       recordId
-        ? this.prisma.policeRecord.findUniqueOrThrow({ where: { id: recordId } })
+        ? this.prisma.policeRecord.findUniqueOrThrow({
+            where: { id: recordId },
+          })
         : this.findByStay(stayId),
       this.prisma.policeRecord.findMany({
         where: { stayId },
@@ -316,14 +319,6 @@ export class PoliceService {
       AUTRE: 'Autre',
     };
 
-    const escapeCell = (value: string | number | null | undefined): string => {
-      const str = value == null ? '' : String(value);
-      if (/[";\r\n]/.test(str)) {
-        return `"${str.replace(/"/g, '""')}"`;
-      }
-      return str;
-    };
-
     const headers = [
       'N° Séjour',
       'Chambre',
@@ -378,8 +373,8 @@ export class PoliceService {
     });
 
     const lines = [
-      headers.map(escapeCell).join(';'),
-      ...rows.map((r) => r.map(escapeCell).join(';')),
+      headers.map(sanitizeCsvCell).join(';'),
+      ...rows.map((r) => r.map(sanitizeCsvCell).join(';')),
     ];
 
     return `\uFEFF${lines.join('\r\n')}`;

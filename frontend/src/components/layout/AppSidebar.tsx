@@ -129,14 +129,14 @@ export function AppSidebar({
       {mobileOpen && (
         <div
           data-slot="sidebar-backdrop"
-          className="fixed inset-0 z-40 bg-black/40 md:hidden"
+          className="fixed inset-0 z-40 bg-black/40 md:hidden print:hidden"
           onClick={onMobileClose}
           aria-hidden="true"
         />
       )}
       <aside
         className={cn(
-          'bg-[#1E2D6B] text-white/85 border-[#2C3E86] fixed inset-y-0 left-0 z-50 flex h-full w-[min(84vw,264px)] flex-col border-r shadow-[var(--shadow-elevated)] transition-transform duration-[var(--duration-base)] ease-[var(--ease-out-brand)]',
+          'bg-[#1E2D6B] text-white/85 border-[#2C3E86] fixed inset-y-0 left-0 z-50 flex h-full w-[min(84vw,264px)] flex-col border-r shadow-[var(--shadow-elevated)] transition-transform duration-[var(--duration-base)] ease-[var(--ease-out-brand)] print:hidden',
           mobileOpen ? 'translate-x-0' : '-translate-x-full',
           'md:static md:z-auto md:translate-x-0 md:shadow-none md:transition-[width] md:duration-[var(--duration-base)]',
           collapsed

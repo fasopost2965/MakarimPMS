@@ -79,8 +79,7 @@ export class CompaniesService {
       where: { id },
       data: {
         raisonSociale: dto.raisonSociale?.trim(),
-        ice:
-          dto.ice !== undefined ? dto.ice.trim() || null : undefined,
+        ice: dto.ice !== undefined ? dto.ice.trim() || null : undefined,
         adresse:
           dto.adresse !== undefined ? dto.adresse.trim() || null : undefined,
         conditionsPaiement:
@@ -155,12 +154,17 @@ export class CompaniesService {
     let encaisseCeMois = new Prisma.Decimal(0);
 
     const rows = companies.map((company) => {
-      const agingItems: Array<{ montantDu: Prisma.Decimal; dateEcheance: Date }> =
-        [];
+      const agingItems: Array<{
+        montantDu: Prisma.Decimal;
+        dateEcheance: Date;
+      }> = [];
       let enCoursNonFacture = new Prisma.Decimal(0);
       let nbFoliosNonFactures = 0;
-      let dernierPaiement: { montant: string; date: string; moyen: string } | null =
-        null;
+      let dernierPaiement: {
+        montant: string;
+        date: string;
+        moyen: string;
+      } | null = null;
 
       for (const folio of company.folios) {
         // Encaissements du mois et dernier règlement
@@ -195,9 +199,7 @@ export class CompaniesService {
         }
 
         const dateRef =
-          activeInvoice?.createdAt ??
-          folio.dateMiseEnCompte ??
-          folio.createdAt;
+          activeInvoice?.createdAt ?? folio.dateMiseEnCompte ?? folio.createdAt;
         const dateEcheance =
           activeInvoice?.dateEcheance ??
           addDays(dateRef, company.delaiPaiementJours);
@@ -443,9 +445,13 @@ export class CompaniesService {
   }
 
   // Enregistrement d'un règlement B2B (Chèque, Virement, Espèces, Carte) sur
-  // un folio rattaché à la société, avec idempotence et passage automatique en
-  // SOLDE dès que le solde atteint 0.
-  async recordCompanyPayment(companyId: number, dto: RecordCompanyPaymentDto) {
+  // un folio rattaché à la société, avec idempotence, traçabilité caissier
+  // (userId) et passage automatique en SOLDE dès que le solde atteint 0.
+  async recordCompanyPayment(
+    companyId: number,
+    dto: RecordCompanyPaymentDto,
+    userId?: number,
+  ) {
     await this.findOne(companyId);
 
     const existing = await this.prisma.payment.findUnique({
@@ -455,64 +461,90 @@ export class CompaniesService {
 
     const montantDecimal = new Prisma.Decimal(dto.montant);
 
-    return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`
-        SELECT id FROM Folio WHERE id = ${dto.folioId} FOR UPDATE
-      `;
-      await tx.$queryRaw`
-        SELECT id FROM FolioLine WHERE folioId = ${dto.folioId} FOR UPDATE
-      `;
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`
+          SELECT id FROM Folio WHERE id = ${dto.folioId} FOR UPDATE
+        `;
+        const folioLineIds = await tx.$queryRaw<Array<{ id: number }>>`
+          SELECT id FROM FolioLine WHERE folioId = ${dto.folioId}
+        `;
+        if (folioLineIds.length > 0) {
+          await tx.$queryRaw`
+            SELECT id FROM FolioLine
+            WHERE id IN (${Prisma.join(folioLineIds.map((l) => l.id))})
+            ORDER BY id ASC
+            FOR UPDATE
+          `;
+        }
 
-      const folio = await tx.folio.findUnique({
-        where: { id: dto.folioId },
-        include: { lignes: true },
-      });
-      if (!folio || folio.companyId !== companyId) {
-        throw new NotFoundException(
-          `Folio #${dto.folioId} introuvable pour cette entreprise.`,
+        const folio = await tx.folio.findUnique({
+          where: { id: dto.folioId },
+          include: { lignes: true },
+        });
+        if (!folio || folio.companyId !== companyId) {
+          throw new NotFoundException(
+            `Folio #${dto.folioId} introuvable pour cette entreprise.`,
+          );
+        }
+
+        const soldeDu = computeSoldeDu([folio]);
+        if (soldeDu.lte(0)) {
+          throw new ConflictException({
+            code: 'PAYMENT_NOT_REQUIRED',
+            message: 'Ce folio entreprise est déjà soldé.',
+          });
+        }
+        if (montantDecimal.gt(soldeDu)) {
+          throw new ConflictException({
+            code: 'OVERPAYMENT',
+            message: `Le montant (${montantDecimal.toFixed(2)} MAD) dépasse le solde dû (${soldeDu.toFixed(2)} MAD).`,
+          });
+        }
+
+        // S'assurer que le folio accepte le règlement post-checkout
+        if (folio.statutFolio === StatutFolio.OUVERT) {
+          await tx.folio.update({
+            where: { id: folio.id },
+            data: { statutFolio: StatutFolio.EN_COMPTE },
+          });
+        }
+
+        const payment = await tx.payment.create({
+          data: {
+            folioId: dto.folioId,
+            userId: userId ?? null,
+            moyen: dto.moyen,
+            montant: montantDecimal,
+            idempotencyKey: dto.idempotencyKey,
+          },
+        });
+
+        const refSuffix = dto.reference?.trim()
+          ? ` (${dto.reference.trim()})`
+          : '';
+        await this.billingService.creditFolioLine(
+          dto.folioId,
+          montantDecimal,
+          `Règlement B2B — ${dto.moyen}${refSuffix}`,
+          tx,
         );
-      }
 
-      const soldeDu = computeSoldeDu([folio]);
-      if (soldeDu.lte(0)) {
-        throw new ConflictException({
-          code: 'PAYMENT_NOT_REQUIRED',
-          message: 'Ce folio entreprise est déjà soldé.',
-        });
-      }
-      if (montantDecimal.gt(soldeDu)) {
-        throw new ConflictException({
-          code: 'OVERPAYMENT',
-          message: `Le montant (${montantDecimal.toFixed(2)} MAD) dépasse le solde dû (${soldeDu.toFixed(2)} MAD).`,
-        });
-      }
-
-      // S'assurer que le folio accepte le règlement post-checkout
-      if (folio.statutFolio === StatutFolio.OUVERT) {
-        await tx.folio.update({
-          where: { id: folio.id },
-          data: { statutFolio: StatutFolio.EN_COMPTE },
-        });
-      }
-
-      const payment = await tx.payment.create({
-        data: {
-          folioId: dto.folioId,
-          moyen: dto.moyen,
-          montant: montantDecimal,
-          idempotencyKey: dto.idempotencyKey,
-        },
+        return payment;
       });
-
-      const refSuffix = dto.reference?.trim() ? ` (${dto.reference.trim()})` : '';
-      await this.billingService.creditFolioLine(
-        dto.folioId,
-        montantDecimal,
-        `Règlement B2B — ${dto.moyen}${refSuffix}`,
-        tx,
-      );
-
-      return payment;
-    });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        const alreadyCreated = await this.prisma.payment.findUnique({
+          where: { idempotencyKey: dto.idempotencyKey },
+        });
+        if (alreadyCreated) {
+          return alreadyCreated;
+        }
+      }
+      throw error;
+    }
   }
 }

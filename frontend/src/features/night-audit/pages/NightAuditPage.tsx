@@ -280,7 +280,7 @@ export function NightAuditPage({ permissions }: NightAuditPageProps) {
       {/* En-tête Palace 5* + Badge Date comptable active */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E6E0D4] pb-4">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#C29B59]">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#7B5E2A]">
             Hôtel Makarim · Audit & Bascule Journalière
           </p>
           <div className="mt-0.5 flex items-center gap-2.5">

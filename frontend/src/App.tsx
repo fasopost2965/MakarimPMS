@@ -455,7 +455,7 @@ function App() {
           onOpenFloating={floating.openWindow}
           openFloatingIds={floating.windows.map((w) => w.id)}
         />
-        <div className="flex-1 overflow-auto">
+        <main className="flex-1 overflow-auto print:overflow-visible">
           <div className="flex min-h-full flex-col">
             <div className="flex-1">
               {/* CH-031 — une erreur de rendu dans l'onglet actif ne doit plus
@@ -563,24 +563,26 @@ function App() {
             </div>
             <AppFooter />
           </div>
-        </div>
+        </main>
       </div>
-      <FloatingWindowsHost
-        windows={floating.windows}
-        permissions={permissions}
-        userName={currentUser?.nom}
-        userRole={currentUser?.role}
-        onFocus={floating.focusWindow}
-        onMove={floating.moveWindow}
-        onMinimize={floating.minimizeWindow}
-        onRestore={floating.restoreWindow}
-        onToggleExpand={floating.toggleExpandWindow}
-        onIntegrate={(id, targetTab) => {
-          floating.closeWindow(id);
-          navigateToTab(targetTab);
-        }}
-        onClose={floating.closeWindow}
-      />
+      <div className="print:hidden">
+        <FloatingWindowsHost
+          windows={floating.windows}
+          permissions={permissions}
+          userName={currentUser?.nom}
+          userRole={currentUser?.role}
+          onFocus={floating.focusWindow}
+          onMove={floating.moveWindow}
+          onMinimize={floating.minimizeWindow}
+          onRestore={floating.restoreWindow}
+          onToggleExpand={floating.toggleExpandWindow}
+          onIntegrate={(id, targetTab) => {
+            floating.closeWindow(id);
+            navigateToTab(targetTab);
+          }}
+          onClose={floating.closeWindow}
+        />
+      </div>
       <Toaster />
       <LogoutGuardDialog
         open={logoutGuardOpen}

@@ -85,6 +85,12 @@ async function bootstrap() {
   // avant. Delegate (pas un objet statique) : seul moyen d'accéder au
   // chemin de la requête pour distinguer les deux cas.
   const PUBLIC_CORS_PREFIXES = ['/api/booking', '/api/self-checkin'];
+  // MAJ-14 — supprimer tout slash final sur FRONTEND_URL afin d'éviter un
+  // mismatch exact sur l'en-tête Origin en CORS.
+  const normalizedFrontendOrigin = process.env.FRONTEND_URL?.trim().replace(
+    /\/+$/,
+    '',
+  );
   const corsDelegate: CorsOptionsDelegate<IncomingMessage> = (
     req,
     callback,
@@ -93,7 +99,7 @@ async function bootstrap() {
       req.url?.startsWith(prefix),
     );
     callback(null, {
-      origin: isPublicRoute ? true : process.env.FRONTEND_URL,
+      origin: isPublicRoute ? true : normalizedFrontendOrigin,
       credentials: !isPublicRoute,
     });
   };

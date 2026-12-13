@@ -62,7 +62,8 @@ export class CompaniesController {
 
   @RequirePermission('guests', 'read')
   @ApiOperation({
-    summary: "Grand Livre d'une entreprise (jauge crédit, séjours en compte, factures, règlements)",
+    summary:
+      "Grand Livre d'une entreprise (jauge crédit, séjours en compte, factures, règlements)",
   })
   @Get(':id/ledger')
   getLedger(@Param('id', ParseIntPipe) id: number) {
@@ -92,8 +93,9 @@ export class CompaniesController {
   recordCompanyPayment(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: RecordCompanyPaymentDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.companiesService.recordCompanyPayment(id, dto);
+    return this.companiesService.recordCompanyPayment(id, dto, user.sub);
   }
 
   @RequirePermission('guests', 'write')

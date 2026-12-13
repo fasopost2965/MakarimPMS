@@ -268,7 +268,7 @@ export function HrPage() {
               className="inline-block h-0.5 w-6 rounded-full bg-[#C29B59]"
               aria-hidden="true"
             />
-            <span className="text-[11px] font-semibold tracking-[0.16em] text-[#C29B59] uppercase">
+            <span className="text-[11px] font-semibold tracking-[0.16em] text-[#7B5E2A] uppercase">
               Makarim Palace · Administration RH
             </span>
           </div>

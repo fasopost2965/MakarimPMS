@@ -341,7 +341,7 @@ export function AuditPage() {
         <div>
           <div className="flex items-center gap-2">
             <span className="h-0.5 w-6 rounded-full bg-[#C29B59]" />
-            <p className="text-[11px] font-bold tracking-[0.14em] text-[#C29B59] uppercase">
+            <p className="text-[11px] font-bold tracking-[0.14em] text-[#7B5E2A] uppercase">
               Conformité &amp; Gouvernance
             </p>
           </div>

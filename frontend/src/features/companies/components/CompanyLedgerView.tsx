@@ -119,6 +119,9 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
   const [payMoyen, setPayMoyen] = useState<MoyenPaiement>('VIREMENT');
   const [payMontant, setPayMontant] = useState('');
   const [payRef, setPayRef] = useState('');
+  const [payIdempotencyKey, setPayIdempotencyKey] = useState(() =>
+    crypto.randomUUID(),
+  );
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
 
@@ -244,6 +247,7 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
     setPayMoyen('VIREMENT');
     setPayRef('');
     setPayError(null);
+    setPayIdempotencyKey(crypto.randomUUID());
   }
 
   function openPaymentModal(defaultFolioId?: number) {
@@ -254,6 +258,7 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
     setPayMoyen('VIREMENT');
     setPayRef('');
     setPayError(null);
+    setPayIdempotencyKey(crypto.randomUUID());
     setPayOpen(true);
   }
 
@@ -275,7 +280,7 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
         folioId: Number(payFolioId),
         montant: montantNum,
         moyen: payMoyen,
-        idempotencyKey: crypto.randomUUID(),
+        idempotencyKey: payIdempotencyKey,
         reference: payRef.trim() || undefined,
       });
       toastManager.add({
@@ -1786,7 +1791,7 @@ function CompanyStatementModal({
               {/* Identité fiscale société (ICE / IF / RC) */}
               <div className="grid gap-4 rounded-xl border border-[#E6E0D4] bg-[#FAF8F4] p-4 sm:grid-cols-2">
                 <div>
-                  <p className="text-[10px] font-semibold tracking-[0.14em] text-[#C29B59] uppercase">
+                  <p className="text-[10px] font-semibold tracking-[0.14em] text-[#7B5E2A] uppercase">
                     Société / Organisme
                   </p>
                   <p className="mt-1 font-serif text-base font-semibold text-[#1E2D6B]">

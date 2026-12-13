@@ -201,7 +201,7 @@ export function CompaniesPage({
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-2">
             <span className="h-0.5 w-6 rounded-full bg-[#C29B59]" />
-            <span className="text-[11px] font-bold tracking-[0.14em] text-[#C29B59] uppercase">
+            <span className="text-[11px] font-bold tracking-[0.14em] text-[#7B5E2A] uppercase">
               City Ledger · Comptes débiteurs B2B
             </span>
           </div>
@@ -342,6 +342,7 @@ export function CompaniesPage({
           <div className="relative max-w-sm flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-[#535C6E]" />
             <Input
+              aria-label="Rechercher une entreprise"
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);

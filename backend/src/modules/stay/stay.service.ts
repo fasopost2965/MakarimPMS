@@ -205,7 +205,10 @@ export class StayService {
           nbEnfants: dto?.nbEnfants ?? reservation.nbEnfants ?? 0,
         });
         const nombreOccupants = resolvedOcc.nombreOccupants;
-        if (nombreOccupants === undefined || resolvedOcc.nbAdultes === undefined) {
+        if (
+          nombreOccupants === undefined ||
+          resolvedOcc.nbAdultes === undefined
+        ) {
           throw new BadRequestException(
             'nombreOccupants requis pour ce check-in (ni la réservation ni la requête ne le renseignent).',
           );
@@ -325,7 +328,11 @@ export class StayService {
   // par nuit, protégée par la contrainte unique (roomId, date). Un walk-in
   // n'a pas de réservation préexistante : les nuits n'existent pas encore,
   // on les crée directement rattachées au séjour.
-  async checkinWalkIn(dto: WalkinDto, userId?: number) {
+  async checkinWalkIn(
+    dto: WalkinDto,
+    userId?: number,
+    options?: { tarifNuitOverride?: Prisma.Decimal | number },
+  ) {
     if (!dto.guestId && !dto.guest) {
       throw new BadRequestException(
         'guestId (client existant) ou guest (nouveau client) requis.',
@@ -420,11 +427,18 @@ export class StayService {
         // BED_AND_BREAKFAST n'ajoute plus rien (petit-déjeuner déjà inclus
         // dans room.roomType.prixBase) — HALF_BOARD/FULL_BOARD restent
         // additifs, comportement historique inchangé.
-        const hebergementBrut = calculateNightlyTotal(
-          nights,
-          room.roomType.prixBase,
-          room.roomType.seasonRates,
-        );
+        const negotiatedRate =
+          options?.tarifNuitOverride !== undefined
+            ? new Prisma.Decimal(options.tarifNuitOverride)
+            : null;
+        const hebergementBrut =
+          negotiatedRate && negotiatedRate.gt(0)
+            ? negotiatedRate.mul(nights.length)
+            : calculateNightlyTotal(
+                nights,
+                room.roomType.prixBase,
+                room.roomType.seasonRates,
+              );
         const formuleBrute = calculateFormuleSupplement(
           formule,
           room.roomType,
@@ -526,7 +540,8 @@ export class StayService {
     // (PD / Demi-pension / Pension complète) sont comptabilisés en
     // TypeLigneFolio.RESTAURANT (TVA 10 %) et non en EXTRA (TVA 20 %).
     if (formule !== FormuleHebergement.ROOM_ONLY && montantFormule.gt(0)) {
-      const libelleFormule = FORMULE_LIBELLE_COURT[formule] ?? 'Formule incluse';
+      const libelleFormule =
+        FORMULE_LIBELLE_COURT[formule] ?? 'Formule incluse';
       await tx.folioLine.create({
         data: {
           folioId: folio.id,
@@ -692,245 +707,275 @@ export class StayService {
     userId?: number,
     roleId?: number,
   ) {
-    const stay = await this.findOne(id);
-    if (stay.statut !== StatutSejour.EN_COURS) {
-      throw new ConflictException(
-        `Ce séjour est déjà clôturé (statut actuel : ${stay.statut}).`,
-      );
-    }
-
-    const soldeDu = computeSoldeDu(stay.folios);
-    const soldePositif = soldeDu.gt(0);
-    // Lot A — une note RESTAURANT active ne bloque le check-out normal que si
-    // le folio reste impayé (soldePositif) : lorsque soldeDu <= 0, toutes les
-    // charges actives (y compris restaurant) sont réglées et le check-out
-    // normal doit aboutir.
-    const restaurantNonAcquittee =
-      soldePositif &&
-      stay.folios.some((folio) =>
-        folio.lignes.some(
-          (ligne) =>
-            ligne.type === TypeLigneFolio.RESTAURANT && !ligne.annulee,
-        ),
-      );
     const force = dto?.force === true;
     const miseEnCompte = dto?.miseEnCompte === true;
-    const folioPrincipal = stay.folios[0];
-    const targetCompanyId =
-      dto?.companyId ??
-      folioPrincipal?.companyId ??
-      stay.reservation?.companyId ??
-      null;
-
-    // Lot B2 (City Ledger) — si miseEnCompte=true avec solde impayé, on
-    // vérifie le compte entreprise et son plafond de crédit au lieu de bloquer
-    // le check-out au comptoir.
-    if (miseEnCompte && soldePositif) {
-      if (!targetCompanyId) {
-        throw new BadRequestException(
-          'Un compte entreprise est requis pour effectuer un check-out en compte débiteur (City Ledger).',
-        );
-      }
-      const company = await this.prisma.company.findUnique({
-        where: { id: targetCompanyId },
-        include: { folios: { include: { lignes: true } } },
-      });
-      if (!company) {
-        throw new NotFoundException(
-          `Entreprise #${targetCompanyId} introuvable.`,
-        );
-      }
-      if (company.plafondCredit !== null && !force) {
-        const encoursActuel = company.folios
-          .filter((f) => f.id !== folioPrincipal?.id)
-          .reduce((acc, f) => {
-            const s = computeSoldeDu([f]);
-            return s.gt(0) ? acc.add(s) : acc;
-          }, new Prisma.Decimal(0));
-        const encoursProjete = encoursActuel.add(soldeDu);
-        if (encoursProjete.gt(company.plafondCredit)) {
-          throw new ConflictException({
-            code: 'CREDIT_LIMIT_EXCEEDED',
-            message: `Plafond de crédit dépassé pour "${company.raisonSociale}" : encours actuel ${encoursActuel.toFixed(2)} MAD + séjour ${soldeDu.toFixed(2)} MAD = ${encoursProjete.toFixed(2)} MAD > plafond autorisé ${company.plafondCredit.toFixed(2)} MAD.`,
-            encoursActuel: encoursActuel.toFixed(2),
-            montantSejour: soldeDu.toFixed(2),
-            encoursProjete: encoursProjete.toFixed(2),
-            plafondCredit: company.plafondCredit.toFixed(2),
-          });
-        }
-      }
-    } else {
-      if (restaurantNonAcquittee && !force) {
-        throw new ConflictException(
-          `Une ou plusieurs notes restaurant n'ont pas été soldées pour ce séjour (solde dû : ${soldeDu.toFixed(2)} MAD) : le check-out est bloqué tant qu'elles ne sont pas annulées (correction) ou réglées. Un check-out forcé est possible (force: true, motif ≥ 10 caractères), réservé à la permission checkin:force-checkout.`,
-        );
-      }
-      if (soldePositif && !force) {
-        throw new ConflictException(
-          `Solde impayé (${soldeDu.toFixed(2)} MAD) : le check-out est bloqué tant que le solde n'est pas ramené à 0 (paiement ou avoir). Un check-out forcé est possible (force: true, motif ≥ 10 caractères), réservé à la permission checkin:force-checkout.`,
-        );
-      }
-    }
-
     const dateCheckoutReelle = new Date();
     const todayStart = await this.getCurrentBusinessDate();
 
-    const updated = await this.prisma.$transaction(async (tx) => {
-      const lockedStays = await tx.$queryRaw<
-        Array<{ id: number; roomId: number; statut: StatutSejour }>
-      >`
+    const { stay: updated, soldeDu } = await this.prisma.$transaction(
+      async (tx) => {
+        // Lot 8B-2 (MAJ-05) — élimination de la fenêtre TOCTOU : verrouillage
+        // pessimiste Stay -> Folio -> FolioLine (par PK) -> Company (si
+        // miseEnCompte) AVANT le calcul de soldeDu, restaurantNonAcquittee et
+        // plafondCredit.
+        const lockedStays = await tx.$queryRaw<
+          Array<{ id: number; roomId: number; statut: StatutSejour }>
+        >`
         SELECT id, roomId, statut
         FROM Stay
         WHERE id = ${id}
         FOR UPDATE
       `;
-      if (lockedStays.length === 0) {
-        throw new NotFoundException(`Séjour ${id} introuvable.`);
-      }
-      const lockedStay = lockedStays[0];
-      if (lockedStay.statut !== StatutSejour.EN_COURS) {
-        throw new ConflictException(
-          `Ce séjour est déjà clôturé (statut actuel : ${lockedStay.statut}).`,
-        );
-      }
-
-      if ((soldePositif || restaurantNonAcquittee) && force) {
-        const grant = await tx.permission.findFirst({
-          where: {
-            module: 'checkin',
-            action: 'force-checkout',
-            roles: { some: { roleId } },
-          },
-        });
-        if (!grant) {
-          throw new ForbiddenException(
-            'Permission requise : checkin:force-checkout.',
+        if (lockedStays.length === 0) {
+          throw new NotFoundException(`Séjour ${id} introuvable.`);
+        }
+        const lockedStay = lockedStays[0];
+        if (lockedStay.statut !== StatutSejour.EN_COURS) {
+          throw new ConflictException(
+            `Ce séjour est déjà clôturé (statut actuel : ${lockedStay.statut}).`,
           );
         }
 
-        if (soldePositif) {
-          await this.auditService.writeLog(tx, {
-            userId,
-            action: AuditAction.FORCE_CHECKOUT,
-            targetEntity: AuditEntity.Stay,
-            targetId: id,
-            oldValue: { soldeDu: soldeDu.toFixed(2) },
-            newValue: { statut: StatutSejour.CHECKOUT },
-            motif: dto.motif!,
-          });
+        const lockedFolioIds = await tx.$queryRaw<Array<{ id: number }>>`
+        SELECT id FROM Folio WHERE stayId = ${id} ORDER BY id ASC FOR UPDATE
+      `;
+        if (lockedFolioIds.length > 0) {
+          const folioLineIds = await tx.$queryRaw<Array<{ id: number }>>`
+          SELECT id FROM FolioLine
+          WHERE folioId IN (${Prisma.join(lockedFolioIds.map((f) => f.id))})
+        `;
+          if (folioLineIds.length > 0) {
+            await tx.$queryRaw`
+            SELECT id FROM FolioLine
+            WHERE id IN (${Prisma.join(folioLineIds.map((l) => l.id))})
+            ORDER BY id ASC
+            FOR UPDATE
+          `;
+          }
         }
-        if (restaurantNonAcquittee) {
-          await this.auditService.writeLog(tx, {
-            userId,
-            action: AuditAction.FORCE_CHECKOUT_RESTAURANT,
-            targetEntity: AuditEntity.Stay,
-            targetId: id,
-            oldValue: { restaurantNonAcquittee: true },
-            newValue: { statut: StatutSejour.CHECKOUT },
-            motif: dto.motif!,
+
+        const stay = await tx.stay.findUniqueOrThrow({
+          where: { id },
+          include: STAY_INCLUDE,
+        });
+
+        const soldeDu = computeSoldeDu(stay.folios);
+        const soldePositif = soldeDu.gt(0);
+        // Lot A — une note RESTAURANT active ne bloque le check-out normal que si
+        // le folio reste impayé (soldePositif) : lorsque soldeDu <= 0, toutes les
+        // charges actives (y compris restaurant) sont réglées et le check-out
+        // normal doit aboutir.
+        const restaurantNonAcquittee =
+          soldePositif &&
+          stay.folios.some((folio) =>
+            folio.lignes.some(
+              (ligne) =>
+                ligne.type === TypeLigneFolio.RESTAURANT && !ligne.annulee,
+            ),
+          );
+        const folioPrincipal = stay.folios[0];
+        const targetCompanyId =
+          dto?.companyId ??
+          folioPrincipal?.companyId ??
+          stay.reservation?.companyId ??
+          null;
+
+        // Lot B2 (City Ledger) — si miseEnCompte=true avec solde impayé, on
+        // vérifie le compte entreprise et son plafond de crédit sous verrou
+        // Company FOR UPDATE pour sérialiser les check-outs B2B simultanés.
+        if (miseEnCompte && soldePositif) {
+          if (!targetCompanyId) {
+            throw new BadRequestException(
+              'Un compte entreprise est requis pour effectuer un check-out en compte débiteur (City Ledger).',
+            );
+          }
+          const lockedCompanies = await tx.$queryRaw<Array<{ id: number }>>`
+          SELECT id FROM Company WHERE id = ${targetCompanyId} FOR UPDATE
+        `;
+          if (lockedCompanies.length === 0) {
+            throw new NotFoundException(
+              `Entreprise #${targetCompanyId} introuvable.`,
+            );
+          }
+          const company = await tx.company.findUniqueOrThrow({
+            where: { id: targetCompanyId },
+            include: { folios: { include: { lignes: true } } },
           });
+          if (company.plafondCredit !== null && !force) {
+            const encoursActuel = company.folios
+              .filter((f) => f.id !== folioPrincipal?.id)
+              .reduce((acc, f) => {
+                const s = computeSoldeDu([f]);
+                return s.gt(0) ? acc.add(s) : acc;
+              }, new Prisma.Decimal(0));
+            const encoursProjete = encoursActuel.add(soldeDu);
+            if (encoursProjete.gt(company.plafondCredit)) {
+              throw new ConflictException({
+                code: 'CREDIT_LIMIT_EXCEEDED',
+                message: `Plafond de crédit dépassé pour "${company.raisonSociale}" : encours actuel ${encoursActuel.toFixed(2)} MAD + séjour ${soldeDu.toFixed(2)} MAD = ${encoursProjete.toFixed(2)} MAD > plafond autorisé ${company.plafondCredit.toFixed(2)} MAD.`,
+                encoursActuel: encoursActuel.toFixed(2),
+                montantSejour: soldeDu.toFixed(2),
+                encoursProjete: encoursProjete.toFixed(2),
+                plafondCredit: company.plafondCredit.toFixed(2),
+              });
+            }
+          }
+        } else {
+          if (restaurantNonAcquittee && !force) {
+            throw new ConflictException(
+              `Une ou plusieurs notes restaurant n'ont pas été soldées pour ce séjour (solde dû : ${soldeDu.toFixed(2)} MAD) : le check-out est bloqué tant qu'elles ne sont pas annulées (correction) ou réglées. Un check-out forcé est possible (force: true, motif ≥ 10 caractères), réservé à la permission checkin:force-checkout.`,
+            );
+          }
+          if (soldePositif && !force) {
+            throw new ConflictException(
+              `Solde impayé (${soldeDu.toFixed(2)} MAD) : le check-out est bloqué tant que le solde n'est pas ramené à 0 (paiement ou avoir). Un check-out forcé est possible (force: true, motif ≥ 10 caractères), réservé à la permission checkin:force-checkout.`,
+            );
+          }
         }
-      }
 
-      // FIN-102 — réconciliation append-only de TAXE_SEJOUR sur départ
-      // anticipé (nuits réellement consommées < nuits prévues au moment du
-      // check-out). Exécutée avant la suppression des RoomNight (peu
-      // importe l'ordre, ni l'une ni l'autre ne dépendent du résultat de
-      // l'autre) mais toujours dans cette même transaction (ADR-005). Ne
-      // modifie jamais le solde déjà vérifié ci-dessus (soldePositif) — la
-      // réconciliation reclasse un montant entre TAXE_SEJOUR et HEBERGEMENT,
-      // jamais le total du folio.
-      await this.reconcileTaxeSejourDepartAnticipe(
-        tx,
-        stay,
-        dateCheckoutReelle,
-        userId,
-      );
+        if ((soldePositif || restaurantNonAcquittee) && force) {
+          const grant = await tx.permission.findFirst({
+            where: {
+              module: 'checkin',
+              action: 'force-checkout',
+              roles: { some: { roleId } },
+            },
+          });
+          if (!grant) {
+            throw new ForbiddenException(
+              'Permission requise : checkin:force-checkout.',
+            );
+          }
 
-      // Le checkout possède l'invariant physique minimal : même si son
-      // effet Housekeeping post-commit échoue, la chambre devient sale dans
-      // la transaction du séjour et reste donc récupérable par la
-      // réconciliation normale.
-      const room = await this.roomsService.lockRoomForUpdate(
-        lockedStay.roomId,
-        tx,
-      );
-      const hasBlockingTicket =
-        await this.maintenanceService.hasActiveSalesBlocker(
+          if (soldePositif) {
+            await this.auditService.writeLog(tx, {
+              userId,
+              action: AuditAction.FORCE_CHECKOUT,
+              targetEntity: AuditEntity.Stay,
+              targetId: id,
+              oldValue: { soldeDu: soldeDu.toFixed(2) },
+              newValue: { statut: StatutSejour.CHECKOUT },
+              motif: dto.motif!,
+            });
+          }
+          if (restaurantNonAcquittee) {
+            await this.auditService.writeLog(tx, {
+              userId,
+              action: AuditAction.FORCE_CHECKOUT_RESTAURANT,
+              targetEntity: AuditEntity.Stay,
+              targetId: id,
+              oldValue: { restaurantNonAcquittee: true },
+              newValue: { statut: StatutSejour.CHECKOUT },
+              motif: dto.motif!,
+            });
+          }
+        }
+
+        // FIN-102 — réconciliation append-only de TAXE_SEJOUR sur départ
+        // anticipé (nuits réellement consommées < nuits prévues au moment du
+        // check-out). Exécutée avant la suppression des RoomNight (peu
+        // importe l'ordre, ni l'une ni l'autre ne dépendent du résultat de
+        // l'autre) mais toujours dans cette même transaction (ADR-005). Ne
+        // modifie jamais le solde déjà vérifié ci-dessus (soldePositif) — la
+        // réconciliation reclasse un montant entre TAXE_SEJOUR et HEBERGEMENT,
+        // jamais le total du folio.
+        await this.reconcileTaxeSejourDepartAnticipe(
+          tx,
+          stay,
+          dateCheckoutReelle,
+          userId,
+        );
+
+        // Le checkout possède l'invariant physique minimal : même si son
+        // effet Housekeeping post-commit échoue, la chambre devient sale dans
+        // la transaction du séjour et reste donc récupérable par la
+        // réconciliation normale.
+        const room = await this.roomsService.lockRoomForUpdate(
           lockedStay.roomId,
           tx,
         );
-      const checkoutTarget = hasBlockingTicket
-        ? StatutChambre.EN_MAINTENANCE
-        : StatutChambre.A_NETTOYER;
-      if (room.statut !== checkoutTarget) {
-        await this.roomsService.transitionRoom(
-          lockedStay.roomId,
-          checkoutTarget,
-          {
-            expectedFrom: room.statut,
-            motif: hasBlockingTicket
-              ? `Checkout du séjour #${lockedStay.id} - panne bloquant la vente toujours ouverte.`
-              : `Checkout du séjour #${lockedStay.id} - passage à A_NETTOYER.`,
-            userId,
+        const hasBlockingTicket =
+          await this.maintenanceService.hasActiveSalesBlocker(
+            lockedStay.roomId,
             tx,
-          },
-        );
-      }
+          );
+        const checkoutTarget = hasBlockingTicket
+          ? StatutChambre.EN_MAINTENANCE
+          : StatutChambre.A_NETTOYER;
+        if (room.statut !== checkoutTarget) {
+          await this.roomsService.transitionRoom(
+            lockedStay.roomId,
+            checkoutTarget,
+            {
+              expectedFrom: room.statut,
+              motif: hasBlockingTicket
+                ? `Checkout du séjour #${lockedStay.id} - panne bloquant la vente toujours ouverte.`
+                : `Checkout du séjour #${lockedStay.id} - passage à A_NETTOYER.`,
+              userId,
+              tx,
+            },
+          );
+        }
 
-      // Lot A — ne libère que les nuits restantes (>= date métier courante)
-      // afin de préserver les RoomNight passées pour l'historique d'occupation
-      // et le yield management (ADR-001).
-      await tx.roomNight.deleteMany({
-        where: { stayId: lockedStay.id, date: { gte: todayStart } },
-      });
+        // Lot A — ne libère que les nuits restantes (>= date métier courante)
+        // afin de préserver les RoomNight passées pour l'historique d'occupation
+        // et le yield management (ADR-001).
+        await tx.roomNight.deleteMany({
+          where: { stayId: lockedStay.id, date: { gte: todayStart } },
+        });
 
-      // Lot B2 (City Ledger) — statut financier des folios au check-out :
-      // EN_COMPTE si mis en compte entreprise, sinon SOLDE si solde <= 0.
-      if (miseEnCompte && soldePositif && folioPrincipal && targetCompanyId) {
-        await tx.folio.update({
-          where: { id: folioPrincipal.id },
+        // Lot B2 (City Ledger) — statut financier des folios au check-out :
+        // EN_COMPTE si mis en compte entreprise, sinon SOLDE si solde <= 0.
+        if (miseEnCompte && soldePositif && folioPrincipal && targetCompanyId) {
+          await tx.folio.update({
+            where: { id: folioPrincipal.id },
+            data: {
+              companyId: targetCompanyId,
+              statutFolio: StatutFolio.EN_COMPTE,
+              dateMiseEnCompte: dateCheckoutReelle,
+            },
+          });
+          await this.auditService.writeLog(tx, {
+            userId,
+            action: AuditAction.PUT_FOLIO_ON_ACCOUNT,
+            targetEntity: AuditEntity.Folio,
+            targetId: folioPrincipal.id,
+            newValue: {
+              companyId: targetCompanyId,
+              statutFolio: StatutFolio.EN_COMPTE,
+              soldeDu: soldeDu.toFixed(2),
+            },
+            motif: `Mise en compte entreprise (City Ledger) au check-out du séjour #${lockedStay.id}.`,
+          });
+        } else if (!soldePositif) {
+          await tx.folio.updateMany({
+            where: { stayId: lockedStay.id, statutFolio: StatutFolio.OUVERT },
+            data: { statutFolio: StatutFolio.SOLDE },
+          });
+        }
+
+        const updatedStay = await tx.stay.update({
+          where: { id: lockedStay.id },
           data: {
-            companyId: targetCompanyId,
-            statutFolio: StatutFolio.EN_COMPTE,
-            dateMiseEnCompte: dateCheckoutReelle,
+            statut: StatutSejour.CHECKOUT,
+            dateCheckoutReelle,
           },
+          include: STAY_INCLUDE,
         });
-        await this.auditService.writeLog(tx, {
-          userId,
-          action: AuditAction.PUT_FOLIO_ON_ACCOUNT,
-          targetEntity: AuditEntity.Folio,
-          targetId: folioPrincipal.id,
-          newValue: {
-            companyId: targetCompanyId,
-            statutFolio: StatutFolio.EN_COMPTE,
-            soldeDu: soldeDu.toFixed(2),
-          },
-          motif: `Mise en compte entreprise (City Ledger) au check-out du séjour #${lockedStay.id}.`,
-        });
-      } else if (!soldePositif) {
-        await tx.folio.updateMany({
-          where: { stayId: lockedStay.id, statutFolio: StatutFolio.OUVERT },
-          data: { statutFolio: StatutFolio.SOLDE },
-        });
-      }
 
-      return tx.stay.update({
-        where: { id: lockedStay.id },
-        data: {
-          statut: StatutSejour.CHECKOUT,
-          dateCheckoutReelle,
-        },
-        include: STAY_INCLUDE,
-      });
-    });
+        return { stay: updatedStay, soldeDu };
+      },
+    );
 
     await this.eventEmitter.emitAsync(
       'checkout.effectue',
       new CheckoutEffectueEvent(updated.roomId, updated.id, userId),
     );
 
-    return { ...withPrincipalPoliceRecord(updated), soldeDu: soldeDu.toFixed(2) };
+    return {
+      ...withPrincipalPoliceRecord(updated),
+      soldeDu: soldeDu.toFixed(2),
+    };
   }
 
   // FIN-102 — réconciliation append-only de TAXE_SEJOUR à un départ
