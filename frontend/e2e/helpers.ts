@@ -168,7 +168,8 @@ export async function completeHousekeepingTaskForRoom(
   if (await createButton.isVisible()) {
     await createButton.click();
     await page
-      .getByLabel('Motif (minimum 10 caractères)')
+      .getByRole('dialog')
+      .getByLabel(/Motif/i)
       .fill(`Création E2E chambre ${roomNumber}`);
     await page.getByRole('button', { name: 'Créer la tâche' }).click();
   }
@@ -184,9 +185,10 @@ export async function completeHousekeepingTaskForRoom(
   await page.getByRole('button', { name: 'Terminer' }).click();
   await page.getByRole('button', { name: 'Valider' }).click();
   await page
-    .getByLabel('Motif (minimum 10 caractères)')
+    .getByRole('dialog')
+    .getByLabel(/Motif/i)
     .fill(`Validation E2E chambre ${roomNumber}`);
-  await page.getByRole('button', { name: 'Valider' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Valider' }).click();
 
   await page.getByRole('tab', { name: 'Chambres' }).click();
   await expect(page.getByText('Libre & propre').first()).toBeVisible();
