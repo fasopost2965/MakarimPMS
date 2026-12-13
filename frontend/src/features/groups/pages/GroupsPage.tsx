@@ -98,6 +98,7 @@ export function GroupsPage() {
   }, [statutFilter]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load]);
 
@@ -340,7 +341,9 @@ export function GroupsPage() {
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                       <span className="inline-flex items-center gap-1">
                         <Calendar className="h-3 w-3 text-[#C29B59]" />
-                        {new Date(g.dateArrivee).toLocaleDateString('fr-FR')} →{' '}
+                        {new Date(g.dateArrivee).toLocaleDateString(
+                          'fr-FR',
+                        )} →{' '}
                         {new Date(g.dateDepart).toLocaleDateString('fr-FR')}
                       </span>
                       {g.company && (

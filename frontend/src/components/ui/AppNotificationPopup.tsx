@@ -112,6 +112,7 @@ export function AppNotificationPopup() {
 
   return createPortal(
     <div
+      role="presentation"
       data-slot="app-notification-popup"
       className="fixed inset-0 z-[80] flex items-center justify-center bg-[#141C2F]/55 p-4 backdrop-blur-[2px]"
       onMouseDown={(event) => {

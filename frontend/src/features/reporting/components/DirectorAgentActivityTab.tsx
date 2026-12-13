@@ -93,7 +93,10 @@ export function DirectorAgentActivityTab({
 
   const totalVentilation = useMemo(() => {
     if (!report) return 0;
-    return report.ventilationPaiements.reduce((sum, item) => sum + item.total, 0);
+    return report.ventilationPaiements.reduce(
+      (sum, item) => sum + item.total,
+      0,
+    );
   }, [report]);
 
   return (

@@ -1,5 +1,6 @@
 import { cn } from '@/lib/utils';
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const MOTIF_PRESETS = {
   reservationCancel: [
     'Annulation à la demande du client',

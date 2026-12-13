@@ -1,4 +1,8 @@
-import { FormuleHebergement, MoyenPaiement, TypeLigneFolio } from '@prisma/client';
+import {
+  FormuleHebergement,
+  MoyenPaiement,
+  TypeLigneFolio,
+} from '@prisma/client';
 import { toCsv } from './csv.util';
 
 export interface MainCouranteStayInput {
@@ -143,7 +147,10 @@ export interface CashierPaymentInput {
 }
 
 export function buildCashierControl(payments: CashierPaymentInput[]) {
-  const byMethodMap = new Map<MoyenPaiement, { count: number; total: number }>();
+  const byMethodMap = new Map<
+    MoyenPaiement,
+    { count: number; total: number }
+  >();
   const byCashierMap = new Map<
     string,
     {
@@ -184,7 +191,8 @@ export function buildCashierControl(payments: CashierPaymentInput[]) {
     c.total = round2(c.total + p.montant);
     if (p.moyen === 'ESPECES') c.especes = round2(c.especes + p.montant);
     else if (p.moyen === 'CARTE') c.carte = round2(c.carte + p.montant);
-    else if (p.moyen === 'VIREMENT') c.virement = round2(c.virement + p.montant);
+    else if (p.moyen === 'VIREMENT')
+      c.virement = round2(c.virement + p.montant);
     else if (p.moyen === 'CHEQUE') c.cheque = round2(c.cheque + p.montant);
     else if (p.moyen === 'ACOMPTE') c.acompte = round2(c.acompte + p.montant);
     byCashierMap.set(key, c);

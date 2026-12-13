@@ -166,7 +166,7 @@ export function NotificationCenter({
 
   useEffect(() => {
     if (!open) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+
     updateCoords();
     function handleClick(e: MouseEvent) {
       const target = e.target as Node;

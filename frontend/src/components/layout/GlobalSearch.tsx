@@ -222,7 +222,8 @@ export function GlobalSearch({
       });
     }
     for (const res of reservations) {
-      const guestName = `${res.guest?.nom ?? ''} ${res.guest?.prenom ?? ''}`.trim();
+      const guestName =
+        `${res.guest?.nom ?? ''} ${res.guest?.prenom ?? ''}`.trim();
       const roomNum = res.room?.numero ?? '';
       const idStr = `#${res.id}`;
       if (
@@ -238,7 +239,9 @@ export function GlobalSearch({
           icon: CalendarRange,
           title: `${guestName || `Réservation #${res.id}`} · Ch. ${roomNum || '—'}`,
           subtitle:
-            arrivee && depart ? `Du ${arrivee} au ${depart}` : `Réservation #${res.id}`,
+            arrivee && depart
+              ? `Du ${arrivee} au ${depart}`
+              : `Réservation #${res.id}`,
           tab: 'reservations',
           entityType: 'reservation',
           entityId: res.id,
@@ -298,7 +301,11 @@ export function GlobalSearch({
   }, [query, rooms, reservations, guests, companies, tickets, stockItems]);
 
   function activate(result: SearchResult) {
-    if (result.entityType && result.entityId !== undefined && onNavigateIntent) {
+    if (
+      result.entityType &&
+      result.entityId !== undefined &&
+      onNavigateIntent
+    ) {
       onNavigateIntent({
         tab: result.tab,
         entityType: result.entityType,
@@ -376,7 +383,6 @@ export function GlobalSearch({
                 <Search className="size-4 shrink-0 text-[#1E2D6B]" />
                 <input
                   ref={inputRef}
-                  autoFocus
                   value={query}
                   onChange={(e) => {
                     setQuery(e.target.value);

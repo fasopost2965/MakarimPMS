@@ -155,7 +155,10 @@ export class BillingController {
   // true}), qui sérialiserait le Buffer en JSON au lieu de l'envoyer en
   // binaire).
   @RequirePermission('billing', 'read')
-  @ApiOperation({ summary: "Génère le PDF d'une facture (Détaillée, Synthétique ou Pro-forma)" })
+  @ApiOperation({
+    summary:
+      "Génère le PDF d'une facture (Détaillée, Synthétique ou Pro-forma)",
+  })
   @Get('invoices/:id/pdf')
   async generatePdf(
     @Param('id', ParseIntPipe) id: number,
@@ -183,7 +186,7 @@ export class BillingController {
   @RequirePermission('billing', 'read')
   @ApiOperation({
     summary:
-      "Enregistre une impression de facture (1ère = Original, suivantes = DUPLICATA)",
+      'Enregistre une impression de facture (1ère = Original, suivantes = DUPLICATA)',
   })
   @Post('invoices/:id/print')
   recordPrint(
@@ -233,7 +236,7 @@ export class BillingController {
   @RequirePermission('billing', 'write')
   @ApiOperation({
     summary:
-      "Transfère atomiquement une ligne de charge vers un autre folio du même séjour",
+      'Transfère atomiquement une ligne de charge vers un autre folio du même séjour',
   })
   @Post('folios/:id/lignes/:lineId/transfer')
   transferFolioLine(

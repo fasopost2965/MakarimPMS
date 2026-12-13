@@ -126,6 +126,7 @@ export function InvoicePrintModal({
 
   useEffect(() => {
     if (!open) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setFormat(invoice?.typeFacture ?? 'DETAILLEE');
     setPrintCount(invoice?.printCount ?? 0);
     getHotelConfig()

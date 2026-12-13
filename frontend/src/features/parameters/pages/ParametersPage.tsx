@@ -114,12 +114,7 @@ const TAX_TYPE_UNIT: Record<string, string> = {
 };
 
 type ParametersTab =
-  | 'identite'
-  | 'taxes'
-  | 'tarifs'
-  | 'canaux'
-  | 'chambres'
-  | 'roles';
+  'identite' | 'taxes' | 'tarifs' | 'canaux' | 'chambres' | 'roles';
 
 interface SubNavItem {
   id: ParametersTab;
@@ -171,7 +166,7 @@ export function ParametersPage({
       </header>
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[236px_minmax(0,1fr)]">
-        <nav
+        <div
           aria-label="Sections des paramètres"
           role="tablist"
           aria-orientation="vertical"
@@ -210,7 +205,7 @@ export function ParametersPage({
               </button>
             );
           })}
-        </nav>
+        </div>
 
         <div role="tabpanel" className="flex min-w-0 flex-col gap-6">
           {activeTab === 'identite' && (
@@ -684,17 +679,17 @@ function HotelIdentitySection({
                 {LOGIN_BG_MAX_SIZE_MB} Mo.
               </p>
             </div>
-            {(bgDraft !== null &&
-              (bgDraft !== undefined || Boolean(config.loginBackgroundUrl))) && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleResetBgToDefault}
-              >
-                Réinitialiser par défaut
-              </Button>
-            )}
+            {bgDraft !== null &&
+              (bgDraft !== undefined || Boolean(config.loginBackgroundUrl)) && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleResetBgToDefault}
+                >
+                  Réinitialiser par défaut
+                </Button>
+              )}
           </div>
 
           <div className="grid gap-3 md:grid-cols-[240px_1fr]">
@@ -709,9 +704,11 @@ function HotelIdentitySection({
                 className="size-full object-cover object-center"
               />
               <span className="absolute bottom-2 left-2 rounded-full bg-[#131D47]/80 px-2 py-0.5 text-[10px] font-medium text-[#FAF8F4]">
-                {(bgDraft !== undefined
-                  ? Boolean(bgDraft)
-                  : Boolean(config.loginBackgroundUrl))
+                {(
+                  bgDraft !== undefined
+                    ? Boolean(bgDraft)
+                    : Boolean(config.loginBackgroundUrl)
+                )
                   ? 'Image personnalisée'
                   : 'Image par défaut'}
               </span>
@@ -793,7 +790,9 @@ function HotelIdentitySection({
           </div>
           <Button
             type="submit"
-            disabled={saving || motifTooShort || Boolean(bgError) || bgValidating}
+            disabled={
+              saving || motifTooShort || Boolean(bgError) || bgValidating
+            }
             disabledReason={
               bgError
                 ? "Corrigez l'image de fond Login invalide avant d'enregistrer"
@@ -893,7 +892,11 @@ function TaxRatesSection() {
 
   async function handleCreateSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!createType.trim() || !createTaux.trim() || createMotif.trim().length < 10)
+    if (
+      !createType.trim() ||
+      !createTaux.trim() ||
+      createMotif.trim().length < 10
+    )
       return;
     setCreating(true);
     setCreateError(null);
@@ -1539,7 +1542,9 @@ function SeasonRatesSection() {
                   <span className="font-medium text-[#141C2F]">
                     {roomTypeName(rate.roomTypeId)}
                   </span>
-                  <span className="truncate text-[#141C2F]">{rate.libelle}</span>
+                  <span className="truncate text-[#141C2F]">
+                    {rate.libelle}
+                  </span>
                   <span className="text-xs text-[#535C6E] tabular-nums">
                     {rate.dateDebut.slice(0, 10)}
                   </span>
@@ -2224,7 +2229,8 @@ function UsersAndRolesSection() {
       setUsers(usersData);
       setDraftByRole(buildRoleDrafts(matrixData));
       setNewRoleId(
-        (prev) => prev || (matrixData.roles[0] ? String(matrixData.roles[0].id) : ''),
+        (prev) =>
+          prev || (matrixData.roles[0] ? String(matrixData.roles[0].id) : ''),
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur de chargement');
@@ -2600,7 +2606,9 @@ function UsersAndRolesSection() {
                               variant={dirty ? 'default' : 'outline'}
                               disabled={!dirty || isSaving}
                               aria-label={`Enregistrer les permissions de ${role.nom}`}
-                              onClick={() => void handleSaveRolePermissions(role)}
+                              onClick={() =>
+                                void handleSaveRolePermissions(role)
+                              }
                             >
                               {isSaving ? 'Enregistrement…' : 'Enregistrer'}
                             </Button>

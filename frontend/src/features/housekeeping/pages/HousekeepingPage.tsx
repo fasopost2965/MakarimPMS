@@ -371,6 +371,7 @@ export function HousekeepingPage({
     if (navigationIntent.entityType === 'room') {
       const targetRoom = rooms.find((r) => r.id === navigationIntent.entityId);
       if (targetRoom) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setSelectedRoom(targetRoom);
         onClearNavigationIntent?.();
       }
@@ -827,7 +828,9 @@ export function HousekeepingPage({
               ? 'destructive'
               : 'default'
           }
-          submitting={reasonTask ? updatingTaskId === reasonTask.task.id : false}
+          submitting={
+            reasonTask ? updatingTaskId === reasonTask.task.id : false
+          }
           onConfirm={handleReasonConfirm}
           actionError={reasonTask ? actionError : null}
           blockedReason={

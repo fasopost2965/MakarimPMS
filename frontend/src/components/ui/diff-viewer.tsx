@@ -163,7 +163,9 @@ export function DiffViewer({
               <TableRow key={key}>
                 <TableCell
                   className={cn(
-                    hasHumanLabels ? 'text-xs font-medium' : 'font-mono text-xs',
+                    hasHumanLabels
+                      ? 'text-xs font-medium'
+                      : 'font-mono text-xs',
                     !changed && 'text-muted-foreground',
                   )}
                 >

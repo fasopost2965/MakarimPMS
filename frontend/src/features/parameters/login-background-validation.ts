@@ -19,14 +19,18 @@ export type LoginBgFileValidationResult =
   | { ok: false; error: string };
 
 export type LoginBgUrlValidationResult =
-  | { ok: true; normalized: string }
-  | { ok: false; error: string };
+  { ok: true; normalized: string } | { ok: false; error: string };
 
 export function validateLoginBackgroundDimensions(
   width: number,
   height: number,
 ): string | null {
-  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
     return "Impossible de lire les dimensions de l'image.";
   }
   if (width < LOGIN_BG_MIN_WIDTH || height < LOGIN_BG_MIN_HEIGHT) {
@@ -61,7 +65,7 @@ export function validateLoginBackgroundUrlInput(
     return {
       ok: false,
       error:
-        "URL invalide. Utilisez une adresse complète commençant par https:// ou http://.",
+        'URL invalide. Utilisez une adresse complète commençant par https:// ou http://.',
     };
   }
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {

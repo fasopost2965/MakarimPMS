@@ -79,7 +79,8 @@ export function LoginPage({
 
   const brandLogo = logoUrl || makarimLogoMark;
   const hotelName = raisonSociale ?? 'Hôtel Makarim';
-  const configuredBg = loginBackgroundUrl?.trim() || DEFAULT_LOGIN_BACKGROUND_URL;
+  const configuredBg =
+    loginBackgroundUrl?.trim() || DEFAULT_LOGIN_BACKGROUND_URL;
   const heroImageSrc = heroFallback ? hotelHeroPhoto : configuredBg;
   const timeStr = now.toLocaleTimeString('fr-FR', {
     hour: '2-digit',
@@ -148,7 +149,8 @@ export function LoginPage({
           </h1>
           <p className="mt-2.5 max-w-md text-sm leading-relaxed text-white/80">
             Réception, réservations, gouvernance, restauration et facturation
-            réunis dans un espace unique dédié aux équipes de l&apos;{hotelName}.
+            réunis dans un espace unique dédié aux équipes de l&apos;{hotelName}
+            .
           </p>
 
           {activeSpaces.length > 0 && (

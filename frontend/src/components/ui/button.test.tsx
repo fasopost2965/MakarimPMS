@@ -46,9 +46,7 @@ describe('Button', () => {
   });
 
   it('n’expose pas data-disabled-reason lorsque le bouton est actif', () => {
-    render(
-      <Button disabledReason="Raison ignorée si actif">Valider</Button>,
-    );
+    render(<Button disabledReason="Raison ignorée si actif">Valider</Button>);
     const btn = screen.getByRole('button', { name: 'Valider' });
     expect(btn).not.toHaveAttribute('data-disabled-reason');
   });

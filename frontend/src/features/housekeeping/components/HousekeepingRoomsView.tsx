@@ -16,11 +16,13 @@ import {
 // Direction 1 — Makarim Palace : lignes structurées blanches avec liseré statut
 // à gauche pour une lecture horizontale aérée (plein écran et fenêtre flottante).
 const HK_ROW_ACCENT: Record<StatutChambre, string> = {
-  LIBRE_PROPRE: 'border-l-4 border-l-emerald-600 bg-white hover:bg-[#FAF8F4]/70',
+  LIBRE_PROPRE:
+    'border-l-4 border-l-emerald-600 bg-white hover:bg-[#FAF8F4]/70',
   RESERVEE: 'border-l-4 border-l-sky-600 bg-white hover:bg-[#FAF8F4]/70',
   OCCUPEE: 'border-l-4 border-l-[#1E2D6B] bg-white hover:bg-[#FAF8F4]/70',
   DEPART_PREVU: 'border-l-4 border-l-indigo-500 bg-white hover:bg-[#FAF8F4]/70',
-  A_NETTOYER: 'border-l-4 border-l-amber-500 bg-amber-50/25 hover:bg-amber-50/50',
+  A_NETTOYER:
+    'border-l-4 border-l-amber-500 bg-amber-50/25 hover:bg-amber-50/50',
   EN_NETTOYAGE:
     'border-l-4 border-l-violet-600 bg-violet-50/20 hover:bg-violet-50/40',
   EN_MAINTENANCE:

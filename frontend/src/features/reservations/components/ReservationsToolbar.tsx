@@ -187,11 +187,13 @@ export function ReservationsToolbar({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="ALL">Tous les canaux</SelectItem>
-                {(Object.keys(CANAL_LABEL) as Reservation['canal'][]).map((c) => (
-                  <SelectItem key={c} value={c}>
-                    {CANAL_LABEL[c]}
-                  </SelectItem>
-                ))}
+                {(Object.keys(CANAL_LABEL) as Reservation['canal'][]).map(
+                  (c) => (
+                    <SelectItem key={c} value={c}>
+                      {CANAL_LABEL[c]}
+                    </SelectItem>
+                  ),
+                )}
               </SelectContent>
             </Select>
           </div>

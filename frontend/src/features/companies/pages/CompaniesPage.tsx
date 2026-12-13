@@ -124,6 +124,7 @@ export function CompaniesPage({
     ) {
       return;
     }
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSelectedCompanyId(navigationIntent.entityId);
     onClearNavigationIntent?.();
   }, [navigationIntent, onClearNavigationIntent]);
@@ -392,105 +393,110 @@ export function CompaniesPage({
                     <TableHead className="text-right">61 à 90 j</TableHead>
                     <TableHead className="text-right">&gt; 90 j</TableHead>
                     <TableHead className="text-right">Solde dû</TableHead>
-                    <TableHead className="text-right">Dernier règlement</TableHead>
+                    <TableHead className="text-right">
+                      Dernier règlement
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {paginatedRows.map((row) => (
-                  <TableRow
-                    key={row.company.id}
-                    onClick={() => setSelectedCompanyId(row.company.id)}
-                    className="cursor-pointer border-[#E6E0D4] hover:bg-[#FAF8F4]/70"
-                  >
-                    <TableCell>
-                      <div className="flex flex-col">
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-[#141C2F]">
-                            {row.company.raisonSociale}
-                          </span>
-                          {row.plafondDepasse && (
-                            <Badge variant="destructive" className="text-[10px]">
-                              Plafond
-                            </Badge>
-                          )}
-                          {row.nbFoliosNonFactures > 0 && (
-                            <Badge variant="warning" className="text-[10px]">
-                              {row.nbFoliosNonFactures} à facturer
-                            </Badge>
-                          )}
-                        </div>
-                        <span className="text-[11px] text-[#535C6E] tabular-nums">
-                          {row.company.ice
-                            ? `ICE ${row.company.ice}`
-                            : 'ICE non renseigné'}
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-xs text-[#535C6E] tabular-nums">
-                      {row.company.delaiPaiementJours ?? 30} j
-                    </TableCell>
-                    <TableCell className="text-right text-xs text-[#141C2F] tabular-nums">
-                      {formatMoney(row.nonEchu)}
-                    </TableCell>
-                    <TableCell
-                      className={`text-right text-xs tabular-nums ${
-                        Number(row.retard1a30) > 0
-                          ? 'text-destructive font-medium'
-                          : 'text-[#535C6E]'
-                      }`}
+                    <TableRow
+                      key={row.company.id}
+                      onClick={() => setSelectedCompanyId(row.company.id)}
+                      className="cursor-pointer border-[#E6E0D4] hover:bg-[#FAF8F4]/70"
                     >
-                      {formatMoney(row.retard1a30)}
-                    </TableCell>
-                    <TableCell
-                      className={`text-right text-xs tabular-nums ${
-                        Number(row.retard31a60) > 0
-                          ? 'text-destructive font-medium'
-                          : 'text-[#535C6E]'
-                      }`}
-                    >
-                      {formatMoney(row.retard31a60)}
-                    </TableCell>
-                    <TableCell
-                      className={`text-right text-xs tabular-nums ${
-                        Number(row.retard61a90) > 0
-                          ? 'text-destructive font-semibold'
-                          : 'text-[#535C6E]'
-                      }`}
-                    >
-                      {formatMoney(row.retard61a90)}
-                    </TableCell>
-                    <TableCell
-                      className={`text-right text-xs tabular-nums ${
-                        Number(row.retardPlus90) > 0
-                          ? 'text-destructive font-bold'
-                          : 'text-[#535C6E]'
-                      }`}
-                    >
-                      {formatMoney(row.retardPlus90)}
-                    </TableCell>
-                    <TableCell className="text-right font-bold text-[#141C2F] tabular-nums">
-                      {formatMoneyAlways(row.soldeTotal)}
-                    </TableCell>
-                    <TableCell className="text-right text-xs tabular-nums">
-                      {row.dernierPaiement ? (
-                        <div className="flex flex-col items-end">
-                          <span className="font-medium text-[#141C2F] tabular-nums">
-                            {formatMoneyAlways(row.dernierPaiement.montant)}
-                          </span>
+                      <TableCell>
+                        <div className="flex flex-col">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-[#141C2F]">
+                              {row.company.raisonSociale}
+                            </span>
+                            {row.plafondDepasse && (
+                              <Badge
+                                variant="destructive"
+                                className="text-[10px]"
+                              >
+                                Plafond
+                              </Badge>
+                            )}
+                            {row.nbFoliosNonFactures > 0 && (
+                              <Badge variant="warning" className="text-[10px]">
+                                {row.nbFoliosNonFactures} à facturer
+                              </Badge>
+                            )}
+                          </div>
                           <span className="text-[11px] text-[#535C6E] tabular-nums">
-                            {new Date(
-                              row.dernierPaiement.date,
-                            ).toLocaleDateString('fr-FR')}
+                            {row.company.ice
+                              ? `ICE ${row.company.ice}`
+                              : 'ICE non renseigné'}
                           </span>
                         </div>
-                      ) : (
-                        <span className="text-[#535C6E]">—</span>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                      </TableCell>
+                      <TableCell className="text-xs text-[#535C6E] tabular-nums">
+                        {row.company.delaiPaiementJours ?? 30} j
+                      </TableCell>
+                      <TableCell className="text-right text-xs text-[#141C2F] tabular-nums">
+                        {formatMoney(row.nonEchu)}
+                      </TableCell>
+                      <TableCell
+                        className={`text-right text-xs tabular-nums ${
+                          Number(row.retard1a30) > 0
+                            ? 'text-destructive font-medium'
+                            : 'text-[#535C6E]'
+                        }`}
+                      >
+                        {formatMoney(row.retard1a30)}
+                      </TableCell>
+                      <TableCell
+                        className={`text-right text-xs tabular-nums ${
+                          Number(row.retard31a60) > 0
+                            ? 'text-destructive font-medium'
+                            : 'text-[#535C6E]'
+                        }`}
+                      >
+                        {formatMoney(row.retard31a60)}
+                      </TableCell>
+                      <TableCell
+                        className={`text-right text-xs tabular-nums ${
+                          Number(row.retard61a90) > 0
+                            ? 'text-destructive font-semibold'
+                            : 'text-[#535C6E]'
+                        }`}
+                      >
+                        {formatMoney(row.retard61a90)}
+                      </TableCell>
+                      <TableCell
+                        className={`text-right text-xs tabular-nums ${
+                          Number(row.retardPlus90) > 0
+                            ? 'text-destructive font-bold'
+                            : 'text-[#535C6E]'
+                        }`}
+                      >
+                        {formatMoney(row.retardPlus90)}
+                      </TableCell>
+                      <TableCell className="text-right font-bold text-[#141C2F] tabular-nums">
+                        {formatMoneyAlways(row.soldeTotal)}
+                      </TableCell>
+                      <TableCell className="text-right text-xs tabular-nums">
+                        {row.dernierPaiement ? (
+                          <div className="flex flex-col items-end">
+                            <span className="font-medium text-[#141C2F] tabular-nums">
+                              {formatMoneyAlways(row.dernierPaiement.montant)}
+                            </span>
+                            <span className="text-[11px] text-[#535C6E] tabular-nums">
+                              {new Date(
+                                row.dernierPaiement.date,
+                              ).toLocaleDateString('fr-FR')}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-[#535C6E]">—</span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
             </div>
             {totalPages > 1 && (
               <div className="flex items-center justify-between border-t border-[#E6E0D4] pt-3 text-xs text-[#535C6E]">

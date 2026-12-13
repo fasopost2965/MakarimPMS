@@ -112,16 +112,24 @@ describe('StockPage — KPIs, filtres et modales', () => {
     const cards = kpiSection.querySelectorAll('[data-slot="kpi-card"]');
     expect(cards).toHaveLength(4);
 
-    expect(within(cards[0] as HTMLElement).getByText('Articles suivis')).toBeInTheDocument();
+    expect(
+      within(cards[0] as HTMLElement).getByText('Articles suivis'),
+    ).toBeInTheDocument();
     expect(within(cards[0] as HTMLElement).getByText('3')).toBeInTheDocument();
 
-    expect(within(cards[1] as HTMLElement).getByText('Alertes seuil bas')).toBeInTheDocument();
+    expect(
+      within(cards[1] as HTMLElement).getByText('Alertes seuil bas'),
+    ).toBeInTheDocument();
     expect(within(cards[1] as HTMLElement).getByText('2')).toBeInTheDocument();
 
-    expect(within(cards[2] as HTMLElement).getByText('Ruptures de stock')).toBeInTheDocument();
+    expect(
+      within(cards[2] as HTMLElement).getByText('Ruptures de stock'),
+    ).toBeInTheDocument();
     expect(within(cards[2] as HTMLElement).getByText('1')).toBeInTheDocument();
 
-    expect(within(cards[3] as HTMLElement).getByText('Mouvements récents')).toBeInTheDocument();
+    expect(
+      within(cards[3] as HTMLElement).getByText('Mouvements récents'),
+    ).toBeInTheDocument();
     expect(within(cards[3] as HTMLElement).getByText('2')).toBeInTheDocument();
   });
 
@@ -204,9 +212,7 @@ describe('StockPage — KPIs, filtres et modales', () => {
     expect(
       await screen.findByText('Réapprovisionner — Chaussons invités'),
     ).toBeInTheDocument();
-    expect(
-      screen.getByLabelText(/Quantité reçue/i),
-    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/Quantité reçue/i)).toBeInTheDocument();
   });
 
   it('bascule entre les onglets Inventaire & Alertes et Journal des mouvements', async () => {
@@ -244,7 +250,9 @@ describe('StockPage — KPIs, filtres et modales', () => {
       screen.getByText('Livraison Palace hebdomadaire'),
     ).toBeInTheDocument();
     expect(screen.getByText('Réfection suite royale')).toBeInTheDocument();
-    expect(screen.getByText('Affichage 1–2 sur 2 mouvements')).toBeInTheDocument();
+    expect(
+      screen.getByText('Affichage 1–2 sur 2 mouvements'),
+    ).toBeInTheDocument();
 
     const inventoryTab = screen.getByRole('tab', {
       name: /Inventaire & Alertes/i,

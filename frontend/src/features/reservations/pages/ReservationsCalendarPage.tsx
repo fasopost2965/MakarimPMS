@@ -154,9 +154,7 @@ export function ReservationsCalendarPage({
       return;
     }
 
-    const target = reservations.find(
-      (r) => r.id === navigationIntent.entityId,
-    );
+    const target = reservations.find((r) => r.id === navigationIntent.entityId);
     if (target) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSelectedReservation(target);
@@ -279,9 +277,7 @@ export function ReservationsCalendarPage({
           roomTypeFilter === 'ALL' ||
           String(r.room.roomTypeId) === roomTypeFilter;
         const matchesCanal = canalFilter === 'ALL' || r.canal === canalFilter;
-        return (
-          matchesQuery && matchesStatus && matchesRoomType && matchesCanal
-        );
+        return matchesQuery && matchesStatus && matchesRoomType && matchesCanal;
       })
       .sort((a, b) => a.dateArrivee.localeCompare(b.dateArrivee));
   }, [reservations, query, statusFilter, roomTypeFilter, canalFilter, today]);

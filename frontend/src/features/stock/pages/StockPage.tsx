@@ -636,7 +636,9 @@ export function StockPage() {
                 {filteredMovements.length === 0 ? (
                   <EmptyState
                     className="rounded-none border-0 border-t border-[#E6E0D4]"
-                    icon={<ArrowLeftRight className="size-6" strokeWidth={1.7} />}
+                    icon={
+                      <ArrowLeftRight className="size-6" strokeWidth={1.7} />
+                    }
                     title="Aucun mouvement enregistré"
                     description={
                       movementFilter !== 'ALL'

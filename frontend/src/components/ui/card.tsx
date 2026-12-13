@@ -52,7 +52,10 @@ export function CardTitle({
   return (
     <h3
       data-slot="card-title"
-      className={cn('font-serif text-base font-semibold text-[#141C2F]', className)}
+      className={cn(
+        'font-serif text-base font-semibold text-[#141C2F]',
+        className,
+      )}
       {...props}
     >
       {children}

@@ -461,7 +461,9 @@ describe('InvoicePrintModal — Lot B1 (CGI Art. 145, 3 formats, DUPLICATA)', ()
       expect(screen.getByText(/CNSS: 1322850/)).toBeInTheDocument();
     });
     expect(screen.getByText(/Patente: 51102480/)).toBeInTheDocument();
-    expect(screen.getByText(/ICE Client : 001122334455667/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/ICE Client : 001122334455667/),
+    ).toBeInTheDocument();
     expect(screen.getByText('Total HT')).toBeInTheDocument();
     expect(screen.getByText('459.73 MAD')).toBeInTheDocument();
     expect(screen.getByText('35.97 MAD')).toBeInTheDocument();

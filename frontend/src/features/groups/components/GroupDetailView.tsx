@@ -103,6 +103,7 @@ interface Props {
   onUpdated: (group: GroupDetail) => void;
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function parseExcelRoomingText(text: string): Array<{
   nom: string;
   prenom: string;
@@ -153,6 +154,7 @@ export function GroupDetailView({ group, onBack, onUpdated }: Props) {
   const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setRows(
       group.allocations.map((a) => ({
         id: a.id,
@@ -890,9 +892,7 @@ export function GroupDetailView({ group, onBack, onUpdated }: Props) {
                         disabled={invoicing}
                       >
                         <FileText className="mr-1.5 h-4 w-4" />
-                        {invoicing
-                          ? 'Émission…'
-                          : 'Émettre Facture Nominative'}
+                        {invoicing ? 'Émission…' : 'Émettre Facture Nominative'}
                       </Button>
                       <Button
                         type="button"

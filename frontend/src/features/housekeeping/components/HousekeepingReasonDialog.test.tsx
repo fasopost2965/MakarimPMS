@@ -33,10 +33,7 @@ describe('HousekeepingReasonDialog', () => {
     const { onConfirm } = renderDialog({
       blockedReason: 'Un autre contrôleur doit valider.',
     });
-    await userEvent.type(
-      screen.getByLabelText('Motif'),
-      'chambre verifiee ok',
-    );
+    await userEvent.type(screen.getByLabelText('Motif'), 'chambre verifiee ok');
     const bouton = screen.getByRole('button', { name: 'Valider' });
     expect(bouton).toBeDisabled();
     expect(screen.getByRole('alert')).toHaveTextContent(
@@ -47,10 +44,7 @@ describe('HousekeepingReasonDialog', () => {
 
   it('confirme normalement avec un motif de 10 caractères et sans blocage', async () => {
     const { onConfirm } = renderDialog();
-    await userEvent.type(
-      screen.getByLabelText('Motif'),
-      'chambre verifiee ok',
-    );
+    await userEvent.type(screen.getByLabelText('Motif'), 'chambre verifiee ok');
     await userEvent.click(screen.getByRole('button', { name: 'Valider' }));
     expect(onConfirm).toHaveBeenCalledWith('chambre verifiee ok');
   });

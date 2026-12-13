@@ -73,7 +73,10 @@ describe('GlobalSearch (Portal + raccourcis clavier + deep-link)', () => {
   it('rend la modale dans document.body via createPortal (hors du header backdrop-blur)', () => {
     const { container } = render(
       <header className="backdrop-blur-sm">
-        <GlobalSearch permissions={['reservations:read']} onNavigate={vi.fn()} />
+        <GlobalSearch
+          permissions={['reservations:read']}
+          onNavigate={vi.fn()}
+        />
       </header>,
     );
 

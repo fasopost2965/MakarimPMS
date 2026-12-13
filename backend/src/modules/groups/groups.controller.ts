@@ -40,10 +40,7 @@ export class GroupsController {
 
   @Post()
   @RequirePermission('reservations', 'write')
-  create(
-    @Body() dto: CreateGroupDto,
-    @CurrentUser() user?: AuthenticatedUser,
-  ) {
+  create(@Body() dto: CreateGroupDto, @CurrentUser() user?: AuthenticatedUser) {
     return this.groupsService.create(dto, user?.sub);
   }
 

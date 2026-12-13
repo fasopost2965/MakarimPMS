@@ -208,7 +208,10 @@ export function ReportingChartsSection({
       data-testid="reporting-charts-section"
     >
       <div className="flex items-center gap-2">
-        <span className="h-4 w-1 rounded-full bg-[#C29B59]" aria-hidden="true" />
+        <span
+          className="h-4 w-1 rounded-full bg-[#C29B59]"
+          aria-hidden="true"
+        />
         <h2 className="font-serif text-lg font-semibold tracking-tight text-[#141C2F]">
           Pilotage analytique &amp; graphiques
         </h2>

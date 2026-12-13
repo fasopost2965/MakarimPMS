@@ -1,8 +1,4 @@
-import {
-  registerDecorator,
-  ValidationArguments,
-  ValidationOptions,
-} from 'class-validator';
+import { registerDecorator, ValidationOptions } from 'class-validator';
 
 // Lot A — validation stricte de positivité (> 0) pour les montants décimaux
 // transportés en chaîne (`@IsDecimal({ decimal_digits: '1,2' })`). Évite
@@ -19,7 +15,7 @@ export function IsPositiveDecimal(validationOptions?: ValidationOptions) {
         ...validationOptions,
       },
       validator: {
-        validate(value: unknown, _args: ValidationArguments): boolean {
+        validate(value: unknown): boolean {
           if (typeof value !== 'string' || value.trim() === '') return false;
           if (!/^\d+(\.\d{1,2})?$/.test(value.trim())) return false;
           return Number(value) > 0;

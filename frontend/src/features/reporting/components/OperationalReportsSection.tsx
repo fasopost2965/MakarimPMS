@@ -442,8 +442,8 @@ export function OperationalReportsSection({
             </table>
           </div>
           <p className="text-[11px] text-[#535C6E]">
-            Cliquez sur une ligne de séjour pour consulter la fiche justificative
-            détaillée.
+            Cliquez sur une ligne de séjour pour consulter la fiche
+            justificative détaillée.
           </p>
         </div>
       )}
@@ -563,7 +563,9 @@ export function OperationalReportsSection({
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-[#E6E0D4] bg-[#FAF8F4] text-[#535C6E] uppercase">
                   <tr>
-                    <th className="px-3 py-2.5 font-semibold">Date &amp; Heure</th>
+                    <th className="px-3 py-2.5 font-semibold">
+                      Date &amp; Heure
+                    </th>
                     <th className="px-3 py-2.5 font-semibold">Client</th>
                     <th className="px-3 py-2.5 font-semibold">Chambre</th>
                     <th className="px-3 py-2.5 font-semibold">Facture</th>

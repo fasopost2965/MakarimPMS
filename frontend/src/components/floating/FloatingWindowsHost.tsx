@@ -10,10 +10,7 @@ import {
 } from 'lucide-react';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import type { Tab } from '@/App';
-import {
-  FLOATING_MODULE_MAP,
-  type FloatingModuleId,
-} from './floating-modules';
+import { FLOATING_MODULE_MAP, type FloatingModuleId } from './floating-modules';
 import type { FloatingWindowState } from './useFloatingWindows';
 
 const RestaurantPage = lazy(() =>
@@ -174,6 +171,7 @@ function FloatingWindowCard({
   };
 
   return (
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <section
       data-slot="floating-window"
       data-module-id={win.id}
@@ -187,6 +185,7 @@ function FloatingWindowCard({
           : 'h-[560px] max-h-[calc(100vh-5rem)] w-[720px] max-w-[calc(100vw-2rem)]'
       }`}
     >
+      {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
       <div
         data-slot="floating-window-header"
         onMouseDown={handleHeaderMouseDown}
@@ -293,9 +292,7 @@ function FloatingWindowCard({
                     key={other.id}
                     type="button"
                     onClick={() =>
-                      other.minimized
-                        ? onRestore(other.id)
-                        : onFocus(other.id)
+                      other.minimized ? onRestore(other.id) : onFocus(other.id)
                     }
                     title={
                       other.minimized

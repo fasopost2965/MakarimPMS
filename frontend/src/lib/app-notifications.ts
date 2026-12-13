@@ -104,7 +104,10 @@ function isDuplicate(
   const key = buildDedupeKey(severity, title, description);
   const lastSeen = dedupeTimestamps.get(key);
 
-  if (lastSeen !== undefined && now - lastSeen < NOTIFICATION_DEDUPE_WINDOW_MS) {
+  if (
+    lastSeen !== undefined &&
+    now - lastSeen < NOTIFICATION_DEDUPE_WINDOW_MS
+  ) {
     return true;
   }
 
@@ -145,7 +148,10 @@ function notify(
 ): NotificationEntry | null {
   const options = normalizeOptions(rawOptions);
 
-  if (!options.skipDedupe && isDuplicate(severity, title, options.description)) {
+  if (
+    !options.skipDedupe &&
+    isDuplicate(severity, title, options.description)
+  ) {
     return null;
   }
 

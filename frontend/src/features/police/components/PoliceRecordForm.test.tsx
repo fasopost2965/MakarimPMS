@@ -127,7 +127,9 @@ describe('PoliceRecordForm — Fiche Individuelle de Police DGSN', () => {
     expect(destSelect.value).toBe('Maroc');
 
     // Vérifie la présence des options prioritaires (Maroc / Marocaine, France / Française)
-    expect(screen.getAllByText(/Marocaine \(Maroc\)/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Marocaine \(Maroc\)/).length).toBeGreaterThan(
+      0,
+    );
     expect(screen.getAllByText(/Française \(France\)/).length).toBeGreaterThan(
       0,
     );

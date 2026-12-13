@@ -79,7 +79,9 @@ describe('AgentActivityPage — Mon Activité & Performance', () => {
       expect(screen.getByText('2500.50 MAD')).toBeInTheDocument();
     });
 
-    expect(screen.getByText(/Nadia Benali · Réceptionniste/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Nadia Benali · Réceptionniste/i),
+    ).toBeInTheDocument();
     expect(screen.getByText('Carte bancaire')).toBeInTheDocument();
     expect(screen.getByText('Espèces')).toBeInTheDocument();
     expect(screen.getByText('RES-00042')).toBeInTheDocument();

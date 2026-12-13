@@ -205,6 +205,7 @@ export function NightAuditPage({ permissions }: NightAuditPageProps) {
 
   useEffect(() => {
     if (view !== 'history') return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void refetchHistory(false);
   }, [view, refetchHistory]);
 
@@ -600,7 +601,10 @@ export function NightAuditPage({ permissions }: NightAuditPageProps) {
                                 </p>
                               </div>
                               <div className="flex shrink-0 items-center gap-2">
-                                <Badge variant="warning" className="text-[11px]">
+                                <Badge
+                                  variant="warning"
+                                  className="text-[11px]"
+                                >
                                   {EXCEPTION_STATUS_LABEL[e.status] ?? e.status}
                                 </Badge>
                                 {canRun && e.status === 'OPEN' && (
@@ -870,9 +874,7 @@ export function NightAuditPage({ permissions }: NightAuditPageProps) {
                       variant="outline"
                       className="h-7 border-[#E6E0D4] bg-white text-xs"
                       disabled={safeHistoryPage <= 1}
-                      onClick={() =>
-                        setHistoryPage((p) => Math.max(1, p - 1))
-                      }
+                      onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
                     >
                       <ChevronLeft className="mr-1 size-3.5" />
                       Précédent

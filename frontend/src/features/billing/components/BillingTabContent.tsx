@@ -472,7 +472,9 @@ export function BillingTabContent({
                           .filter(
                             (target) =>
                               target.id !== folio.id &&
-                              !target.invoices.some((i) => i.statut === 'EMISE'),
+                              !target.invoices.some(
+                                (i) => i.statut === 'EMISE',
+                              ),
                           )
                           .map((target) => (
                             <Button
@@ -490,7 +492,8 @@ export function BillingTabContent({
                                 )
                               }
                             >
-                              Folio #{target.numero ?? target.id} ({target.libelle})
+                              Folio #{target.numero ?? target.id} (
+                              {target.libelle})
                             </Button>
                           ))}
                       </div>

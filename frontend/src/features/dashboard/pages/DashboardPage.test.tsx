@@ -75,7 +75,9 @@ beforeEach(() => {
   vi.mocked(listRooms).mockReset().mockResolvedValue([]);
   vi.mocked(arrivalsToday).mockReset().mockResolvedValue([]);
   vi.mocked(listReservations).mockReset().mockResolvedValue([]);
-  vi.mocked(estimatePrice).mockReset().mockResolvedValue({ prixEstime: '800.00' });
+  vi.mocked(estimatePrice)
+    .mockReset()
+    .mockResolvedValue({ prixEstime: '800.00' });
   vi.mocked(listTickets).mockReset().mockResolvedValue([]);
   vi.mocked(listDepartsDuJour).mockReset().mockResolvedValue([]);
 });
@@ -221,9 +223,7 @@ describe('DashboardPage — KPI, Actions prioritaires et états', () => {
     );
 
     await screen.findByText("Encaissé aujourd'hui");
-    await user.click(
-      screen.getByText('Suivi caisse & facturation du jour'),
-    );
+    await user.click(screen.getByText('Suivi caisse & facturation du jour'));
     expect(onNavigate).toHaveBeenCalledWith('billing');
   });
 
@@ -253,9 +253,7 @@ describe('DashboardPage — KPI, Actions prioritaires et états', () => {
     expect(
       await screen.findByText('Interventions urgentes à traiter'),
     ).toBeVisible();
-    expect(
-      screen.getByText('Arrivées en attente de check-in'),
-    ).toBeVisible();
+    expect(screen.getByText('Arrivées en attente de check-in')).toBeVisible();
     expect(screen.getByText('Départs à clôturer')).toBeVisible();
     expect(screen.getByText('Chambres à remettre en état')).toBeVisible();
 

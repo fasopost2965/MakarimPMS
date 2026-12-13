@@ -60,8 +60,7 @@ export class UpdateHotelConfigDto {
 
   @IsOptional()
   @IsIn(['FAC-YYYYMM-NNNNNN', 'NNN/AA'], {
-    message:
-      'formatNumeroFacture doit être FAC-YYYYMM-NNNNNN ou NNN/AA.',
+    message: 'formatNumeroFacture doit être FAC-YYYYMM-NNNNNN ou NNN/AA.',
   })
   formatNumeroFacture?: string;
 

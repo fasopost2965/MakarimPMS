@@ -1,17 +1,10 @@
 export type StatutGroupe =
-  | 'OPTION'
-  | 'CONFIRME'
-  | 'EN_SEJOUR'
-  | 'CLOTURE'
-  | 'ANNULE';
+  'OPTION' | 'CONFIRME' | 'EN_SEJOUR' | 'CLOTURE' | 'ANNULE';
 
 export type ModeExtrasGroupe = 'GLOBAL' | 'PAR_CHAMBRE';
 
 export type FormuleHebergement =
-  | 'ROOM_ONLY'
-  | 'BED_AND_BREAKFAST'
-  | 'HALF_BOARD'
-  | 'FULL_BOARD';
+  'ROOM_ONLY' | 'BED_AND_BREAKFAST' | 'HALF_BOARD' | 'FULL_BOARD';
 
 export interface GroupListItem {
   id: number;
@@ -52,15 +45,30 @@ export interface GroupAllocationItem {
     dateCheckin: string;
     dateCheckoutPrevue: string;
     dateCheckoutReelle: string | null;
-    guest: { id: number; nom: string; prenom: string; pieceIdentite?: string | null };
+    guest: {
+      id: number;
+      nom: string;
+      prenom: string;
+      pieceIdentite?: string | null;
+    };
     room: { id: number; numero: string };
-    policeRecords?: Array<{ id: number; numeroPiece: string; estPrincipal: boolean }>;
+    policeRecords?: Array<{
+      id: number;
+      numeroPiece: string;
+      estPrincipal: boolean;
+    }>;
     folios: Array<{
       id: number;
       numero: number;
       libelle: string;
       statutFolio: 'OUVERT' | 'SOLDE' | 'EN_COMPTE';
-      lignes: Array<{ id: number; type: string; libelle: string; montant: string; annulee: boolean }>;
+      lignes: Array<{
+        id: number;
+        type: string;
+        libelle: string;
+        montant: string;
+        annulee: boolean;
+      }>;
     }>;
   } | null;
   guestNom: string | null;

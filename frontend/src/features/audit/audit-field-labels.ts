@@ -160,7 +160,7 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   unite: 'Unité',
   fournisseurId: 'Fournisseur',
   supplierId: 'Fournisseur',
-  purchaseOrderId: "Bon de commande",
+  purchaseOrderId: 'Bon de commande',
   priorite: 'Priorité',
   type: 'Type',
   code: 'Code',

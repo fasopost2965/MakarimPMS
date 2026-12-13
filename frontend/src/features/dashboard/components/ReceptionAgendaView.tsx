@@ -44,10 +44,7 @@ import type {
   Room,
   StatutReservation,
 } from '../../reservations/types';
-import type {
-  DashboardTarget,
-  FloatingModuleId,
-} from '../pages/DashboardPage';
+import type { DashboardTarget, FloatingModuleId } from '../pages/DashboardPage';
 
 type FloorKey = number | 'UNASSIGNED';
 
@@ -188,6 +185,7 @@ export function ReceptionAgendaView({
   }, [canReadReservations, du, au]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void fetchReservations();
   }, [fetchReservations]);
 
@@ -600,8 +598,7 @@ export function ReceptionAgendaView({
                     {formatShortFrenchDate(
                       activeCell.reservation.dateArrivee,
                     )}{' '}
-                    →{' '}
-                    {formatShortFrenchDate(activeCell.reservation.dateDepart)}
+                    → {formatShortFrenchDate(activeCell.reservation.dateDepart)}
                   </span>
                   <MoneyDisplay
                     value={activeCell.reservation.prixTotalFinal}

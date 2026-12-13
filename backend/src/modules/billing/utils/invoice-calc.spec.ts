@@ -169,20 +169,20 @@ describe('Lot B1 — formatInvoiceNumber & getInvoiceSequenceScope', () => {
   const fixedDate = new Date('2026-12-06T12:00:00.000Z');
 
   it('génère le format par défaut FAC-YYYYMM-NNNNNN', () => {
-    expect(getInvoiceSequenceScope(INVOICE_NUMBER_FORMAT_DEFAULT, fixedDate)).toBe(
-      'FAC-202612',
-    );
-    expect(formatInvoiceNumber(7, INVOICE_NUMBER_FORMAT_DEFAULT, fixedDate)).toBe(
-      'FAC-202612-000007',
-    );
+    expect(
+      getInvoiceSequenceScope(INVOICE_NUMBER_FORMAT_DEFAULT, fixedDate),
+    ).toBe('FAC-202612');
+    expect(
+      formatInvoiceNumber(7, INVOICE_NUMBER_FORMAT_DEFAULT, fixedDate),
+    ).toBe('FAC-202612-000007');
   });
 
   it('génère le format annuel Makarim NNN/AA', () => {
-    expect(getInvoiceSequenceScope(INVOICE_NUMBER_FORMAT_ANNUAL, fixedDate)).toBe(
-      'YY-26',
-    );
-    expect(formatInvoiceNumber(12, INVOICE_NUMBER_FORMAT_ANNUAL, fixedDate)).toBe(
-      '012/26',
-    );
+    expect(
+      getInvoiceSequenceScope(INVOICE_NUMBER_FORMAT_ANNUAL, fixedDate),
+    ).toBe('YY-26');
+    expect(
+      formatInvoiceNumber(12, INVOICE_NUMBER_FORMAT_ANNUAL, fixedDate),
+    ).toBe('012/26');
   });
 });

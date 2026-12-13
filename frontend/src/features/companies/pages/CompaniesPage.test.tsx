@@ -269,7 +269,9 @@ describe('CompaniesPage — Lot B2 (City Ledger, Balance Âgée, Grand Livre)', 
       await screen.findByText(/RELEVÉ DE COMPTE · GRAND LIVRE CLIENT/i),
     ).toBeInTheDocument();
     expect(screen.getByText(/Hôtel Makarim Tétouan/i)).toBeInTheDocument();
-    expect(screen.getByText(/Règlement · Virement bancaire/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Règlement · Virement bancaire/i),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/Règlement VIREMENT/)).not.toBeInTheDocument();
     expect(screen.getByText(/Totaux & Solde net dû/i)).toBeInTheDocument();
     expect(
@@ -278,7 +280,9 @@ describe('CompaniesPage — Lot B2 (City Ledger, Balance Âgée, Grand Livre)', 
     fireEvent.click(screen.getByRole('button', { name: 'Fermer' }));
 
     // Onglet Factures B2B : bouton Télécharger PDF officiel
-    fireEvent.click(screen.getByRole('button', { name: /Factures B2B \(1\)/i }));
+    fireEvent.click(
+      screen.getByRole('button', { name: /Factures B2B \(1\)/i }),
+    );
     const downloadBtn = await screen.findByRole('button', {
       name: /Télécharger PDF officiel/i,
     });

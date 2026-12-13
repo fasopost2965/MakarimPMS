@@ -271,7 +271,6 @@ function ReservationCheckinForm({
         </>
       }
     >
-
       <nav aria-label="Étapes du check-in" className="grid grid-cols-3 gap-2">
         {['Client et alertes', 'Réservation et chambre', 'Confirmation'].map(
           (label, index) => {

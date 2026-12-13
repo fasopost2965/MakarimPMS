@@ -373,7 +373,6 @@ function WalkinForm({
         </>
       }
     >
-
       <nav aria-label="Étapes du walk-in" className="grid grid-cols-3 gap-2">
         {['Client', 'Chambre et séjour', 'Confirmation'].map((label, index) => {
           const number = (index + 1) as 1 | 2 | 3;

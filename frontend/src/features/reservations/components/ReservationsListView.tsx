@@ -111,7 +111,9 @@ export function ReservationsListView({
                   <td className="px-4 py-2.5 tabular-nums">
                     <span
                       className={
-                        isToday ? 'font-semibold text-[#1E2D6B]' : 'text-[#141C2F]'
+                        isToday
+                          ? 'font-semibold text-[#1E2D6B]'
+                          : 'text-[#141C2F]'
                       }
                     >
                       {toDateOnly(r.dateArrivee)}
@@ -139,9 +141,7 @@ export function ReservationsListView({
                       <Badge variant={STATUS_BADGE[r.statut].variant}>
                         {STATUS_BADGE[r.statut].label}
                       </Badge>
-                      {isPending && (
-                        <Badge variant="warning">En attente</Badge>
-                      )}
+                      {isPending && <Badge variant="warning">En attente</Badge>}
                     </div>
                   </td>
                   <td className="px-4 py-2.5">

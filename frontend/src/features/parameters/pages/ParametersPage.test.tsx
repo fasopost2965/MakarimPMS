@@ -349,7 +349,9 @@ describe('ParametersPage', () => {
     fireEvent.change(urlInput, {
       target: { value: 'https://cdn.hotelmakarim.ma/bg-palace.jpg' },
     });
-    await user.click(screen.getByRole('button', { name: /Prévisualiser URL/i }));
+    await user.click(
+      screen.getByRole('button', { name: /Prévisualiser URL/i }),
+    );
 
     const saveBtn = screen.getByRole('button', { name: /^Enregistrer$/i });
     expect(saveBtn).toBeEnabled();

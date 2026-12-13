@@ -48,8 +48,12 @@ describe('AppTopbar — CH-034 & Fenêtres flottantes', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Fenêtres flottantes' }));
-    const portal = document.querySelector('[data-slot="floating-launcher-portal"]');
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Fenêtres flottantes' }),
+    );
+    const portal = document.querySelector(
+      '[data-slot="floating-launcher-portal"]',
+    );
     expect(portal).not.toBeNull();
     expect(container.contains(portal)).toBe(false);
 

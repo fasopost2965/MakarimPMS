@@ -364,10 +364,15 @@ export function buildInvoicePdf(data: InvoicePdfData): Promise<Buffer> {
       .font('Helvetica')
       .fontSize(7.6)
       .fillColor(MAKARIM_PDF.muted)
-      .text('Devise / Currency : MAD (Dirham Marocain)', marginX + 10, y + gridH - 15, {
-        width: leftW - 20,
-        lineBreak: false,
-      });
+      .text(
+        'Devise / Currency : MAD (Dirham Marocain)',
+        marginX + 10,
+        y + gridH - 15,
+        {
+          width: leftW - 20,
+          lineBreak: false,
+        },
+      );
 
     // Colonne droite : Métadonnées tabulaires hôtelières (hauteurs dynamiques)
     let ry = y + 25;
@@ -636,9 +641,11 @@ export function buildInvoicePdf(data: InvoicePdfData): Promise<Buffer> {
         baseTva20 = Math.round((totalTva20 / 0.2) * 100) / 100;
         baseTva10 = Math.max(0, Math.round((totalHt - baseTva20) * 100) / 100);
       } else if (totalTva10 > 0) {
-        baseTva10 = totalHt > 0 ? totalHt : Math.round((totalTva10 / 0.1) * 100) / 100;
+        baseTva10 =
+          totalHt > 0 ? totalHt : Math.round((totalTva10 / 0.1) * 100) / 100;
       } else if (totalTva20 > 0) {
-        baseTva20 = totalHt > 0 ? totalHt : Math.round((totalTva20 / 0.2) * 100) / 100;
+        baseTva20 =
+          totalHt > 0 ? totalHt : Math.round((totalTva20 / 0.2) * 100) / 100;
       }
 
       const taxTableRows: Array<{
@@ -756,9 +763,7 @@ export function buildInvoicePdf(data: InvoicePdfData): Promise<Buffer> {
     doc
       .rect(marginX, leftY, leftSummaryW, arreteH)
       .fillAndStroke(MAKARIM_PDF.ivory, MAKARIM_PDF.border);
-    doc
-      .rect(marginX, leftY, 2.5, arreteH)
-      .fill(MAKARIM_PDF.gold);
+    doc.rect(marginX, leftY, 2.5, arreteH).fill(MAKARIM_PDF.gold);
     doc
       .font('Helvetica-Bold')
       .fontSize(7)
@@ -788,9 +793,7 @@ export function buildInvoicePdf(data: InvoicePdfData): Promise<Buffer> {
     doc
       .rect(rightSummaryX, fy, rightSummaryW, totalBoxH)
       .fill(MAKARIM_PDF.navy);
-    doc
-      .rect(rightSummaryX, fy, 3.5, totalBoxH)
-      .fill(MAKARIM_PDF.gold);
+    doc.rect(rightSummaryX, fy, 3.5, totalBoxH).fill(MAKARIM_PDF.gold);
     doc
       .font('Helvetica-Bold')
       .fontSize(10.5)
@@ -851,12 +854,7 @@ export function buildInvoicePdf(data: InvoicePdfData): Promise<Buffer> {
       fy += settleBoxH + 8;
 
       // Tampon discret ACQUITTÉE si intégralement réglée
-      if (
-        resteAPayer === 0 &&
-        totalTTC > 0 &&
-        !isProforma &&
-        !isCancelled
-      ) {
+      if (resteAPayer === 0 && totalTTC > 0 && !isProforma && !isCancelled) {
         doc
           .rect(rightSummaryX + rightSummaryW - 110, fy, 110, 18)
           .lineWidth(0.8)
@@ -914,11 +912,16 @@ export function buildInvoicePdf(data: InvoicePdfData): Promise<Buffer> {
           .font('Helvetica-Bold')
           .fontSize(7.6)
           .fillColor(MAKARIM_PDF.ink)
-          .text(formatPdfMoney(Number(p.montant)), rightSummaryX + rightSummaryW - 76, py, {
-            width: 68,
-            align: 'right',
-            lineBreak: false,
-          });
+          .text(
+            formatPdfMoney(Number(p.montant)),
+            rightSummaryX + rightSummaryW - 76,
+            py,
+            {
+              width: 68,
+              align: 'right',
+              lineBreak: false,
+            },
+          );
         py += 13;
       }
       fy += payBoxH + 8;

@@ -562,11 +562,7 @@ export function ChangeRoomDialog({
             >
               Modifier
             </Button>
-            <Button
-              type="button"
-              onClick={handleConfirm}
-              disabled={submitting}
-            >
+            <Button type="button" onClick={handleConfirm} disabled={submitting}>
               {submitting ? 'Changement…' : 'Confirmer'}
             </Button>
           </>

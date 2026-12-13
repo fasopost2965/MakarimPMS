@@ -536,15 +536,13 @@ describe('Reservations — tarification saisonnière (e2e)', () => {
     });
 
     it('HB + 1 occupant => prixEstime = base + 1×prixDemiPension', async () => {
-      const res = await client
-        .get('/api/reservations/estimation-prix')
-        .query({
-          roomTypeId,
-          dateArrivee: '2026-10-01',
-          dateDepart: '2026-10-02',
-          formule: 'HALF_BOARD',
-          nombreOccupants: 1,
-        });
+      const res = await client.get('/api/reservations/estimation-prix').query({
+        roomTypeId,
+        dateArrivee: '2026-10-01',
+        dateDepart: '2026-10-02',
+        formule: 'HALF_BOARD',
+        nombreOccupants: 1,
+      });
       expect(res.status).toBe(200);
       expect(Number((res.body as { prixEstime: string }).prixEstime)).toBe(
         PRIX_BASE_E1 + 1 * PRIX_HB,
@@ -552,15 +550,13 @@ describe('Reservations — tarification saisonnière (e2e)', () => {
     });
 
     it('HB + 2 occupants => prixEstime = base + 2×prixDemiPension', async () => {
-      const res = await client
-        .get('/api/reservations/estimation-prix')
-        .query({
-          roomTypeId,
-          dateArrivee: '2026-10-01',
-          dateDepart: '2026-10-02',
-          formule: 'HALF_BOARD',
-          nombreOccupants: 2,
-        });
+      const res = await client.get('/api/reservations/estimation-prix').query({
+        roomTypeId,
+        dateArrivee: '2026-10-01',
+        dateDepart: '2026-10-02',
+        formule: 'HALF_BOARD',
+        nombreOccupants: 2,
+      });
       expect(res.status).toBe(200);
       expect(Number((res.body as { prixEstime: string }).prixEstime)).toBe(
         PRIX_BASE_E1 + 2 * PRIX_HB,
@@ -568,15 +564,13 @@ describe('Reservations — tarification saisonnière (e2e)', () => {
     });
 
     it('FB + 2 occupants => prixEstime = base + 2×prixPensionComplete', async () => {
-      const res = await client
-        .get('/api/reservations/estimation-prix')
-        .query({
-          roomTypeId,
-          dateArrivee: '2026-10-01',
-          dateDepart: '2026-10-02',
-          formule: 'FULL_BOARD',
-          nombreOccupants: 2,
-        });
+      const res = await client.get('/api/reservations/estimation-prix').query({
+        roomTypeId,
+        dateArrivee: '2026-10-01',
+        dateDepart: '2026-10-02',
+        formule: 'FULL_BOARD',
+        nombreOccupants: 2,
+      });
       expect(res.status).toBe(200);
       expect(Number((res.body as { prixEstime: string }).prixEstime)).toBe(
         PRIX_BASE_E1 + 2 * PRIX_FB,
@@ -584,15 +578,13 @@ describe('Reservations — tarification saisonnière (e2e)', () => {
     });
 
     it('HB sans nombreOccupants => 400 (validation DTO)', async () => {
-      const res = await client
-        .get('/api/reservations/estimation-prix')
-        .query({
-          roomTypeId,
-          dateArrivee: '2026-10-01',
-          dateDepart: '2026-10-02',
-          formule: 'HALF_BOARD',
-          // nombreOccupants intentionnellement absent
-        });
+      const res = await client.get('/api/reservations/estimation-prix').query({
+        roomTypeId,
+        dateArrivee: '2026-10-01',
+        dateDepart: '2026-10-02',
+        formule: 'HALF_BOARD',
+        // nombreOccupants intentionnellement absent
+      });
       expect(res.status).toBe(400);
       const body = res.body as ApiErrorBody;
       const messages = Array.isArray(body.message)

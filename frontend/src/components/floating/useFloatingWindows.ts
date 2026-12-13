@@ -47,9 +47,7 @@ function computeInitialPosition(existingCount: number): {
  * afin que le z-index calculé reste strictement dans [30, 39] sans jamais
  * dépasser ni s'inverser après de nombreux focus successifs.
  */
-function normalizeZOrders(
-  list: FloatingWindowState[],
-): FloatingWindowState[] {
+function normalizeZOrders(list: FloatingWindowState[]): FloatingWindowState[] {
   const sortedIds = [...list]
     .sort((a, b) => a.zOrder - b.zOrder)
     .map((w) => w.id);
@@ -149,14 +147,17 @@ export function useFloatingWindows() {
     );
   }, []);
 
-  const moveWindow = useCallback((id: FloatingModuleId, x: number, y: number) => {
-    const clamped = clampPosition(x, y);
-    setWindows((prev) =>
-      prev.map((w) =>
-        w.id === id ? { ...w, x: clamped.x, y: clamped.y } : w,
-      ),
-    );
-  }, []);
+  const moveWindow = useCallback(
+    (id: FloatingModuleId, x: number, y: number) => {
+      const clamped = clampPosition(x, y);
+      setWindows((prev) =>
+        prev.map((w) =>
+          w.id === id ? { ...w, x: clamped.x, y: clamped.y } : w,
+        ),
+      );
+    },
+    [],
+  );
 
   const closeAll = useCallback(() => {
     setWindows([]);

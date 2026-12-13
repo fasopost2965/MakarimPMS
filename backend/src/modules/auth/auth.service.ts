@@ -435,7 +435,8 @@ ${resetLink ? `<p>Ou cliquez sur ce lien pour préremplir le code : <a href="${r
       BCRYPT_SALT_ROUNDS,
     );
     const auditMotif =
-      dto.motif?.trim() || `Création du compte utilisateur ${email} (${role.nom})`;
+      dto.motif?.trim() ||
+      `Création du compte utilisateur ${email} (${role.nom})`;
 
     return this.prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
@@ -569,7 +570,9 @@ ${resetLink ? `<p>Ou cliquez sur ce lien pour préremplir le code : <a href="${r
       where: { id: roleId },
       include: {
         permissions: {
-          include: { permission: { select: { id: true, module: true, action: true } } },
+          include: {
+            permission: { select: { id: true, module: true, action: true } },
+          },
         },
       },
     });
@@ -582,8 +585,11 @@ ${resetLink ? `<p>Ou cliquez sur ce lien pour préremplir le code : <a href="${r
       );
     }
 
-    let targetPermissions: Array<{ id: number; module: string; action: string }> =
-      [];
+    let targetPermissions: Array<{
+      id: number;
+      module: string;
+      action: string;
+    }> = [];
 
     if (dto.permissionIds !== undefined) {
       const uniqueIds = [...new Set(dto.permissionIds)];

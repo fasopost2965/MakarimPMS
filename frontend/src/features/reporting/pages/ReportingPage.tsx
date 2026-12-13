@@ -42,12 +42,7 @@ import type {
 } from '../types';
 
 type SummaryKey = keyof Omit<FinancialSummary, 'periode'>;
-type DirectorTabId =
-  | 'daily'
-  | 'analytics'
-  | 'operations'
-  | 'fiscal'
-  | 'agents';
+type DirectorTabId = 'daily' | 'analytics' | 'operations' | 'fiscal' | 'agents';
 type PeriodPresetId = '7d' | '30d' | 'month' | 'year';
 
 const DIRECTOR_TABS: Array<{
@@ -420,7 +415,7 @@ export function ReportingPage() {
       </header>
 
       {/* Navigation 5 onglets Directeur — Makarim Palace */}
-      <nav
+      <div
         role="tablist"
         aria-label="Vues Reporting Directeur"
         className="grid grid-cols-1 gap-2 rounded-2xl border border-[#E6E0D4] bg-white p-2 shadow-[var(--shadow-card)] sm:grid-cols-2 lg:grid-cols-5 print:hidden"
@@ -472,7 +467,7 @@ export function ReportingPage() {
             </button>
           );
         })}
-      </nav>
+      </div>
 
       {error && <p className="text-destructive text-sm">{error}</p>}
 

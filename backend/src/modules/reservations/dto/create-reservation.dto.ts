@@ -61,10 +61,12 @@ export class CreateReservationDto {
     (o: CreateReservationDto) =>
       o.nombreOccupants !== undefined ||
       (o.nbAdultes === undefined &&
-        ([
-          FormuleHebergement.HALF_BOARD,
-          FormuleHebergement.FULL_BOARD,
-        ] as FormuleHebergement[]).includes(o.formule as FormuleHebergement)),
+        (
+          [
+            FormuleHebergement.HALF_BOARD,
+            FormuleHebergement.FULL_BOARD,
+          ] as FormuleHebergement[]
+        ).includes(o.formule as FormuleHebergement)),
   )
   @IsNotEmpty({
     message:

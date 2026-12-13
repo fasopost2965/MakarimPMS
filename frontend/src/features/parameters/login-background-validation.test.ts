@@ -63,8 +63,8 @@ describe('login-background-validation', () => {
     expect(
       validateLoginBackgroundUrlInput('https://hotelmakarim.ma/hero.webp').ok,
     ).toBe(true);
-    expect(
-      validateLoginBackgroundUrlInput('javascript:alert(1)').ok,
-    ).toBe(false);
+    expect(validateLoginBackgroundUrlInput('javascript:alert(1)').ok).toBe(
+      false,
+    );
   });
 });

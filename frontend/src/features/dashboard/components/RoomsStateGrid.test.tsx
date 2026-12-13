@@ -63,9 +63,7 @@ describe('RoomsStateGrid — cellules cliquables (DESIGN-006)', () => {
 
   it('reste fonctionnelle sans onRoomClick (prop optionnelle)', async () => {
     const user = userEvent.setup();
-    render(
-      <RoomsStateGrid rooms={[room()]} onNavigate={vi.fn()} />,
-    );
+    render(<RoomsStateGrid rooms={[room()]} onNavigate={vi.fn()} />);
     await user.click(
       screen.getByRole('button', { name: 'Chambre 101 — Libre / propre' }),
     );

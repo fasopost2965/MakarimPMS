@@ -7,11 +7,7 @@ import {
   type FloatingModuleId,
 } from './index';
 
-function TestHarness({
-  onNavigate,
-}: {
-  onNavigate: (tab: Tab) => void;
-}) {
+function TestHarness({ onNavigate }: { onNavigate: (tab: Tab) => void }) {
   const floating = useFloatingWindows();
 
   return (
@@ -79,9 +75,7 @@ describe('FloatingWindowsHost & useFloatingWindows', () => {
         name: 'Réduire Restaurant & Room Service',
       }),
     );
-    expect(
-      document.querySelector('[data-slot="floating-window"]'),
-    ).toBeNull();
+    expect(document.querySelector('[data-slot="floating-window"]')).toBeNull();
     const dock = document.querySelector('[data-slot="floating-dock"]');
     expect(dock).not.toBeNull();
 
@@ -128,9 +122,7 @@ describe('FloatingWindowsHost & useFloatingWindows', () => {
       }),
     );
     expect(onNavigate).toHaveBeenCalledWith('checkin');
-    expect(
-      document.querySelector('[data-slot="floating-window"]'),
-    ).toBeNull();
+    expect(document.querySelector('[data-slot="floating-window"]')).toBeNull();
   });
 
   it('limite à 3 fenêtres simultanées et permet la fermeture individuelle', () => {
@@ -271,8 +263,6 @@ describe('FloatingWindowsHost & useFloatingWindows', () => {
         name: 'Fermer la fenêtre Check-in & séjours',
       }),
     );
-    expect(
-      document.querySelector('[data-slot="floating-window"]'),
-    ).toBeNull();
+    expect(document.querySelector('[data-slot="floating-window"]')).toBeNull();
   });
 });

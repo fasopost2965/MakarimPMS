@@ -1,4 +1,11 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -56,11 +63,7 @@ export type DashboardTarget =
   | 'billing';
 
 export type FloatingModuleId =
-  | 'restaurant'
-  | 'checkin'
-  | 'reservations'
-  | 'housekeeping'
-  | 'my-activity';
+  'restaurant' | 'checkin' | 'reservations' | 'housekeeping' | 'my-activity';
 
 export interface DashboardNavigationIntent {
   entityType?: string;
@@ -207,6 +210,7 @@ export function DashboardPage({
     }
     const targetRoom = rooms.find((r) => r.id === navigationIntent.entityId);
     if (targetRoom) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSelectedRoom(targetRoom);
       onClearNavigationIntent?.();
     }
@@ -334,7 +338,8 @@ export function DashboardPage({
       });
     }
 
-    const effectiveToClean = rooms !== null ? toCleanCount : (resume?.chambresANettoyer ?? 0);
+    const effectiveToClean =
+      rooms !== null ? toCleanCount : (resume?.chambresANettoyer ?? 0);
     if (effectiveToClean > 0 && can('housekeeping:read')) {
       list.push({
         id: 'rooms-to-clean',
@@ -396,7 +401,9 @@ export function DashboardPage({
     const dirty = rooms.filter(
       (r) => r.statut === 'A_NETTOYER' || r.statut === 'EN_NETTOYAGE',
     ).length;
-    const maintenance = rooms.filter((r) => r.statut === 'EN_MAINTENANCE').length;
+    const maintenance = rooms.filter(
+      (r) => r.statut === 'EN_MAINTENANCE',
+    ).length;
     return {
       total: rooms.length,
       free,
@@ -993,8 +1000,8 @@ export function DashboardPage({
                   <div className="rounded-xl border border-[#F5D79E] bg-[#FFFDF8] p-3.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#7D4508]">
-                        <span className="size-2 rounded-full bg-amber-500" />
-                        À nettoyer / Ménage
+                        <span className="size-2 rounded-full bg-amber-500" />À
+                        nettoyer / Ménage
                       </span>
                       <span className="font-mono text-[11px] text-[#535C6E] tabular-nums">
                         {Math.round(
@@ -1042,7 +1049,9 @@ export function DashboardPage({
 
           {can('reporting:read') && (
             <div className="pb-6">
-              <Suspense fallback={<Skeleton className="h-[180px] w-full rounded-2xl" />}>
+              <Suspense
+                fallback={<Skeleton className="h-[180px] w-full rounded-2xl" />}
+              >
                 <OperationalForecastStrip />
               </Suspense>
             </div>

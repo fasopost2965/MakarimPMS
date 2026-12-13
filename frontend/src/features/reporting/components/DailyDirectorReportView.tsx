@@ -29,12 +29,15 @@ import type {
 
 type QuickDateId = 'today' | 'yesterday' | 'day-before';
 
-const QUICK_DATES: Array<{ id: QuickDateId; label: string; offsetDays: number }> =
-  [
-    { id: 'today', label: "Aujourd'hui", offsetDays: 0 },
-    { id: 'yesterday', label: 'Hier', offsetDays: -1 },
-    { id: 'day-before', label: 'Avant-hier', offsetDays: -2 },
-  ];
+const QUICK_DATES: Array<{
+  id: QuickDateId;
+  label: string;
+  offsetDays: number;
+}> = [
+  { id: 'today', label: "Aujourd'hui", offsetDays: 0 },
+  { id: 'yesterday', label: 'Hier', offsetDays: -1 },
+  { id: 'day-before', label: 'Avant-hier', offsetDays: -2 },
+];
 
 const MOYEN_LABEL: Record<string, string> = {
   ESPECES: 'Espèces',

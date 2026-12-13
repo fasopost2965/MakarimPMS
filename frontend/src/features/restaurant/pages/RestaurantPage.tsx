@@ -240,7 +240,10 @@ function computeReportSummary(rooms: RestaurantDailyReportRoom[]) {
     }
     if (roomActiveCount > 0) {
       billedRoomsCount += 1;
-      byStayId.set(room.stayId, { count: roomActiveCount, total: roomSubtotal });
+      byStayId.set(room.stayId, {
+        count: roomActiveCount,
+        total: roomSubtotal,
+      });
     }
   }
 
@@ -812,7 +815,9 @@ export function RestaurantPage() {
             await Promise.all([
               refetchStays(),
               refetchTodayReport(),
-              view === 'rapport' ? refetchReport(reportDate) : Promise.resolve(),
+              view === 'rapport'
+                ? refetchReport(reportDate)
+                : Promise.resolve(),
             ]);
           }}
         />

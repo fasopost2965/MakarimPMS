@@ -10,9 +10,15 @@ describe('computeAgingBalance (Lot B2 — City Ledger)', () => {
         { montantDu: new Prisma.Decimal(1000), dateEcheance: addDays(now, 10) }, // non échu
         { montantDu: new Prisma.Decimal(500), dateEcheance: now }, // échéance aujourd'hui = non échu
         { montantDu: new Prisma.Decimal(800), dateEcheance: addDays(now, -15) }, // 1-30j
-        { montantDu: new Prisma.Decimal(1200), dateEcheance: addDays(now, -45) }, // 31-60j
+        {
+          montantDu: new Prisma.Decimal(1200),
+          dateEcheance: addDays(now, -45),
+        }, // 31-60j
         { montantDu: new Prisma.Decimal(600), dateEcheance: addDays(now, -75) }, // 61-90j
-        { montantDu: new Prisma.Decimal(2000), dateEcheance: addDays(now, -120) }, // >90j
+        {
+          montantDu: new Prisma.Decimal(2000),
+          dateEcheance: addDays(now, -120),
+        }, // >90j
         { montantDu: new Prisma.Decimal(0), dateEcheance: addDays(now, -200) }, // ignoré
       ],
       now,

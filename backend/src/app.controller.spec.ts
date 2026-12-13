@@ -14,10 +14,7 @@ describe('AppController', () => {
     prismaMock.$queryRaw.mockReset();
     const app: TestingModule = await Test.createTestingModule({
       controllers: [AppController],
-      providers: [
-        AppService,
-        { provide: PrismaService, useValue: prismaMock },
-      ],
+      providers: [AppService, { provide: PrismaService, useValue: prismaMock }],
     }).compile();
 
     appController = app.get<AppController>(AppController);

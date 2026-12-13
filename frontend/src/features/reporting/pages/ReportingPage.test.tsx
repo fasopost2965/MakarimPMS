@@ -353,14 +353,14 @@ describe('ReportingPage — Parcours Reporting Directeur (4 onglets)', () => {
     });
     render(<ReportingPage />);
 
-    fireEvent.click(
-      screen.getByRole('tab', { name: /Pilotage Analytique/i }),
-    );
+    fireEvent.click(screen.getByRole('tab', { name: /Pilotage Analytique/i }));
 
     await waitFor(() => {
       expect(screen.getByText('Baisse')).toBeInTheDocument();
     });
-    expect(screen.getByTestId('yield-forecast-table-section')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('yield-forecast-table-section'),
+    ).toBeInTheDocument();
     expect(screen.getByText('630.00 MAD')).toBeInTheDocument();
     expect(screen.getByText('Single')).toBeInTheDocument();
     // RevPAR (700 * 50% = 350.00 MAD) et CA prévisionnel (3 * 700 = 2100.00 MAD)
@@ -385,9 +385,7 @@ describe('ReportingPage — Parcours Reporting Directeur (4 onglets)', () => {
       screen.getByRole('heading', { name: /Reporting & Pilotage Financier/i }),
     ).toBeInTheDocument();
 
-    fireEvent.click(
-      screen.getByRole('tab', { name: /Pilotage Analytique/i }),
-    );
+    fireEvent.click(screen.getByRole('tab', { name: /Pilotage Analytique/i }));
 
     expect(screen.getByTestId('reporting-charts-section')).toBeInTheDocument();
 
@@ -396,9 +394,7 @@ describe('ReportingPage — Parcours Reporting Directeur (4 onglets)', () => {
     });
 
     const callsBefore = vi.mocked(getFinancialSummary).mock.calls.length;
-    fireEvent.click(
-      screen.getByRole('button', { name: /7 derniers jours/i }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /7 derniers jours/i }));
     await waitFor(() => {
       expect(vi.mocked(getFinancialSummary).mock.calls.length).toBeGreaterThan(
         callsBefore,
@@ -441,17 +437,16 @@ describe('ReportingPage — Parcours Reporting Directeur (4 onglets)', () => {
     });
 
     render(<ReportingPage />);
-    fireEvent.click(
-      screen.getByRole('tab', { name: /Pilotage Analytique/i }),
-    );
+    fireEvent.click(screen.getByRole('tab', { name: /Pilotage Analytique/i }));
 
     await waitFor(() => {
       expect(screen.getByText('Janvier 2026')).toBeInTheDocument();
     });
     expect(screen.getByText('Février 2026')).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: /Par mois/i }),
-    ).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /Par mois/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
 
     // Drill-down sur Janvier 2026 (31 lignes -> paginé à 25/page)
     fireEvent.click(screen.getByText('Janvier 2026'));
@@ -528,8 +523,6 @@ describe('ReportingPage — Parcours Reporting Directeur (4 onglets)', () => {
     });
     expect(screen.getByText('RES-2026-0101')).toBeInTheDocument();
     expect(screen.getByText('Youssef El Idrissi')).toBeInTheDocument();
-    expect(
-      screen.getByText('Note restaurant enregistrée'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Note restaurant enregistrée')).toBeInTheDocument();
   });
 });

@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AppWindow, ArrowLeft, KeyRound, LogOut, Menu, Plus } from 'lucide-react';
+import {
+  AppWindow,
+  ArrowLeft,
+  KeyRound,
+  LogOut,
+  Menu,
+  Plus,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { AttendanceWidget } from '@/features/hr/components/AttendanceWidget';
 import {
@@ -71,7 +78,7 @@ export function AppTopbar({
 
   useEffect(() => {
     if (!windowsMenuOpen) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+
     updateMenuCoords();
     function handleOutsideClick(e: MouseEvent) {
       const target = e.target as Node;

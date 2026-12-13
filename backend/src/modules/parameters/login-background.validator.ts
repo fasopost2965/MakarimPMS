@@ -147,7 +147,7 @@ export function validateAndNormalizeLoginBackgroundUrl(
     const dims = extractImageDimensions(buffer, format);
     if (!dims) {
       throw new BadRequestException(
-        "Le fichier image est corrompu ou ne correspond pas au format déclaré (JPEG, PNG ou WebP).",
+        'Le fichier image est corrompu ou ne correspond pas au format déclaré (JPEG, PNG ou WebP).',
       );
     }
 

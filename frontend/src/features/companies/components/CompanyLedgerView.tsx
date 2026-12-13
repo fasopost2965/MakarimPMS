@@ -169,6 +169,7 @@ export function CompanyLedgerView({ companyId, onBack, onUpdated }: Props) {
   }, [companyId]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load]);
 
@@ -1738,7 +1739,10 @@ function CompanyStatementModal({
       <DialogContent className="flex max-h-[85vh] w-[calc(100%-2rem)] max-w-4xl flex-col gap-0 overflow-hidden border border-[#E6E0D4] bg-[#FAF8F4] p-0 sm:max-w-4xl">
         {/* Double filet signature Palace Makarim */}
         <div className="h-1 w-full shrink-0 bg-[#1E2D6B]" aria-hidden="true" />
-        <div className="h-0.5 w-full shrink-0 bg-[#C29B59]" aria-hidden="true" />
+        <div
+          className="h-0.5 w-full shrink-0 bg-[#C29B59]"
+          aria-hidden="true"
+        />
 
         <DialogHeader className="shrink-0 border-b border-[#E6E0D4] bg-white px-6 py-4 pr-12">
           <DialogTitle className="font-serif text-lg font-semibold text-[#1E2D6B]">

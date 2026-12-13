@@ -35,10 +35,19 @@ describe('app-notifications — Bus central de notifications et popups', () => {
   it('enregistre dans l’historique et déclenche un toast pour chaque sévérité', () => {
     const addSpy = vi.spyOn(toastManager, 'add');
 
-    const s = notifySuccess('Réservation confirmée', 'Chambre 204 — Suite Atlas');
+    const s = notifySuccess(
+      'Réservation confirmée',
+      'Chambre 204 — Suite Atlas',
+    );
     const i = notifyInfo('Synchronisation effectuée');
-    const w = notifyWarning('Stock bas', 'Thé à la menthe : 3 boîtes restantes');
-    const e = notifyError('Impression impossible', 'Imprimante réception hors-ligne');
+    const w = notifyWarning(
+      'Stock bas',
+      'Thé à la menthe : 3 boîtes restantes',
+    );
+    const e = notifyError(
+      'Impression impossible',
+      'Imprimante réception hors-ligne',
+    );
 
     expect(s?.severity).toBe('success');
     expect(i?.severity).toBe('info');
@@ -187,9 +196,9 @@ describe('app-notifications — Bus central de notifications et popups', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(
-      apiRequest('/health-check', { silent: true }),
-    ).rejects.toThrow('Panne serveur');
+    await expect(apiRequest('/health-check', { silent: true })).rejects.toThrow(
+      'Panne serveur',
+    );
     expect(getNotificationHistory()).toHaveLength(0);
     expect(getActiveNotificationPopup()).toBeNull();
 

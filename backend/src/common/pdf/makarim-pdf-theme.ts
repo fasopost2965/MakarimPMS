@@ -177,9 +177,7 @@ export function drawMakarimHeader(
   const marginX = 40;
   const logoSize = 52;
   const logoBuffer = resolveLogoBuffer(hotel.logoUrl);
-  doc
-    .roundedRect(marginX, 20, logoSize, logoSize, 8)
-    .fill(MAKARIM_PDF.white);
+  doc.roundedRect(marginX, 20, logoSize, logoSize, 8).fill(MAKARIM_PDF.white);
 
   if (logoBuffer) {
     try {
@@ -596,7 +594,7 @@ export function drawPalaceLetterhead(
 export function drawPalaceFootersOnAllPages(
   doc: PDFKit.PDFDocument,
   hotel: MakarimPdfHotelHeader,
-  tagline = "Nous vous remercions de votre séjour et espérons avoir le plaisir de vous accueillir à nouveau.",
+  tagline = 'Nous vous remercions de votre séjour et espérons avoir le plaisir de vous accueillir à nouveau.',
 ) {
   const range = doc.bufferedPageRange();
   const total = range.count;
@@ -650,11 +648,16 @@ export function drawPalaceFootersOnAllPages(
       .font('Helvetica')
       .fontSize(7.5)
       .fillColor(MAKARIM_PDF.muted)
-      .text(`Page ${i + 1} / ${total}`, pageWidth - marginX - 58, footerY + 10, {
-        width: 58,
-        align: 'right',
-        lineBreak: false,
-      });
+      .text(
+        `Page ${i + 1} / ${total}`,
+        pageWidth - marginX - 58,
+        footerY + 10,
+        {
+          width: 58,
+          align: 'right',
+          lineBreak: false,
+        },
+      );
 
     // Mentions légales CGI Art. 145
     doc

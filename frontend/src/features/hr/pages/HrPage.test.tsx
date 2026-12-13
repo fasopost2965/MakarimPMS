@@ -146,7 +146,9 @@ describe('HrPage — KPI, recherche employés et onglets', () => {
       name: /Indicateurs Ressources Humaines/i,
     });
     expect(within(kpiRegion).getByText('Employés actifs')).toBeInTheDocument();
-    expect(within(kpiRegion).getByText('En service / Pointés')).toBeInTheDocument();
+    expect(
+      within(kpiRegion).getByText('En service / Pointés'),
+    ).toBeInTheDocument();
     expect(
       within(kpiRegion).getByText('Fiches de paie générées'),
     ).toBeInTheDocument();
@@ -156,7 +158,9 @@ describe('HrPage — KPI, recherche employés et onglets', () => {
 
     // 2 employés actifs, statut En cours, 2 bulletins, masse nette 13 545,10 MAD
     expect(within(kpiRegion).getByText('En cours')).toBeInTheDocument();
-    expect(within(kpiRegion).getByText(/Sur 3 dossiers RH/i)).toBeInTheDocument();
+    expect(
+      within(kpiRegion).getByText(/Sur 3 dossiers RH/i),
+    ).toBeInTheDocument();
     expect(
       within(kpiRegion).getByText(/13[\s\u202f]545,10 MAD/),
     ).toBeInTheDocument();
@@ -205,7 +209,9 @@ describe('HrPage — KPI, recherche employés et onglets', () => {
       screen.getByLabelText(/Sélectionner un employé/i),
       '1',
     );
-    expect(await screen.findByText(/Service #50 — Nadia Benali/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Service #50 — Nadia Benali/i),
+    ).toBeInTheDocument();
     expect(screen.getByText(/8h 00min/)).toBeInTheDocument();
     expect(historiqueEmployee).toHaveBeenCalledWith(1);
 

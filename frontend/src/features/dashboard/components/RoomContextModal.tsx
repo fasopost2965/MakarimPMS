@@ -88,7 +88,10 @@ export function RoomContextModal({
                   aria-label="Retour"
                   className="-ml-2 h-7 gap-1 px-2 text-xs text-[#1E2D6B] hover:bg-[#FAF8F4]"
                 >
-                  <ArrowLeft className="size-3.5 text-[#C29B59]" aria-hidden="true" />
+                  <ArrowLeft
+                    className="size-3.5 text-[#C29B59]"
+                    aria-hidden="true"
+                  />
                   <span>Retour</span>
                 </Button>
                 <DialogTitle>Chambre {room.numero}</DialogTitle>

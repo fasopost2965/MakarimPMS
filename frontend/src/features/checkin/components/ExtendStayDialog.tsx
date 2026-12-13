@@ -378,7 +378,6 @@ export function ExtendStayDialog({
             <Input
               id="extend-date"
               ref={dateInputRef}
-              autoFocus
               type="date"
               min={minDate}
               value={nouvelleDate}

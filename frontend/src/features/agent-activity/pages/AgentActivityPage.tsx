@@ -92,7 +92,7 @@ export function AgentActivityPage({
       setError(
         err instanceof Error
           ? err.message
-          : "Impossible de charger votre activité pour le moment.",
+          : 'Impossible de charger votre activité pour le moment.',
       );
     } finally {
       setLoading(false);
@@ -100,6 +100,7 @@ export function AgentActivityPage({
   }
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadActivity();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -321,7 +322,10 @@ export function AgentActivityPage({
             {report.ventilationPaiements.map((item) => {
               const pct =
                 totalEncaisse > 0
-                  ? Math.min(100, Math.round((item.total / totalEncaisse) * 100))
+                  ? Math.min(
+                      100,
+                      Math.round((item.total / totalEncaisse) * 100),
+                    )
                   : 0;
               return (
                 <div

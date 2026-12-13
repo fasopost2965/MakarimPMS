@@ -47,9 +47,7 @@ const CheckinPage = lazy(() =>
 const HousekeepingPage = lazy(() =>
   import('@/features/housekeeping/pages/HousekeepingPage').then((m) => ({
     default: m.HousekeepingPage as ComponentType<
-      WithNavigationIntent<
-        Parameters<typeof m.HousekeepingPage>[0]
-      >
+      WithNavigationIntent<Parameters<typeof m.HousekeepingPage>[0]>
     >,
   })),
 );
@@ -150,10 +148,7 @@ type WithNavigationIntent<P = Record<string, never>> = P & {
   navigationIntent?: NavigationIntent | null;
   onClearNavigationIntent?: () => void;
 };
-import {
-  FloatingWindowsHost,
-  useFloatingWindows,
-} from '@/components/floating';
+import { FloatingWindowsHost, useFloatingWindows } from '@/components/floating';
 import { logoutRequest, onAuthFailure } from '@/lib/api-client';
 import {
   clearLoggedInHint,

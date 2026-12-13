@@ -9,11 +9,7 @@ import {
 import type { Tab } from '@/App';
 
 export type FloatingModuleId =
-  | 'restaurant'
-  | 'checkin'
-  | 'reservations'
-  | 'housekeeping'
-  | 'my-activity';
+  'restaurant' | 'checkin' | 'reservations' | 'housekeeping' | 'my-activity';
 
 export interface FloatingModuleMeta {
   id: FloatingModuleId;

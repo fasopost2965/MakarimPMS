@@ -203,7 +203,12 @@ describe('ReservationsCalendarPage — Liste (vue par défaut)', () => {
       reservation({
         id: 3,
         statut: 'ANNULEE',
-        guest: { ...reservation().guest, id: 33, nom: 'Idrissi', prenom: 'Omar' },
+        guest: {
+          ...reservation().guest,
+          id: 33,
+          nom: 'Idrissi',
+          prenom: 'Omar',
+        },
       }),
     ]);
     const user = userEvent.setup();

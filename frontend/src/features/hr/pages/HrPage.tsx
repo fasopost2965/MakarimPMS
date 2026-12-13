@@ -1129,9 +1129,7 @@ function AttendanceHistorySection({
                               <td className="px-4 py-2.5">
                                 <Badge
                                   variant={
-                                    seg.type === 'TRAVAIL'
-                                      ? 'brand'
-                                      : 'warning'
+                                    seg.type === 'TRAVAIL' ? 'brand' : 'warning'
                                   }
                                 >
                                   {SEGMENT_TYPE_LABEL[seg.type]}
@@ -1295,11 +1293,11 @@ function PayrollSection({
   const anneeNum = Number(annee);
   const canCalculate = Boolean(
     initialEmployeeId &&
-      Number.isInteger(moisNum) &&
-      moisNum >= 1 &&
-      moisNum <= 12 &&
-      Number.isInteger(anneeNum) &&
-      anneeNum >= 2000,
+    Number.isInteger(moisNum) &&
+    moisNum >= 1 &&
+    moisNum <= 12 &&
+    Number.isInteger(anneeNum) &&
+    anneeNum >= 2000,
   );
   const calcDisabledReason = !initialEmployeeId
     ? 'Sélectionnez un employé pour calculer son bulletin.'
@@ -1377,7 +1375,8 @@ function PayrollSection({
                 <option value="">— Sélectionner un employé —</option>
                 {employees.map((emp) => (
                   <option key={emp.id} value={emp.id}>
-                    {emp.user.nom} (#{emp.id}) — {formatMad(emp.salaireBase)} MAD
+                    {emp.user.nom} (#{emp.id}) — {formatMad(emp.salaireBase)}{' '}
+                    MAD
                   </option>
                 ))}
               </select>
@@ -1457,7 +1456,9 @@ function PayrollSection({
             type="submit"
             variant="default"
             disabled={calculating || !canCalculate}
-            disabledReason={calculating ? 'Calcul en cours…' : calcDisabledReason}
+            disabledReason={
+              calculating ? 'Calcul en cours…' : calcDisabledReason
+            }
             className="w-fit"
           >
             <Calculator className="size-4" />

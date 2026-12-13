@@ -209,6 +209,7 @@ export function GuestsPage({
     const targetId = navigationIntent.entityId;
     const existing = guests.find((g) => g.id === targetId);
     if (existing) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setCategoryFilter('ALL');
       setSelected(existing);
       onClearNavigationIntent?.();
@@ -254,9 +255,7 @@ export function GuestsPage({
   }, [guests]);
 
   const regularCount =
-    categoryCounts.STANDARD +
-    categoryCounts.ENTREPRISE +
-    categoryCounts.AGENCE;
+    categoryCounts.STANDARD + categoryCounts.ENTREPRISE + categoryCounts.AGENCE;
 
   const filteredGuests = useMemo(() => {
     if (categoryFilter === 'ALL') return guests;
@@ -330,8 +329,7 @@ export function GuestsPage({
           className="w-full sm:w-auto"
           onClick={() => setCreateOpen(true)}
         >
-          <Plus className="size-4" />
-          + Nouveau client
+          <Plus className="size-4" />+ Nouveau client
         </Button>
       </div>
 
@@ -497,11 +495,7 @@ export function GuestsPage({
               count={categoryCounts[cat]}
               active={categoryFilter === cat}
               accent={
-                cat === 'VIP'
-                  ? 'gold'
-                  : cat === 'BLACKLIST'
-                    ? 'danger'
-                    : 'navy'
+                cat === 'VIP' ? 'gold' : cat === 'BLACKLIST' ? 'danger' : 'navy'
               }
               onClick={() => {
                 setCategoryFilter(cat);
@@ -1116,7 +1110,9 @@ function GuestDetail({ guest, onCategorieChanged }: GuestDetailProps) {
               type="submit"
               size="sm"
               variant={categorie === 'BLACKLIST' ? 'destructive' : 'default'}
-              disabled={saving || !motif.trim() || categorie === guest.categorie}
+              disabled={
+                saving || !motif.trim() || categorie === guest.categorie
+              }
               disabledReason={
                 saving
                   ? undefined

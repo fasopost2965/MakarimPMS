@@ -153,9 +153,7 @@ export function buildPoliceRecordPdf(
         .stroke();
 
       doc.rect(marginX, y, contentW, headerH).fill(MAKARIM_PDF.navy);
-      doc
-        .rect(marginX, y + headerH, contentW, 1.5)
-        .fill(MAKARIM_PDF.gold);
+      doc.rect(marginX, y + headerH, contentW, 1.5).fill(MAKARIM_PDF.gold);
       doc
         .font('Helvetica-Bold')
         .fontSize(8.5)
@@ -247,7 +245,10 @@ export function buildPoliceRecordPdf(
       ['Nationalité', record.nationalite || '—'],
       ['Date de naissance', formatPdfDate(record.dateNaissance)],
       ['Statut', formatRole(record.estPrincipal, record.typeOccupant)],
-      ['Téléphone / Email', [guest.telephone, guest.email].filter(Boolean).join(' · ') || '—'],
+      [
+        'Téléphone / Email',
+        [guest.telephone, guest.email].filter(Boolean).join(' · ') || '—',
+      ],
     ]);
 
     // Section 2 : Pièce d'identité officielle
@@ -292,9 +293,7 @@ export function buildPoliceRecordPdf(
         .stroke();
 
       doc.rect(marginX, y, contentW, headerH).fill(MAKARIM_PDF.navy);
-      doc
-        .rect(marginX, y + headerH, contentW, 1.5)
-        .fill(MAKARIM_PDF.gold);
+      doc.rect(marginX, y + headerH, contentW, 1.5).fill(MAKARIM_PDF.gold);
       doc
         .font('Helvetica-Bold')
         .fontSize(8.5)

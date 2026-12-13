@@ -156,8 +156,8 @@ export function BillingPage({
               Facturation &amp; Folios
             </h1>
             <p className="text-xs text-[#535C6E]">
-              Registre des factures émises, facturation multi-folios des séjours,
-              encaissements, City Ledger &amp; avoirs.
+              Registre des factures émises, facturation multi-folios des
+              séjours, encaissements, City Ledger &amp; avoirs.
             </p>
           </div>
 

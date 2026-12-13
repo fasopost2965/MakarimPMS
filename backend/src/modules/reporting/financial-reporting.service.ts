@@ -162,8 +162,12 @@ export class FinancialReportingService {
 
   // Lot B4 — Main Courante journalière hôtelière (read-only)
   async getMainCourante(dateStr?: string) {
-    const targetDate = dateStr
-      ? new Date(`${dateStr.slice(0, 10)}T00:00:00.000Z`)
+    const normalizedDate =
+      typeof dateStr === 'string' && dateStr.trim()
+        ? dateStr.trim().slice(0, 10)
+        : null;
+    const targetDate = normalizedDate
+      ? new Date(`${normalizedDate}T00:00:00.000Z`)
       : (() => {
           const d = new Date();
           d.setUTCHours(0, 0, 0, 0);
@@ -278,8 +282,12 @@ export class FinancialReportingService {
 
   // Lot B4 — Feuille de Préparation Restaurant (couverts PD / DP / PC)
   async getRestaurantPrep(dateStr?: string) {
-    const targetDate = dateStr
-      ? new Date(`${dateStr.slice(0, 10)}T00:00:00.000Z`)
+    const normalizedDate =
+      typeof dateStr === 'string' && dateStr.trim()
+        ? dateStr.trim().slice(0, 10)
+        : null;
+    const targetDate = normalizedDate
+      ? new Date(`${normalizedDate}T00:00:00.000Z`)
       : (() => {
           const d = new Date();
           d.setUTCHours(0, 0, 0, 0);

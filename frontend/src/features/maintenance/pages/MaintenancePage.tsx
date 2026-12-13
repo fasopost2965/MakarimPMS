@@ -569,7 +569,10 @@ export function MaintenancePage() {
               description="Modifiez vos critères ou réinitialisez les filtres pour afficher les tickets."
               action={
                 filtersActive
-                  ? { label: 'Réinitialiser les filtres', onClick: resetFilters }
+                  ? {
+                      label: 'Réinitialiser les filtres',
+                      onClick: resetFilters,
+                    }
                   : undefined
               }
             />

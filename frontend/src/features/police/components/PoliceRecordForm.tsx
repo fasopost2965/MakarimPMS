@@ -607,13 +607,13 @@ export function PoliceRecordForm({
                   className={PALACE_SELECT_CLASS}
                 >
                   <option value="">Choisir un type…</option>
-                  {(Object.entries(TYPE_PIECE_LABEL) as [TypePiece, string][]).map(
-                    ([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ),
-                  )}
+                  {(
+                    Object.entries(TYPE_PIECE_LABEL) as [TypePiece, string][]
+                  ).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
                 </select>
               </FormField>
 
@@ -858,11 +858,7 @@ export function PoliceRecordForm({
                       }
                     />
                   </FormField>
-                  <FormField
-                    id="coOccNationalite"
-                    label="Nationalité"
-                    required
-                  >
+                  <FormField id="coOccNationalite" label="Nationalité" required>
                     <NationalitySelect
                       id="coOccNationalite"
                       value={coOccForm.nationalite}

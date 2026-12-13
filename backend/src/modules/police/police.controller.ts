@@ -52,7 +52,7 @@ export class PoliceController {
 
   @RequirePermission('checkin', 'write')
   @ApiOperation({
-    summary: "Ajoute une fiche de police DGSN co-occupant sur un séjour",
+    summary: 'Ajoute une fiche de police DGSN co-occupant sur un séjour',
   })
   @Post(':stayId/records')
   addCoOccupant(
@@ -83,14 +83,18 @@ export class PoliceController {
   }
 
   @RequirePermission('checkin', 'read')
-  @ApiOperation({ summary: "Détail de la fiche de police principale d'un séjour" })
+  @ApiOperation({
+    summary: "Détail de la fiche de police principale d'un séjour",
+  })
   @Get(':stayId')
   findByStay(@Param('stayId', ParseIntPipe) stayId: number) {
     return this.policeService.findByStay(stayId);
   }
 
   @RequirePermission('checkin', 'read')
-  @ApiOperation({ summary: 'Génère la fiche de police au format PDF pour un séjour' })
+  @ApiOperation({
+    summary: 'Génère la fiche de police au format PDF pour un séjour',
+  })
   @Get(':stayId/pdf')
   async generatePdf(
     @Param('stayId', ParseIntPipe) stayId: number,
@@ -114,7 +118,8 @@ export class PoliceController {
 
   @RequirePermission('checkin', 'read')
   @ApiOperation({
-    summary: 'Exporte la fiche de police et ses co-occupants au format CSV (DGSN)',
+    summary:
+      'Exporte la fiche de police et ses co-occupants au format CSV (DGSN)',
   })
   @Get(':stayId/csv')
   async generateCsv(

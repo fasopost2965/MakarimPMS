@@ -28,8 +28,7 @@ export function computeInvoiceFiscalBreakdown(
 ): InvoiceFiscalBreakdown {
   const tauxHebergement =
     taxRates.get('TVA_HEBERGEMENT') ?? new Prisma.Decimal(10);
-  const tauxRestauration =
-    taxRates.get('TVA_RESTAURATION') ?? tauxHebergement;
+  const tauxRestauration = taxRates.get('TVA_RESTAURATION') ?? tauxHebergement;
   const tauxExtras = taxRates.get('TVA_ANNEXE') ?? new Prisma.Decimal(20);
 
   let totalHt = new Prisma.Decimal(0);
@@ -115,8 +114,7 @@ export function resolveTauxTvaForLineType(
 ): Prisma.Decimal {
   const tauxHebergement =
     taxRates.get('TVA_HEBERGEMENT') ?? new Prisma.Decimal(10);
-  const tauxRestauration =
-    taxRates.get('TVA_RESTAURATION') ?? tauxHebergement;
+  const tauxRestauration = taxRates.get('TVA_RESTAURATION') ?? tauxHebergement;
   const tauxExtras = taxRates.get('TVA_ANNEXE') ?? new Prisma.Decimal(20);
 
   switch (type) {

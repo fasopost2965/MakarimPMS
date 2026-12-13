@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type {
   RestaurantDailyReportRoom,
@@ -191,7 +197,11 @@ describe('RestaurantPage (F11)', () => {
   it('filtre instantanément les séjours par numéro de chambre ou nom du client', async () => {
     const user = userEvent.setup();
     vi.mocked(listStaysInHouse).mockResolvedValue([
-      mockStay({ stayId: 1, roomNumber: '101', guestName: 'Youssef El Amrani' }),
+      mockStay({
+        stayId: 1,
+        roomNumber: '101',
+        guestName: 'Youssef El Amrani',
+      }),
       mockStay({ stayId: 2, roomNumber: '205', guestName: 'Claire Moreau' }),
     ]);
 
@@ -250,7 +260,9 @@ describe('RestaurantPage (F11)', () => {
     const filterGroup = screen.getByRole('group', {
       name: 'Filtrer par catégorie',
     });
-    await user.click(within(filterGroup).getByRole('button', { name: 'Boissons' }));
+    await user.click(
+      within(filterGroup).getByRole('button', { name: 'Boissons' }),
+    );
 
     expect(screen.getByLabelText('Thé à la menthe')).toBeInTheDocument();
     expect(screen.queryByLabelText('Tajine marocain')).not.toBeInTheDocument();
