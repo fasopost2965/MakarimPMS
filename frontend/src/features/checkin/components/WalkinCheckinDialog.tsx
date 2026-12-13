@@ -348,8 +348,10 @@ function WalkinForm({
           )}
           {step < 3 ? (
             <Button
+              key="walkin-next"
               type="button"
-              onClick={() => {
+              onClick={(event) => {
+                event.preventDefault();
                 if (stepValid) setStep((step + 1) as 2 | 3);
               }}
               disabled={!stepValid || submitting}
@@ -361,6 +363,7 @@ function WalkinForm({
             </Button>
           ) : (
             <Button
+              key="walkin-submit"
               type="submit"
               disabled={!stepValid || submitting}
               disabledReason={
