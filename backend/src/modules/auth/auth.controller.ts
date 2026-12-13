@@ -4,6 +4,9 @@ import {
   HttpCode,
   HttpStatus,
   Ip,
+  Param,
+  ParseIntPipe,
+  Patch,
   Post,
   Get,
   Req,
@@ -14,6 +17,7 @@ import type { Request, Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Public } from '../../common/decorators/public.decorator';
+import { AuthenticatedOnly } from '../../common/decorators/authenticated-only.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
@@ -26,6 +30,9 @@ import {
 import { LoginDto } from './dto/login.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { CreateUserDto } from './dto/create-user.dto';
+import { UpdateUserDto } from './dto/update-user.dto';
+import { UpdateRolePermissionsDto } from './dto/update-role-permissions.dto';
 
 // Toutes les routes sont @Public() (aucune n'exige de Bearer), à
 // l'exception de GET /me (CH-011) — seule route de ce controller à exiger
@@ -115,6 +122,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiOperation({
     summary: 'Déclenche un email de réinitialisation de mot de passe',
   })
@@ -124,6 +132,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiOperation({
     summary: 'Réinitialise le mot de passe à partir du token reçu par email',
   })
@@ -142,18 +151,68 @@ export class AuthController {
     return this.authService.rolesActifs();
   }
 
-  // Handoff design final, lot 6 — matrice RBAC en lecture seule (écran
-  // Paramètres). Réutilise `parameters:read` (même convention que
-  // channel-manager mappings, RD-024) : configuration exceptionnelle
-  // réservée à l'Administrateur, pas une opération métier quotidienne.
+  // Lot 8B-3 (SEC-001) — matrice RBAC et liste des comptes utilisateurs
+  // strictement réservées à l'Administrateur (`parameters:write`, même
+  // permission que la création/modification d'utilisateurs et de rôles),
+  // afin d'éviter le sur-privilège de Réception/Comptable qui disposent de
+  // `parameters:read` pour lire la configuration hôtel/TVA.
   @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Matrice RBAC en lecture seule (rôles × modules × actions)',
+    summary: 'Matrice RBAC (rôles × modules × actions + catalogue permissions)',
   })
-  @RequirePermission('parameters', 'read')
+  @RequirePermission('parameters', 'write')
   @Get('rbac-matrix')
   rbacMatrix() {
     return this.authService.getRbacMatrix();
+  }
+
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Liste les comptes utilisateurs (sans hash de mot de passe)',
+  })
+  @RequirePermission('parameters', 'write')
+  @Get('users')
+  listUsers() {
+    return this.authService.listUsers();
+  }
+
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Crée un compte utilisateur' })
+  @RequirePermission('parameters', 'write')
+  @Post('users')
+  createUser(
+    @Body() dto: CreateUserDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.authService.createUser(dto, user.sub);
+  }
+
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Met à jour un compte utilisateur (nom, rôle, statut actif)',
+  })
+  @RequirePermission('parameters', 'write')
+  @Patch('users/:id')
+  updateUser(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateUserDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.authService.updateUser(id, dto, user);
+  }
+
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: "Met à jour les permissions d'un rôle (hors Administrateur)",
+  })
+  @RequirePermission('parameters', 'write')
+  @Patch('roles/:id/permissions')
+  updateRolePermissions(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateRolePermissionsDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.authService.updateRolePermissions(id, dto, user.sub);
   }
 
   // CH-011 — pas de @RequirePermission ici : tout utilisateur authentifié
@@ -170,6 +229,7 @@ export class AuthController {
   // tort en 403 CSRF. Simple lecture de `req.cookies` (déjà non httpOnly,
   // aucune élévation de confidentialité), jamais une réémission/rotation.
   @ApiBearerAuth()
+  @AuthenticatedOnly()
   @ApiOperation({
     summary:
       "Identité et permissions effectives de l'utilisateur courant (alimente le gating RBAC frontend)",

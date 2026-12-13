@@ -20,6 +20,7 @@ import { AuditService } from '../audit/audit.service';
 import { RoomsService } from '../rooms/rooms.service';
 import { ParametersService } from '../parameters/parameters.service';
 import { MaintenanceService } from '../maintenance/maintenance.service';
+import { resolveOccupants } from '../../common/utils/occupancy';
 import { CreateReservationDto } from './dto/create-reservation.dto';
 import { UpdateReservationDto } from './dto/update-reservation.dto';
 import { CheckAvailabilityDto } from './dto/check-availability.dto';
@@ -41,6 +42,7 @@ import { ReservationConfirmeeEvent } from './events/reservation-confirmee.event'
 
 const RESERVATION_INCLUDE = {
   guest: true,
+  company: true,
   room: { include: { roomType: true } },
   cancellationPolicy: true,
 } as const;
@@ -217,33 +219,33 @@ export class ReservationsService {
           : await tx.guest.create({ data: dto.guest! });
 
         const formule = dto.formule ?? FormuleHebergement.BED_AND_BREAKFAST;
+        const occ = resolveOccupants({
+          nombreOccupants: dto.nombreOccupants,
+          nbAdultes: dto.nbAdultes,
+          nbEnfants: dto.nbEnfants,
+        });
         const prixTotalCalcule = await this.calculatePrixTotal(
           tx,
           room.roomTypeId,
           nights,
           formule,
-          dto.nombreOccupants,
+          occ.nombreOccupants,
         );
 
         const created = await tx.reservation.create({
           data: {
             canal: dto.canal,
             guestId: guest.id,
+            companyId: dto.companyId,
             roomId: dto.roomId,
             dateArrivee: new Date(dto.dateArrivee),
             dateDepart: new Date(dto.dateDepart),
             sourceBrute: dto.sourceBrute,
             formule,
-            // FIN-102 — simple report de la valeur fournie, aucune inférence
-            // (jamais room.roomType.capacite en repli) ; NULL si non fournie
-            // (voir CreateReservationDto). Le check-in (stay.service.ts)
-            // reste seul responsable de rendre Stay.nombreOccupants
-            // obligatoire pour tout nouveau séjour.
-            nombreOccupants: dto.nombreOccupants,
+            nombreOccupants: occ.nombreOccupants,
+            nbAdultes: occ.nbAdultes,
+            nbEnfants: occ.nbEnfants,
             cancellationPolicyId: dto.cancellationPolicyId,
-            // À la création, prixTotalFinal suit toujours prixTotalCalcule
-            // (pas d'ajustement manuel possible avant que la réservation
-            // existe — voir update()).
             prixTotalCalcule,
             prixTotalFinal: prixTotalCalcule,
           },
@@ -550,11 +552,21 @@ export class ReservationsService {
           });
         }
 
+        const occUpdate =
+          dto.nbAdultes !== undefined || dto.nbEnfants !== undefined
+            ? resolveOccupants({
+                nombreOccupants: existing.nombreOccupants,
+                nbAdultes: dto.nbAdultes ?? existing.nbAdultes,
+                nbEnfants: dto.nbEnfants ?? existing.nbEnfants,
+              })
+            : null;
+
         return tx.reservation.update({
           where: { id },
           data: {
             canal: dto.canal,
             roomId: dto.roomId,
+            companyId: dto.companyId,
             dateArrivee: dto.dateArrivee
               ? new Date(dto.dateArrivee)
               : undefined,
@@ -562,6 +574,13 @@ export class ReservationsService {
             statut: dto.statut,
             sourceBrute: dto.sourceBrute,
             cancellationPolicyId: dto.cancellationPolicyId,
+            ...(occUpdate
+              ? {
+                  nombreOccupants: occUpdate.nombreOccupants,
+                  nbAdultes: occUpdate.nbAdultes,
+                  nbEnfants: occUpdate.nbEnfants,
+                }
+              : {}),
             prixTotalCalcule,
             prixTotalFinal,
             ajustementManuel: manualOverride ? true : undefined,

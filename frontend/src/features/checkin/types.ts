@@ -32,6 +32,9 @@ export interface Folio {
   id: number;
   stayId: number;
   libelle: string;
+  companyId?: number | null;
+  company?: { id: number; raisonSociale: string; ice: string | null } | null;
+  statutFolio?: 'OUVERT' | 'SOLDE' | 'EN_COMPTE';
   lignes: FolioLine[];
   createdAt: string;
 }
@@ -56,6 +59,8 @@ export interface Stay {
   // RoomType.capacite (backend/src/common/utils/occupancy.ts). Nullable
   // uniquement pour un séjour créé avant ce déploiement (legacy).
   nombreOccupants: number | null;
+  nbAdultes?: number | null;
+  nbEnfants?: number;
   folios: Folio[];
   // CH-003 — obligation légale DGSN, toujours inclus par le backend
   // (STAY_INCLUDE), jamais un appel séparé nécessaire pour savoir si la
@@ -96,7 +101,7 @@ export interface ReservationDeposit {
   id: number;
   reservationId: number;
   montant: string;
-  moyen: 'ESPECES' | 'CARTE' | 'VIREMENT' | 'ACOMPTE';
+  moyen: 'ESPECES' | 'CARTE' | 'VIREMENT' | 'ACOMPTE' | 'CHEQUE';
   statut: StatutAcompte;
   createdAt: string;
 }
@@ -175,6 +180,9 @@ export type WalkinCheckinInput = {
   // consulter : ce champ est strictement obligatoire (WalkinDto backend),
   // jamais déduit de RoomType.capacite (common/utils/occupancy.ts).
   nombreOccupants: number;
+  nbAdultes?: number;
+  nbEnfants?: number;
+  companyId?: number;
 } & (
   | { guestId: number; guest?: undefined }
   | {

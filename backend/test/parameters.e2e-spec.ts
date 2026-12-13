@@ -85,10 +85,10 @@ describe('Parameters', () => {
       }
     });
 
-    it('un motif < 10 caractères est rejeté (400)', async () => {
+    it('un motif < 10 caractères est rejeté sur un champ fiscal (400)', async () => {
       const res = await adminClient
         .patch('/api/hotel-config')
-        .send({ adresse: 'Test', motif: 'court' });
+        .send({ ice: '001122334455667', motif: 'ab' });
       expect(res.status).toBe(400);
     });
 

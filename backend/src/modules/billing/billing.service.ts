@@ -10,6 +10,8 @@ import {
   AuditEntity,
   FolioLine,
   Prisma,
+  StatutFolio,
+  TypeFacture,
   TypeLigneFolio,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -27,14 +29,21 @@ import { AddFolioLineDto } from './dto/add-folio-line.dto';
 import { ExcludeFolioTaxesDto } from './dto/exclude-folio-taxes.dto';
 import { CreateCreditNoteDto } from './dto/create-credit-note.dto';
 import { CancelFolioLineDto } from './dto/cancel-folio-line.dto';
+import { CreateSecondaryFolioDto } from './dto/create-secondary-folio.dto';
+import { TransferFolioLineDto } from './dto/transfer-folio-line.dto';
+import { GenerateInvoiceDto } from './dto/generate-invoice.dto';
 import { ListInvoicesQueryDto } from './dto/list-invoices-query.dto';
 import { ListStaysFacturablesQueryDto } from './dto/list-stays-facturables-query.dto';
 import {
   calculateInvoiceTotal,
+  computeInvoiceFiscalBreakdown,
   computeTaxLineAmount,
-  generateInvoiceNumber,
+  formatInvoiceNumber,
+  getInvoiceSequenceScope,
+  resolveTauxTvaForLineType,
 } from './utils/invoice-calc';
-import { buildInvoicePdf } from './utils/invoice.pdf';
+import { buildInvoicePdf, InvoicePdfFormat } from './utils/invoice.pdf';
+import { resolveHotelLogoDataUri } from '../../common/pdf/makarim-pdf-theme';
 import { FactureEnvoiDemandeEvent } from './events/facture-envoi-demande.event';
 
 // CH-050 suite — durée de vie d'un lien de téléchargement de facture
@@ -112,19 +121,16 @@ export class BillingService {
     }
 
     const montantDecimal = new Prisma.Decimal(dto.montant);
+    const taxRates = await this.parametersService.getTaxRateMap(tx);
+    const tauxTva = resolveTauxTvaForLineType(dto.type, taxRates);
 
-    // Remarque : tauxTva n'est PAS calculé ici pour les extras génériques.
-    // En Phase 2 avec le workflow de tickets/tâches (5.8), les taux seront
-    // appliqués selon le type de charge. Pour l'instant (Phase 1), on laisse
-    // tauxTva à sa valeur par défaut (0) — la TVA s'applique lors de la
-    // génération de facture depuis le type de ligne.
     return client.folioLine.create({
       data: {
         folioId,
         type: dto.type,
         libelle: dto.libelle,
         montant: montantDecimal,
-        tauxTva: new Prisma.Decimal(0),
+        tauxTva,
       },
     });
   }
@@ -214,22 +220,90 @@ export class BillingService {
   // marge par calculateInvoiceTotal (les montants HEBERGEMENT/EXTRA/
   // RESTAURANT sont déjà TTC dès leur écriture) — elles restent exclues de
   // cette injection de FolioLine, il ne s'agit jamais d'une charge propre.
-  async generateInvoice(folioId: number) {
+  // Lot B1 + Lot 8B-2 (BLK-02) — allocation atomique du prochain numéro
+  // séquentiel dans InvoiceSequence (verrouillage SELECT ... FOR UPDATE sur la
+  // ligne de scope, zéro collision concurrente). Si la ligne InvoiceSequence
+  // n'existe pas encore pour ce scope, on initialise lastNumber au maximum déjà
+  // présent dans Invoice pour ce préfixe/format (garde runtime en complément du
+  // backfill migration).
+  private async allocateInvoiceNumber(
+    tx: Prisma.TransactionClient,
+    format: string,
+    now: Date = new Date(),
+  ): Promise<string> {
+    const scope = getInvoiceSequenceScope(format, now);
+    const existingSeq = await tx.invoiceSequence.findUnique({
+      where: { scope },
+      select: { scope: true },
+    });
+
+    if (!existingSeq) {
+      let maxExisting = 0;
+      if (scope.startsWith('FAC-')) {
+        const prefix = `${scope}-`;
+        const existingInvoices = await tx.invoice.findMany({
+          where: { numero: { startsWith: prefix } },
+          select: { numero: true },
+        });
+        for (const inv of existingInvoices) {
+          const suffix = inv.numero.slice(prefix.length);
+          const parsed = /^\d+$/.test(suffix) ? Number.parseInt(suffix, 10) : 0;
+          if (parsed > maxExisting) {
+            maxExisting = parsed;
+          }
+        }
+      } else if (scope.startsWith('YY-')) {
+        const yy = scope.slice('YY-'.length);
+        const suffix = `/${yy}`;
+        const existingInvoices = await tx.invoice.findMany({
+          where: { numero: { endsWith: suffix } },
+          select: { numero: true },
+        });
+        for (const inv of existingInvoices) {
+          const head = inv.numero.slice(0, inv.numero.length - suffix.length);
+          const parsed = /^\d+$/.test(head) ? Number.parseInt(head, 10) : 0;
+          if (parsed > maxExisting) {
+            maxExisting = parsed;
+          }
+        }
+      }
+
+      await tx.$executeRaw`
+        INSERT IGNORE INTO InvoiceSequence (scope, lastNumber, updatedAt)
+        VALUES (${scope}, ${maxExisting}, NOW(3))
+      `;
+    }
+
+    const rows = await tx.$queryRaw<Array<{ lastNumber: number }>>`
+      SELECT lastNumber FROM InvoiceSequence WHERE scope = ${scope} FOR UPDATE
+    `;
+    const nextSeq = Number(rows[0]?.lastNumber ?? 0) + 1;
+    await tx.invoiceSequence.update({
+      where: { scope },
+      data: { lastNumber: nextSeq },
+    });
+    return formatInvoiceNumber(nextSeq, format, now);
+  }
+
+  async generateInvoice(folioId: number, dto?: GenerateInvoiceDto) {
     return this.prisma.$transaction(async (tx) => {
+      // Lot 8B-2 (BLK-03) — verrou pessimiste sur le Folio avant toute lecture
+      // des factures EMISE pour empêcher la double facturation DGI concurrente.
+      const lockedFolio = await tx.$queryRaw<Array<{ id: number }>>`
+        SELECT id FROM Folio WHERE id = ${folioId} FOR UPDATE
+      `;
+      if (lockedFolio.length === 0) {
+        throw new NotFoundException(`Folio ${folioId} introuvable.`);
+      }
+
       const folio = await tx.folio.findUnique({
         where: { id: folioId },
         include: {
           lignes: true,
           invoices: true,
+          consolidatedLinks: { include: { invoice: true } },
+          company: true,
           taxExclusions: true,
-          // Lecture de Stay/Room/RoomType via la relation du Folio, jamais
-          // via StayModule/RoomsModule (docs/modules/billing.md §"stay" —
-          // dépendance déjà établie et documentée par assertFolioWritable
-          // ci-dessus, étendue ici aux champs nécessaires au calcul de la
-          // taxe de séjour). billing→stay n'est PAS une arête sanctionnée
-          // par docs/DEPENDENCY_GRAPH.md pour un import de module — ceci
-          // reste une lecture de relation Prisma locale à Folio, pas un
-          // import de StayModule.
           stay: { include: { room: { include: { roomType: true } } } },
         },
       });
@@ -237,56 +311,35 @@ export class BillingService {
         throw new NotFoundException(`Folio ${folioId} introuvable.`);
       }
 
-      // Une facture ACTIVE (EMISE) bloque toute nouvelle génération — mais
-      // une facture déjà ANNULEE_PAR_AVOIR (CH-001) ne doit plus bloquer :
-      // c'est précisément ce qui permet de régénérer une facture corrigée
-      // sur le même folio après un avoir. `length > 0` seul aurait empêché
-      // toute correction, contredisant l'objet même de l'avoir.
-      const factureActive = folio.invoices.find((i) => i.statut === 'EMISE');
+      const factureActive =
+        folio.invoices.find((i) => i.statut === 'EMISE') ??
+        folio.consolidatedLinks.find((l) => l.invoice.statut === 'EMISE')
+          ?.invoice;
       if (factureActive) {
         throw new ConflictException(
           `Une facture active existe déjà pour le folio ${folioId} (facture ${factureActive.numero}) — génère un avoir avant d'en créer une nouvelle.`,
         );
       }
 
-      // Taxes applicables chargées via le module parameters (jamais en dur,
-      // jamais de lecture Prisma directe de TaxRateConfig hors de ce
-      // module).
-      const applicableTaxes =
-        await this.parametersService.getApplicableTaxes(tx);
+      const [applicableTaxes, taxRateMap, hotelConfig] = await Promise.all([
+        this.parametersService.getApplicableTaxes(tx),
+        this.parametersService.getTaxRateMap(tx),
+        this.parametersService.getHotelConfig(),
+      ]);
       const excludedIds = new Set(
         folio.taxExclusions.map((e) => e.taxRateConfigId),
       );
-      // TVA_HEBERGEMENT/TVA_ANNEXE exclues ici (jamais matérialisées en
-      // FolioLine propre) — depuis ADR-008/FIN-101B, HEBERGEMENT/EXTRA/
-      // RESTAURANT sont déjà TTC et calculateInvoiceTotal n'ajoute plus
-      // aucune marge de TVA dessus (voir invoice-calc.ts). TAXE_SEJOUR reste
-      // une ligne statutaire distincte — FIN-102 (composition du tarif
-      // public TTC) : pour un séjour non-legacy (Stay.nombreOccupants IS NOT
-      // NULL), TAXE_SEJOUR est désormais matérialisée dès le check-in/à la
-      // prolongation (StayService, common/fiscal/tarif-decomposition.ts) et
-      // ce bloc ne s'exécute plus jamais pour lui — generateInvoice reste
-      // strictement lecture seule sur les charges de son folio. Seul un
-      // séjour legacy (Stay.nombreOccupants IS NULL, créé avant ce
-      // déploiement) continue de passer par ce fallback historique — aucune
-      // recomposition rétroactive de son folio, comportement inchangé.
       const legacySansOccupation = folio.stay.nombreOccupants === null;
       const taxesToApply = legacySansOccupation
         ? applicableTaxes.filter(
             (t) =>
               t.type !== 'TVA_HEBERGEMENT' &&
+              t.type !== 'TVA_RESTAURATION' &&
               t.type !== 'TVA_ANNEXE' &&
               !excludedIds.has(t.id),
           )
         : [];
 
-      // Ne jamais réinjecter les lignes TAXE_SEJOUR si une génération
-      // précédente (avant un avoir) les a déjà matérialisées sur ce folio —
-      // sinon une régénération après avoir double la taxe de séjour. Les
-      // lignes de taxe restent sur le folio après un avoir (l'avoir annule
-      // la facture, pas les charges réelles sous-jacentes). Pour un séjour
-      // non-legacy, TAXE_SEJOUR est toujours déjà présente (matérialisée au
-      // check-in) — cette garde reste doublement vraie, jamais contournée.
       const taxeDejaMaterialisee = folio.lignes.some(
         (l) => l.type === TypeLigneFolio.TAXE_SEJOUR,
       );
@@ -297,10 +350,8 @@ export class BillingService {
           folio.stay.dateCheckin,
           folio.stay.dateCheckoutReelle ?? folio.stay.dateCheckoutPrevue,
         ).length;
-        // Proxy nombre d'adultes : RoomType.capacite (aucun champ dédié dans
-        // le schéma — même convention que Priorité 3 Formules
-        // d'hébergement, cf. reservations/utils/pricing.ts).
-        const nbPersonnes = folio.stay.room.roomType.capacite;
+        const nbPersonnes =
+          folio.stay.nbAdultes ?? folio.stay.room.roomType.capacite;
         const sousTotalHebergementHt = folio.lignes
           .filter((l) => l.type === TypeLigneFolio.HEBERGEMENT && !l.annulee)
           .reduce((acc, l) => acc.add(l.montant), new Prisma.Decimal(0));
@@ -315,7 +366,7 @@ export class BillingService {
           nouvellesLignes.push({
             folioId,
             type: TypeLigneFolio.TAXE_SEJOUR,
-            libelle: tax.type,
+            libelle: tax.type === 'TAXE_SEJOUR' ? 'TS' : tax.type,
             montant,
             tauxTva: new Prisma.Decimal(0),
             taxRateConfigId: tax.id,
@@ -324,41 +375,268 @@ export class BillingService {
         await tx.folioLine.createMany({ data: nouvellesLignes });
       }
 
-      // Re-lit les lignes complètes (avec id/createdAt) si de nouvelles
-      // lignes de taxe viennent d'être créées, pour donner à
-      // calculateInvoiceTotal des FolioLine réelles plutôt que les objets
-      // d'insertion — évite aussi de dupliquer la logique de filtrage.
       const toutesLesLignes = nouvellesLignes.length
         ? await tx.folioLine.findMany({ where: { folioId } })
         : folio.lignes;
 
-      // Défense en profondeur n°1 (ADR-008/FIN-101B) : les lignes PAIEMENT
-      // ne doivent jamais entrer dans le calcul du total de facture — un
-      // règlement/acompte déjà encaissé (imputerAcomptes crédite une ligne
-      // PAIEMENT dès le check-in, avant toute génération de facture) n'est
-      // pas une charge. Filtré ici en amont ; la défense en profondeur n°2
-      // est l'exclusion propre à calculateInvoiceTotal elle-même (voir
-      // invoice-calc.ts) — les deux coexistent volontairement.
       const lignesFacturables = toutesLesLignes.filter(
         (l) => l.type !== TypeLigneFolio.PAIEMENT,
       );
-      const montantTotal = calculateInvoiceTotal(lignesFacturables);
+      const breakdown = computeInvoiceFiscalBreakdown(
+        lignesFacturables,
+        taxRateMap,
+      );
 
-      // Créer la facture avec un numéro unique et immutable.
-      const invoice = await tx.invoice.create({
+      const now = new Date();
+      const numero = await this.allocateInvoiceNumber(
+        tx,
+        hotelConfig.formatNumeroFacture,
+        now,
+      );
+
+      const dateEcheance = folio.company
+        ? new Date(
+            now.getTime() + folio.company.delaiPaiementJours * 86_400_000,
+          )
+        : null;
+
+      return tx.invoice.create({
         data: {
           folioId,
-          montantTotal,
+          companyId: folio.companyId,
+          dateEcheance,
+          numero,
+          montantTotal: breakdown.montantTotal,
+          totalHt: breakdown.totalHt,
+          totalTva10: breakdown.totalTva10,
+          totalTva20: breakdown.totalTva20,
+          totalTaxes: breakdown.totalTaxes,
+          typeFacture: dto?.typeFacture ?? TypeFacture.DETAILLEE,
+          clientIce: dto?.clientIce?.trim() || folio.company?.ice || null,
           statut: 'EMISE',
-          numero: generateInvoiceNumber(0), // sera remplacé après la création avec l'ID réel
+        },
+      });
+    });
+  }
+
+  // Lot B2 (B2B / City Ledger) — rattache ou modifie la société sur un folio
+  // tant qu'aucune facture active (individuelle ou consolidée) n'est émise.
+  async assignCompanyToFolio(folioId: number, companyId: number | null) {
+    return this.prisma.$transaction(async (tx) => {
+      const folio = await tx.folio.findUnique({
+        where: { id: folioId },
+        include: {
+          invoices: true,
+          consolidatedLinks: { include: { invoice: true } },
+        },
+      });
+      if (!folio) {
+        throw new NotFoundException(`Folio ${folioId} introuvable.`);
+      }
+      const hasActiveInvoice =
+        folio.invoices.some((i) => i.statut === 'EMISE') ||
+        folio.consolidatedLinks.some((l) => l.invoice.statut === 'EMISE');
+      if (hasActiveInvoice) {
+        throw new ConflictException(
+          `Impossible de changer l'entreprise d'un folio déjà couvert par une facture active.`,
+        );
+      }
+      if (companyId !== null) {
+        const company = await tx.company.findUnique({
+          where: { id: companyId },
+        });
+        if (!company) {
+          throw new NotFoundException(`Entreprise ${companyId} introuvable.`);
+        }
+      }
+      return tx.folio.update({
+        where: { id: folioId },
+        data: { companyId },
+        include: { company: true },
+      });
+    });
+  }
+
+  // Lot B2 (City Ledger) — facturation mensuelle B2B consolidée multi-séjours.
+  // Regroupe N folios appartenant à la même société dans une seule facture
+  // CGI Art. 145 avec liaison InvoiceFolio et ventilation fiscale figée.
+  async generateConsolidatedInvoice(
+    companyId: number,
+    folioIds: number[],
+    options?: { typeFacture?: TypeFacture; notes?: string },
+    userId?: number,
+  ) {
+    const uniqueFolioIds = [...new Set(folioIds)].sort((a, b) => a - b);
+    if (uniqueFolioIds.length === 0) {
+      throw new ConflictException(
+        'Sélectionnez au moins un folio à consolider.',
+      );
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const company = await tx.company.findUnique({
+        where: { id: companyId },
+      });
+      if (!company) {
+        throw new NotFoundException(`Entreprise ${companyId} introuvable.`);
+      }
+
+      // Lot 8B-2 (BLK-03) — verrou pessimiste sur les Folios triés par ID
+      // croissant (ordre déterministe anti-deadlock) avant le contrôle des
+      // factures EMISE.
+      await tx.$queryRaw<Array<{ id: number }>>`
+        SELECT id FROM Folio
+        WHERE id IN (${Prisma.join(uniqueFolioIds)})
+        ORDER BY id ASC
+        FOR UPDATE
+      `;
+
+      const folios = await tx.folio.findMany({
+        where: { id: { in: uniqueFolioIds } },
+        include: {
+          lignes: true,
+          invoices: true,
+          consolidatedLinks: { include: { invoice: true } },
+          stay: { include: { room: true, guest: true } },
+        },
+        orderBy: { createdAt: 'asc' },
+      });
+
+      if (folios.length !== uniqueFolioIds.length) {
+        throw new NotFoundException(
+          'Un ou plusieurs folios sélectionnés sont introuvables.',
+        );
+      }
+
+      for (const f of folios) {
+        if (f.companyId !== companyId) {
+          throw new ConflictException(
+            `Le folio #${f.id} n'appartient pas à l'entreprise "${company.raisonSociale}".`,
+          );
+        }
+        const activeInv =
+          f.invoices.find((i) => i.statut === 'EMISE') ??
+          f.consolidatedLinks.find((l) => l.invoice.statut === 'EMISE')
+            ?.invoice;
+        if (activeInv) {
+          throw new ConflictException(
+            `Le folio #${f.id} est déjà facturé (${activeInv.numero}) — générez un avoir avant de le consolider.`,
+          );
+        }
+      }
+
+      const [taxRateMap, hotelConfig] = await Promise.all([
+        this.parametersService.getTaxRateMap(tx),
+        this.parametersService.getHotelConfig(),
+      ]);
+
+      const allBillableLines = folios.flatMap((f) =>
+        f.lignes.filter((l) => l.type !== TypeLigneFolio.PAIEMENT),
+      );
+      const breakdown = computeInvoiceFiscalBreakdown(
+        allBillableLines,
+        taxRateMap,
+      );
+
+      const now = new Date();
+      const numero = await this.allocateInvoiceNumber(
+        tx,
+        hotelConfig.formatNumeroFacture,
+        now,
+      );
+      const dateEcheance = new Date(
+        now.getTime() + company.delaiPaiementJours * 86_400_000,
+      );
+
+      const invoice = await tx.invoice.create({
+        data: {
+          folioId: folios[0].id,
+          companyId: company.id,
+          dateEcheance,
+          estConsolidee: true,
+          numero,
+          montantTotal: breakdown.montantTotal,
+          totalHt: breakdown.totalHt,
+          totalTva10: breakdown.totalTva10,
+          totalTva20: breakdown.totalTva20,
+          totalTaxes: breakdown.totalTaxes,
+          typeFacture: options?.typeFacture ?? TypeFacture.DETAILLEE,
+          clientIce: company.ice ?? null,
+          statut: 'EMISE',
+          folioLinks: {
+            create: folios.map((f) => ({ folioId: f.id })),
+          },
+        },
+        include: {
+          company: true,
+          folioLinks: {
+            include: {
+              folio: {
+                include: {
+                  stay: { include: { room: true, guest: true } },
+                },
+              },
+            },
+          },
         },
       });
 
-      // Mettre à jour le numéro avec l'ID de la facture pour la séquence.
-      return tx.invoice.update({
-        where: { id: invoice.id },
-        data: { numero: generateInvoiceNumber(invoice.id) },
+      await this.auditService.writeLog(tx, {
+        userId,
+        action: AuditAction.CREATE_CONSOLIDATED_INVOICE,
+        targetEntity: AuditEntity.Company,
+        targetId: company.id,
+        newValue: {
+          invoiceId: invoice.id,
+          numero: invoice.numero,
+          folioIds: uniqueFolioIds,
+          montantTotal: breakdown.montantTotal.toFixed(2),
+        },
+        motif:
+          options?.notes?.trim() ||
+          `Facturation consolidée B2B (${uniqueFolioIds.length} séjour(s)) pour ${company.raisonSociale}`,
       });
+
+      return invoice;
+    });
+  }
+
+  // Lot B1 (CGI Art. 145) — incrémente atomiquement le compteur d'impressions
+  // d'une facture : 1ère impression = ORIGINAL (isDuplicate: false), 2ème et
+  // suivantes = DUPLICATA (isDuplicate: true). Trace auditée PRINT_INVOICE.
+  async recordPrint(invoiceId: number, userId?: number) {
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.invoice.findUnique({
+        where: { id: invoiceId },
+      });
+      if (!existing) {
+        throw new NotFoundException(`Facture ${invoiceId} introuvable.`);
+      }
+
+      const updated = await tx.invoice.update({
+        where: { id: invoiceId },
+        data: { printCount: { increment: 1 } },
+      });
+
+      const isDuplicate = updated.printCount > 1;
+      await this.auditService.writeLog(tx, {
+        userId,
+        action: AuditAction.PRINT_INVOICE,
+        targetEntity: AuditEntity.Invoice,
+        targetId: invoiceId,
+        oldValue: { printCount: existing.printCount },
+        newValue: { printCount: updated.printCount, isDuplicate },
+        motif: isDuplicate
+          ? `Impression duplicata #${updated.printCount} de la facture ${updated.numero}`
+          : `Impression originale de la facture ${updated.numero}`,
+      });
+
+      return {
+        id: updated.id,
+        numero: updated.numero,
+        printCount: updated.printCount,
+        isDuplicate,
+      };
     });
   }
 
@@ -482,16 +760,48 @@ export class BillingService {
   // — jamais l'inverse, payments n'écrit jamais dans FolioLine lui-même.
   // tx obligatoire : doit s'exécuter dans la même transaction que
   // l'écriture du Payment (même logique qu'AuditService.writeLog).
+  // Lot B2 (City Ledger) — autorise aussi l'encaissement d'un règlement sur
+  // un folio EN_COMPTE même après check-out du séjour, et fait basculer
+  // automatiquement statutFolio de EN_COMPTE → SOLDE dès que le solde dû
+  // atteint 0.
   async creditFolioLine(
     folioId: number,
     montant: Prisma.Decimal,
     libelle: string,
     tx: Prisma.TransactionClient,
   ) {
-    await this.assertFolioWritable(folioId, tx);
-    return tx.folioLine.create({
+    const folio = await tx.folio.findUnique({
+      where: { id: folioId },
+      include: { stay: true },
+    });
+    if (!folio) {
+      throw new NotFoundException(`Folio ${folioId} introuvable.`);
+    }
+    if (
+      folio.stay.statut !== 'EN_COURS' &&
+      folio.statutFolio !== StatutFolio.EN_COMPTE
+    ) {
+      throw new ConflictException(
+        "Impossible de modifier un folio d'un séjour déjà clôturé.",
+      );
+    }
+
+    const created = await tx.folioLine.create({
       data: { folioId, type: TypeLigneFolio.PAIEMENT, libelle, montant },
     });
+
+    if (folio.statutFolio === StatutFolio.EN_COMPTE) {
+      const lignes = await tx.folioLine.findMany({ where: { folioId } });
+      const reste = computeSoldeDu([{ lignes }]);
+      if (reste.lte(0)) {
+        await tx.folio.update({
+          where: { id: folioId },
+          data: { statutFolio: StatutFolio.SOLDE },
+        });
+      }
+    }
+
+    return created;
   }
 
   async findFolioById(id: number) {
@@ -527,15 +837,42 @@ export class BillingService {
   // lu via la façade ParametersService (jamais Prisma direct sur cette
   // table, docs/modules/parameters.md §10) — même convention que
   // generateInvoice ci-dessus pour les taux de taxe.
-  async generateInvoicePdf(invoiceId: number): Promise<Buffer> {
+  async generateInvoicePdf(
+    invoiceId: number,
+    format?: InvoicePdfFormat,
+  ): Promise<Buffer> {
     const invoice = await this.prisma.invoice.findUnique({
       where: { id: invoiceId },
       include: {
+        company: true,
         folio: {
           include: {
             lignes: true,
+            payments: {
+              where: { deletedAt: null },
+              orderBy: { createdAt: 'asc' },
+            },
             stay: {
               include: { guest: true, room: { include: { roomType: true } } },
+            },
+          },
+        },
+        folioLinks: {
+          include: {
+            folio: {
+              include: {
+                lignes: true,
+                payments: {
+                  where: { deletedAt: null },
+                  orderBy: { createdAt: 'asc' },
+                },
+                stay: {
+                  include: {
+                    guest: true,
+                    room: { include: { roomType: true } },
+                  },
+                },
+              },
             },
           },
         },
@@ -546,6 +883,31 @@ export class BillingService {
     }
 
     const hotelConfig = await this.parametersService.getHotelConfig();
+    const isConsolidated =
+      invoice.estConsolidee && invoice.folioLinks.length > 0;
+
+    const lignes = isConsolidated
+      ? invoice.folioLinks.flatMap((link) => {
+          const stay = link.folio.stay;
+          const prefix = `[Ch. ${stay.room.numero} · ${stay.guest.nom}] `;
+          return link.folio.lignes.map((l) => ({
+            libelle:
+              l.type === 'PAIEMENT' ? l.libelle : `${prefix}${l.libelle}`,
+            montant: l.montant.toString(),
+            tauxTva: l.tauxTva.toString(),
+            annulee: l.annulee,
+            type: l.type,
+            createdAt: l.createdAt,
+          }));
+        })
+      : invoice.folio.lignes.map((l) => ({
+          libelle: l.libelle,
+          montant: l.montant.toString(),
+          tauxTva: l.tauxTva.toString(),
+          annulee: l.annulee,
+          type: l.type,
+          createdAt: l.createdAt,
+        }));
 
     return buildInvoicePdf({
       hotel: {
@@ -554,31 +916,73 @@ export class BillingService {
         ice: hotelConfig.ice,
         identifiantFiscal: hotelConfig.identifiantFiscal,
         rc: hotelConfig.rc,
+        cnss: hotelConfig.cnss,
+        patente: hotelConfig.patente,
+        telephone: hotelConfig.telephone,
+        fax: hotelConfig.fax,
+        email: hotelConfig.email,
+        siteWeb: hotelConfig.siteWeb,
         categorieEtoiles: hotelConfig.categorieEtoiles,
-        logoUrl: hotelConfig.logoUrl,
+        logoUrl: resolveHotelLogoDataUri(hotelConfig.logoUrl),
       },
-      guest: {
-        nom: invoice.folio.stay.guest.nom,
-        prenom: invoice.folio.stay.guest.prenom,
-        email: invoice.folio.stay.guest.email,
-      },
-      stay: {
-        id: invoice.folio.stay.id,
-        roomNumero: invoice.folio.stay.room.numero,
-        roomTypeNom: invoice.folio.stay.room.roomType.nom,
-      },
+      guest: invoice.company
+        ? {
+            nom: invoice.company.raisonSociale,
+            prenom: '',
+            email: invoice.company.adresse ?? invoice.folio.stay.guest.email,
+          }
+        : {
+            nom: invoice.folio.stay.guest.nom,
+            prenom: invoice.folio.stay.guest.prenom,
+            email: invoice.folio.stay.guest.email,
+          },
+      stay: isConsolidated
+        ? {
+            id: invoice.folio.stay.id,
+            roomNumero: `${invoice.folioLinks.length} séjours consolidés`,
+            roomTypeNom: 'Facture B2B mensuelle',
+          }
+        : {
+            id: invoice.folio.stay.id,
+            roomNumero: invoice.folio.stay.room.numero,
+            roomTypeNom: invoice.folio.stay.room.roomType.nom,
+            dateCheckin: invoice.folio.stay.dateCheckin,
+            dateCheckout:
+              invoice.folio.stay.dateCheckoutReelle ??
+              invoice.folio.stay.dateCheckoutPrevue,
+            nbAdultes:
+              invoice.folio.stay.nbAdultes ??
+              invoice.folio.stay.nombreOccupants,
+            nbEnfants: invoice.folio.stay.nbEnfants,
+          },
       invoice: {
         numero: invoice.numero,
         createdAt: invoice.createdAt,
         montantTotal: invoice.montantTotal.toString(),
+        totalHt: invoice.totalHt.toString(),
+        totalTva10: invoice.totalTva10.toString(),
+        totalTva20: invoice.totalTva20.toString(),
+        totalTaxes: invoice.totalTaxes.toString(),
+        printCount: invoice.printCount,
+        typeFacture: invoice.typeFacture,
+        clientIce: invoice.clientIce ?? invoice.company?.ice ?? null,
         statut: invoice.statut,
       },
-      lignes: invoice.folio.lignes.map((l) => ({
-        libelle: l.libelle,
-        montant: l.montant.toString(),
-        annulee: l.annulee,
-        type: l.type,
-      })),
+      lignes,
+      payments: isConsolidated
+        ? invoice.folioLinks.flatMap((link) =>
+            link.folio.payments.map((p) => ({
+              date: p.createdAt,
+              moyen: p.moyen,
+              montant: p.montant.toString(),
+            })),
+          )
+        : invoice.folio.payments.map((p) => ({
+            date: p.createdAt,
+            moyen: p.moyen,
+            montant: p.montant.toString(),
+          })),
+      format,
     });
   }
 
@@ -661,11 +1065,28 @@ export class BillingService {
     const invoice = await this.prisma.invoice.findUnique({
       where: { id },
       include: {
+        company: true,
         folio: {
           include: {
             lignes: true,
+            company: true,
             stay: {
               include: { guest: true, room: { include: { roomType: true } } },
+            },
+          },
+        },
+        folioLinks: {
+          include: {
+            folio: {
+              include: {
+                lignes: true,
+                stay: {
+                  include: {
+                    guest: true,
+                    room: { include: { roomType: true } },
+                  },
+                },
+              },
             },
           },
         },
@@ -679,12 +1100,169 @@ export class BillingService {
     return invoice;
   }
 
+  // Lot B3 (Multi-Folios 1..5) — crée un folio secondaire rattaché au même
+  // séjour (max 5 folios par séjour, numérotés 1..5). Permet de séparer
+  // hébergement entreprise vs extras personnels, ou de scinder une note.
+  async createSecondaryFolio(stayId: number, dto?: CreateSecondaryFolioDto) {
+    return this.prisma.$transaction(async (tx) => {
+      const stay = await tx.stay.findUnique({
+        where: { id: stayId },
+        include: { folios: true },
+      });
+      if (!stay) {
+        throw new NotFoundException(`Séjour ${stayId} introuvable.`);
+      }
+      if (stay.statut !== 'EN_COURS') {
+        throw new ConflictException(
+          "Impossible d'ajouter un folio à un séjour déjà clôturé.",
+        );
+      }
+      if (stay.folios.length >= 5) {
+        throw new ConflictException(
+          'Un séjour ne peut pas dépasser 5 folios simultanés.',
+        );
+      }
+      if (dto?.companyId !== undefined) {
+        const company = await tx.company.findUnique({
+          where: { id: dto.companyId },
+        });
+        if (!company) {
+          throw new NotFoundException(
+            `Entreprise ${dto.companyId} introuvable.`,
+          );
+        }
+      }
+
+      const maxNum = stay.folios.reduce((m, f) => Math.max(m, f.numero), 0);
+      const nextNum = maxNum + 1;
+      return tx.folio.create({
+        data: {
+          stayId,
+          numero: nextNum,
+          libelle: dto?.libelle?.trim() || `Folio ${nextNum}`,
+          companyId: dto?.companyId ?? null,
+        },
+        include: {
+          lignes: true,
+          company: true,
+          payments: true,
+          invoices: { include: { creditNotes: true, payments: true } },
+        },
+      });
+    });
+  }
+
+  // Lot B3 — transfert atomique d'une ligne de charge d'un folio à un autre
+  // du même séjour (zéro mutation de montant, respecte CH-025 CHECK >= 0).
+  async transferFolioLine(
+    sourceFolioId: number,
+    lineId: number,
+    dto: TransferFolioLineDto,
+    userId?: number,
+  ) {
+    if (sourceFolioId === dto.targetFolioId) {
+      throw new ConflictException(
+        'Le folio cible doit être différent du folio source.',
+      );
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const [source, target, line] = await Promise.all([
+        tx.folio.findUnique({
+          where: { id: sourceFolioId },
+          include: {
+            stay: true,
+            invoices: true,
+            consolidatedLinks: { include: { invoice: true } },
+          },
+        }),
+        tx.folio.findUnique({
+          where: { id: dto.targetFolioId },
+          include: {
+            stay: true,
+            invoices: true,
+            consolidatedLinks: { include: { invoice: true } },
+          },
+        }),
+        tx.folioLine.findUnique({ where: { id: lineId } }),
+      ]);
+
+      if (!source) {
+        throw new NotFoundException(
+          `Folio source ${sourceFolioId} introuvable.`,
+        );
+      }
+      if (!target) {
+        throw new NotFoundException(
+          `Folio cible ${dto.targetFolioId} introuvable.`,
+        );
+      }
+      if (!line || line.folioId !== sourceFolioId) {
+        throw new NotFoundException(
+          `Ligne #${lineId} introuvable sur le folio #${sourceFolioId}.`,
+        );
+      }
+      if (source.stayId !== target.stayId) {
+        throw new ConflictException(
+          'Les deux folios doivent appartenir au même séjour.',
+        );
+      }
+      if (source.stay.statut !== 'EN_COURS') {
+        throw new ConflictException(
+          'Impossible de transférer une ligne sur un séjour clôturé.',
+        );
+      }
+      if (line.annulee) {
+        throw new ConflictException(
+          'Impossible de transférer une ligne annulée.',
+        );
+      }
+      if (line.type === TypeLigneFolio.PAIEMENT) {
+        throw new ConflictException(
+          'Les lignes de règlement (PAIEMENT) ne peuvent pas être transférées.',
+        );
+      }
+
+      const sourceHasActive =
+        source.invoices.some((i) => i.statut === 'EMISE') ||
+        source.consolidatedLinks.some((l) => l.invoice.statut === 'EMISE');
+      const targetHasActive =
+        target.invoices.some((i) => i.statut === 'EMISE') ||
+        target.consolidatedLinks.some((l) => l.invoice.statut === 'EMISE');
+      if (sourceHasActive || targetHasActive) {
+        throw new ConflictException(
+          'Impossible de transférer une ligne entre folios dont une facture active est déjà émise.',
+        );
+      }
+
+      const updated = await tx.folioLine.update({
+        where: { id: lineId },
+        data: { folioId: dto.targetFolioId },
+      });
+
+      await this.auditService.writeLog(tx, {
+        userId,
+        action: AuditAction.TRANSFER_FOLIO_LINE,
+        targetEntity: AuditEntity.FolioLine,
+        targetId: lineId,
+        oldValue: { folioId: sourceFolioId },
+        newValue: { folioId: dto.targetFolioId },
+        motif:
+          dto.motif?.trim() ||
+          `Transfert de la ligne "${line.libelle}" du folio #${sourceFolioId} vers le folio #${dto.targetFolioId}.`,
+      });
+
+      return updated;
+    });
+  }
+
   // Lister les folios d'un séjour.
   async findFoliosByStayId(stayId: number) {
     return this.prisma.folio.findMany({
       where: { stayId },
       include: {
         lignes: true,
+        company: true,
         payments: true,
         invoices: {
           include: {
@@ -693,7 +1271,7 @@ export class BillingService {
           },
         },
       },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ numero: 'asc' }, { createdAt: 'asc' }],
     });
   }
 
@@ -750,6 +1328,17 @@ export class BillingService {
           id: true,
           numero: true,
           montantTotal: true,
+          totalHt: true,
+          totalTva10: true,
+          totalTva20: true,
+          totalTaxes: true,
+          printCount: true,
+          typeFacture: true,
+          clientIce: true,
+          companyId: true,
+          dateEcheance: true,
+          estConsolidee: true,
+          company: { select: { id: true, raisonSociale: true, ice: true } },
           statut: true,
           createdAt: true,
           folio: {
@@ -796,7 +1385,18 @@ export class BillingService {
 
     const where: Prisma.StayWhereInput = {
       statut: 'CHECKOUT',
-      folios: { none: { invoices: { some: { statut: 'EMISE' } } } },
+      folios: {
+        none: {
+          OR: [
+            { invoices: { some: { statut: 'EMISE' } } },
+            {
+              consolidatedLinks: {
+                some: { invoice: { statut: 'EMISE' } },
+              },
+            },
+          ],
+        },
+      },
       ...(guestId ? { guestId } : {}),
       ...(roomId ? { roomId } : {}),
     };

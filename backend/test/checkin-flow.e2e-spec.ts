@@ -180,11 +180,12 @@ describe('Checkin — cycle réservation → séjour → check-out (e2e)', () =>
     const principal = stay.folios.find((f) => f.libelle === 'Folio principal');
     expect(principal).toBeDefined();
     const hebergement = principal!.lignes.find((l) => l.type === 'HEBERGEMENT');
-    const taxeSejour = principal!.lignes.find((l) => l.type === 'TAXE_SEJOUR');
+    const taxeLines = principal!.lignes.filter((l) => l.type === 'TAXE_SEJOUR');
+    const totalTaxes = taxeLines.reduce((acc, l) => acc + Number(l.montant), 0);
     expect(hebergement).toBeDefined();
-    expect(taxeSejour).toBeDefined();
-    expect(Number(taxeSejour!.montant)).toBe(12);
-    expect(Number(hebergement!.montant)).toBe(900 - 12);
+    expect(taxeLines.length).toBeGreaterThanOrEqual(1);
+    expect(totalTaxes).toBeCloseTo(17.2, 2);
+    expect(Number(hebergement!.montant)).toBeCloseTo(900 - 17.2, 2);
     const totalLignes = principal!.lignes.reduce(
       (acc, l) => acc + Number(l.montant),
       0,
@@ -282,11 +283,15 @@ describe('Checkin — cycle réservation → séjour → check-out (e2e)', () =>
     // somme des lignes du folio reste égale à PRIX_BASE * 3, la ligne
     // HEBERGEMENT seule est réduite d'autant.
     const hebergement = principal!.lignes.find((l) => l.type === 'HEBERGEMENT');
-    const taxeSejour = principal!.lignes.find((l) => l.type === 'TAXE_SEJOUR');
+    const taxeLines = principal!.lignes.filter((l) => l.type === 'TAXE_SEJOUR');
+    const totalTaxes = taxeLines.reduce((acc, l) => acc + Number(l.montant), 0);
     expect(hebergement).toBeDefined();
-    expect(taxeSejour).toBeDefined();
-    expect(Number(taxeSejour!.montant)).toBe(3 * 3 * 1);
-    expect(Number(hebergement!.montant)).toBe(PRIX_BASE * 3 - 3 * 3 * 1);
+    expect(taxeLines.length).toBeGreaterThanOrEqual(1);
+    expect(totalTaxes).toBeCloseTo(3 * (3 + 1.3) * 1, 2);
+    expect(Number(hebergement!.montant)).toBeCloseTo(
+      PRIX_BASE * 3 - 3 * (3 + 1.3) * 1,
+      2,
+    );
     const totalLignes = principal!.lignes.reduce(
       (acc, l) => acc + Number(l.montant),
       0,

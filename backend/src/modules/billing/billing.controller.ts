@@ -18,10 +18,15 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { BillingService } from './billing.service';
+import { TypeFacture } from '@prisma/client';
 import { AddFolioLineDto } from './dto/add-folio-line.dto';
+import { AssignFolioCompanyDto } from './dto/assign-folio-company.dto';
+import { CreateSecondaryFolioDto } from './dto/create-secondary-folio.dto';
+import { TransferFolioLineDto } from './dto/transfer-folio-line.dto';
 import { ExcludeFolioTaxesDto } from './dto/exclude-folio-taxes.dto';
 import { CreateCreditNoteDto } from './dto/create-credit-note.dto';
 import { CancelFolioLineDto } from './dto/cancel-folio-line.dto';
+import { GenerateInvoiceDto } from './dto/generate-invoice.dto';
 import { ListInvoicesQueryDto } from './dto/list-invoices-query.dto';
 import { ListStaysFacturablesQueryDto } from './dto/list-stays-facturables-query.dto';
 
@@ -60,8 +65,27 @@ export class BillingController {
   @RequirePermission('billing', 'write')
   @ApiOperation({ summary: "Génère une facture immuable à partir d'un folio" })
   @Post('invoices/generer')
-  generateInvoice(@Query('folioId', ParseIntPipe) folioId: number) {
-    return this.billingService.generateInvoice(folioId);
+  generateInvoice(
+    @Query('folioId', ParseIntPipe) folioId: number,
+    @Body() dto?: GenerateInvoiceDto,
+  ) {
+    return this.billingService.generateInvoice(folioId, dto);
+  }
+
+  @RequirePermission('billing', 'write')
+  @ApiOperation({
+    summary:
+      "Rattache ou modifie l'entreprise (City Ledger) d'un folio non encore facturé",
+  })
+  @Patch('folios/:id/company')
+  assignCompanyToFolio(
+    @Param('id', ParseIntPipe) folioId: number,
+    @Body() dto: AssignFolioCompanyDto,
+  ) {
+    return this.billingService.assignCompanyToFolio(
+      folioId,
+      dto.companyId ?? null,
+    );
   }
 
   @RequirePermission('billing', 'write')
@@ -131,13 +155,23 @@ export class BillingController {
   // true}), qui sérialiserait le Buffer en JSON au lieu de l'envoyer en
   // binaire).
   @RequirePermission('billing', 'read')
-  @ApiOperation({ summary: "Génère le PDF d'une facture" })
+  @ApiOperation({
+    summary:
+      "Génère le PDF d'une facture (Détaillée, Synthétique ou Pro-forma)",
+  })
   @Get('invoices/:id/pdf')
   async generatePdf(
     @Param('id', ParseIntPipe) id: number,
     @Res() res: Response,
+    @Query('format') format?: string,
   ) {
-    const pdf = await this.billingService.generateInvoicePdf(id);
+    const validFormat =
+      format === TypeFacture.DETAILLEE ||
+      format === TypeFacture.SYNTHETIQUE ||
+      format === TypeFacture.PROFORMA
+        ? format
+        : undefined;
+    const pdf = await this.billingService.generateInvoicePdf(id, validFormat);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(
       'Content-Disposition',
@@ -146,9 +180,27 @@ export class BillingController {
     res.send(pdf);
   }
 
+  // Lot B1 (CGI Art. 145) — enregistre une impression de facture et retourne
+  // { printCount, isDuplicate } afin d'apposer automatiquement « DUPLICATA »
+  // dès la 2ème impression.
+  @RequirePermission('billing', 'read')
+  @ApiOperation({
+    summary:
+      'Enregistre une impression de facture (1ère = Original, suivantes = DUPLICATA)',
+  })
+  @Post('invoices/:id/print')
+  recordPrint(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.billingService.recordPrint(id, user.sub);
+  }
+
   // CH-001 (docs/governance/REGISTRE_CHANTIERS.md) — avoir total : annule la
   // facture (ANNULEE_PAR_AVOIR), jamais ses lignes/montants d'origine.
-  @RequirePermission('billing', 'write')
+  // Lot A (matrice Flex PMS 9) — isolé derrière billing:credit-note
+  // (Comptable + Administrateur, jamais Réception seule).
+  @RequirePermission('billing', 'credit-note')
   @ApiOperation({
     summary:
       'Avoir total sur une facture émise (motif obligatoire) — annule la facture, permet ensuite de régénérer une facture corrigée sur le même folio',
@@ -167,6 +219,38 @@ export class BillingController {
   @Get('stays/:stayId/folios')
   findFoliosByStay(@Param('stayId', ParseIntPipe) stayId: number) {
     return this.billingService.findFoliosByStayId(stayId);
+  }
+
+  @RequirePermission('billing', 'write')
+  @ApiOperation({
+    summary: "Crée un folio secondaire sur un séjour actif (jusqu'à 5 folios)",
+  })
+  @Post('stays/:stayId/folios')
+  createSecondaryFolio(
+    @Param('stayId', ParseIntPipe) stayId: number,
+    @Body() dto?: CreateSecondaryFolioDto,
+  ) {
+    return this.billingService.createSecondaryFolio(stayId, dto);
+  }
+
+  @RequirePermission('billing', 'write')
+  @ApiOperation({
+    summary:
+      'Transfère atomiquement une ligne de charge vers un autre folio du même séjour',
+  })
+  @Post('folios/:id/lignes/:lineId/transfer')
+  transferFolioLine(
+    @Param('id', ParseIntPipe) folioId: number,
+    @Param('lineId', ParseIntPipe) lineId: number,
+    @Body() dto: TransferFolioLineDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.billingService.transferFolioLine(
+      folioId,
+      lineId,
+      dto,
+      user.sub,
+    );
   }
 
   // CH-050 suite (docs/execution/PLAN_MODULE_FACTURATION.md) — déclenche

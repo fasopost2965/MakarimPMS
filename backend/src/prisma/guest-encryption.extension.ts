@@ -46,6 +46,21 @@ export function guestEncryptionExtension(rawKey: string | undefined) {
     };
   }
 
+  // Lot 8B (MAJ-09 / SEC-003) — alignement chiffrement AES-256-GCM sur
+  // PoliceRecord.numeroPiece (déchiffrement transparent avec fallback clair
+  // pour les fiches historiques déjà en base).
+  function encryptPoliceRecordData<T extends Record<string, unknown>>(
+    data: T,
+  ): T {
+    if (typeof data?.numeroPiece !== 'string') {
+      return data;
+    }
+    return {
+      ...data,
+      numeroPiece: encryptField(data.numeroPiece, key),
+    };
+  }
+
   return Prisma.defineExtension({
     name: 'guest-piece-identite-encryption',
     client: {
@@ -85,6 +100,25 @@ export function guestEncryptionExtension(rawKey: string | undefined) {
           return query(args);
         },
       },
+      policeRecord: {
+        create({ args, query }) {
+          args.data = encryptPoliceRecordData(args.data);
+          return query(args);
+        },
+        update({ args, query }) {
+          args.data = encryptPoliceRecordData(args.data);
+          return query(args);
+        },
+        updateMany({ args, query }) {
+          args.data = encryptPoliceRecordData(args.data);
+          return query(args);
+        },
+        upsert({ args, query }) {
+          args.create = encryptPoliceRecordData(args.create);
+          args.update = encryptPoliceRecordData(args.update);
+          return query(args);
+        },
+      },
     },
     result: {
       guest: {
@@ -94,6 +128,14 @@ export function guestEncryptionExtension(rawKey: string | undefined) {
             return guest.pieceIdentite === null
               ? null
               : decryptField(guest.pieceIdentite, key);
+          },
+        },
+      },
+      policeRecord: {
+        numeroPiece: {
+          needs: { numeroPiece: true },
+          compute(record: { numeroPiece: string }) {
+            return decryptField(record.numeroPiece, key);
           },
         },
       },

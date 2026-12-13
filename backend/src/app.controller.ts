@@ -1,11 +1,15 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import { AppService } from './app.service';
 import { Public } from './common/decorators/public.decorator';
+import { PrismaService } from './prisma/prisma.service';
 
 @Controller()
 export class AppController {
-  constructor(private readonly appService: AppService) {}
+  constructor(
+    private readonly appService: AppService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   @Public()
   @SkipThrottle()
@@ -15,14 +19,20 @@ export class AppController {
   }
 
   // Public : healthcheck Docker (backend/Dockerfile) et pipeline de
-  // déploiement (.github/workflows/deploy.yml, vérification post-déploiement
-  // avant de considérer le rollout réussi). SkipThrottle : appelé toutes les
-  // quelques secondes — la throttler pourrait sinon faire passer le
-  // conteneur "unhealthy" à tort.
+  // déploiement (.github/workflows/deploy.yml). Lot A — vérifie réellement la
+  // connectivité MySQL (SELECT 1) au lieu d'un simple liveness statique.
   @Public()
   @SkipThrottle()
   @Get('health')
-  getHealth() {
-    return { status: 'ok' };
+  async getHealth() {
+    try {
+      await this.prisma.$queryRaw`SELECT 1`;
+      return { status: 'ok', database: 'up' };
+    } catch {
+      throw new ServiceUnavailableException({
+        status: 'error',
+        database: 'down',
+      });
+    }
   }
 }

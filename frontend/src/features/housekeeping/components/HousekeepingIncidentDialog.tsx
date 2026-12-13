@@ -1,12 +1,5 @@
 import { useState } from 'react';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
+import { FormModal } from '@/components/ui/form-modal';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import {
@@ -55,8 +48,15 @@ export function HousekeepingIncidentDialog({
   const [priorite, setPriorite] = useState<PrioriteTicket | ''>('');
 
   const isValid = roomId !== null && typePanne.trim().length >= 3;
+  const submitDisabledReason =
+    roomId === null
+      ? 'Sélectionnez une chambre'
+      : typePanne.trim().length < 3
+        ? 'Décrivez le type de panne (au moins 3 caractères)'
+        : undefined;
 
-  function handleConfirm() {
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
     if (!isValid || roomId === null) return;
     onConfirm({
       roomId,
@@ -79,80 +79,69 @@ export function HousekeepingIncidentDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Signaler un incident</DialogTitle>
-        </DialogHeader>
-        <div className="grid gap-4 py-4">
-          <div className="grid gap-2">
-            <Label htmlFor="incident-room">Chambre</Label>
-            <Select
-              value={roomId === null ? '' : String(roomId)}
-              onValueChange={(val) => setRoomId(val ? Number(val) : null)}
-              disabled={submitting}
-              items={rooms.map((room) => ({
-                value: String(room.id),
-                label: room.numero,
-              }))}
-            >
-              <SelectTrigger id="incident-room">
-                <SelectValue placeholder="Sélectionner une chambre" />
-              </SelectTrigger>
-              <SelectContent>
-                {rooms.map((room) => (
-                  <SelectItem key={room.id} value={String(room.id)}>
-                    {room.numero}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="incident-type-panne">Type de panne</Label>
-            <Input
-              id="incident-type-panne"
-              value={typePanne}
-              onChange={(e) => setTypePanne(e.target.value)}
-              disabled={submitting}
-            />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="incident-priorite">Priorité (optionnelle)</Label>
-            <Select
-              value={priorite}
-              onValueChange={(val) =>
-                setPriorite((val as PrioriteTicket) || '')
-              }
-              disabled={submitting}
-              items={PRIORITE_OPTIONS}
-            >
-              <SelectTrigger id="incident-priorite">
-                <SelectValue placeholder="Non précisée" />
-              </SelectTrigger>
-              <SelectContent>
-                {PRIORITE_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-        <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => handleOpenChange(false)}
-            disabled={submitting}
-          >
-            Annuler
-          </Button>
-          <Button onClick={handleConfirm} disabled={!isValid || submitting}>
-            Signaler
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <FormModal
+      open={open}
+      onOpenChange={handleOpenChange}
+      title="Signaler un incident"
+      onSubmit={handleSubmit}
+      submitLabel="Signaler"
+      submitting={submitting}
+      submittingLabel="Signalement…"
+      submitDisabled={!isValid}
+      submitDisabledReason={submitDisabledReason}
+    >
+      <div className="grid gap-2">
+        <Label htmlFor="incident-room">Chambre</Label>
+        <Select
+          value={roomId === null ? '' : String(roomId)}
+          onValueChange={(val) => setRoomId(val ? Number(val) : null)}
+          disabled={submitting}
+          items={rooms.map((room) => ({
+            value: String(room.id),
+            label: room.numero,
+          }))}
+        >
+          <SelectTrigger id="incident-room">
+            <SelectValue placeholder="Sélectionner une chambre" />
+          </SelectTrigger>
+          <SelectContent>
+            {rooms.map((room) => (
+              <SelectItem key={room.id} value={String(room.id)}>
+                {room.numero}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor="incident-type-panne">Type de panne</Label>
+        <Input
+          id="incident-type-panne"
+          value={typePanne}
+          onChange={(e) => setTypePanne(e.target.value)}
+          disabled={submitting}
+        />
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor="incident-priorite">Priorité (optionnelle)</Label>
+        <Select
+          value={priorite}
+          onValueChange={(val) => setPriorite((val as PrioriteTicket) || '')}
+          disabled={submitting}
+          items={PRIORITE_OPTIONS}
+        >
+          <SelectTrigger id="incident-priorite">
+            <SelectValue placeholder="Non précisée" />
+          </SelectTrigger>
+          <SelectContent>
+            {PRIORITE_OPTIONS.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+    </FormModal>
   );
 }

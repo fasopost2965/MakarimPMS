@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -7,6 +8,7 @@ import { AuditAction, AuditEntity, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { UpdateHotelConfigDto } from './dto/update-hotel-config.dto';
+import { validateAndNormalizeLoginBackgroundUrl } from './login-background.validator';
 import { CreateTaxRateDto } from './dto/create-tax-rate.dto';
 import { UpdateTaxRateDto } from './dto/update-tax-rate.dto';
 import { CreateSeasonRateDto } from './dto/create-season-rate.dto';
@@ -15,6 +17,14 @@ import { DeleteSeasonRateDto } from './dto/delete-season-rate.dto';
 import { CreateRateRestrictionDto } from './dto/create-rate-restriction.dto';
 import { UpdateRateRestrictionDto } from './dto/update-rate-restriction.dto';
 import { DeleteRateRestrictionDto } from './dto/delete-rate-restriction.dto';
+
+const FISCAL_LEGAL_FIELDS = [
+  'ice',
+  'identifiantFiscal',
+  'rc',
+  'formatNumeroFacture',
+  'devise',
+] as const;
 
 // Référentiel central de configuration (docs/modules/parameters.md) : taux
 // de TVA/taxe de séjour, identité de l'hôtel, grille tarifaire saisonnière,
@@ -55,12 +65,38 @@ export class ParametersService {
     return {
       raisonSociale: config.raisonSociale,
       logoUrl: config.logoUrl,
+      loginBackgroundUrl: config.loginBackgroundUrl,
     };
   }
 
   async updateHotelConfig(dto: UpdateHotelConfigDto, userId?: number) {
     const existing = await this.getHotelConfig();
-    const { motif, ...fields } = dto;
+    const { motif, ...rawFields } = dto;
+    const fields = {
+      ...rawFields,
+      ...(rawFields.loginBackgroundUrl !== undefined
+        ? {
+            loginBackgroundUrl: validateAndNormalizeLoginBackgroundUrl(
+              rawFields.loginBackgroundUrl,
+            ),
+          }
+        : {}),
+    };
+
+    const fiscalFieldChanged = FISCAL_LEGAL_FIELDS.some(
+      (field) =>
+        fields[field] !== undefined && fields[field] !== existing[field],
+    );
+    const trimmedMotif = motif?.trim() ?? '';
+    if (fiscalFieldChanged && trimmedMotif.length < 10) {
+      throw new BadRequestException(
+        "Un motif écrit d'au moins 10 caractères est obligatoire pour modifier un paramètre fiscal ou légal (ADR-005).",
+      );
+    }
+    const auditMotif =
+      trimmedMotif.length > 0
+        ? trimmedMotif
+        : "Mise à jour apparence / coordonnées de l'établissement";
 
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.hotelConfig.update({
@@ -84,7 +120,7 @@ export class ParametersService {
         targetId: existing.id,
         oldValue: oldValue,
         newValue: newValue,
-        motif,
+        motif: auditMotif,
       });
 
       return updated;
@@ -121,12 +157,14 @@ export class ParametersService {
   }
 
   async createTaxRate(dto: CreateTaxRateDto, userId?: number) {
+    const normalizedApplicableA = dto.applicableA?.trim() || null;
     return this.prisma.$transaction(async (tx) => {
       const created = await tx.taxRateConfig.create({
         data: {
           type: dto.type,
           mode: dto.mode,
           taux: new Prisma.Decimal(dto.taux),
+          applicableA: normalizedApplicableA,
           actif: dto.actif ?? true,
           collectePourTresor: dto.collectePourTresor ?? false,
           applicableParDefaut: dto.applicableParDefaut ?? true,
@@ -142,6 +180,7 @@ export class ParametersService {
           type: dto.type,
           mode: dto.mode,
           taux: dto.taux,
+          applicableA: created.applicableA,
           actif: created.actif,
           collectePourTresor: created.collectePourTresor,
           applicableParDefaut: created.applicableParDefaut,
@@ -161,27 +200,39 @@ export class ParametersService {
       throw new NotFoundException(`Taux de taxe ${id} introuvable.`);
     }
 
+    const normalizedApplicableA =
+      dto.applicableA === undefined
+        ? undefined
+        : dto.applicableA === null
+          ? null
+          : dto.applicableA.trim() || null;
+
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.taxRateConfig.update({
         where: { id },
         data: {
           taux: new Prisma.Decimal(dto.taux),
           mode: dto.mode,
+          applicableA: normalizedApplicableA,
           actif: dto.actif,
           collectePourTresor: dto.collectePourTresor,
           applicableParDefaut: dto.applicableParDefaut,
         },
       });
 
-      const oldValue: Record<string, string | number | boolean> = {
+      const oldValue: Record<string, string | number | boolean | null> = {
         taux: existing.taux.toString(),
       };
-      const newValue: Record<string, string | number | boolean> = {
+      const newValue: Record<string, string | number | boolean | null> = {
         taux: dto.taux,
       };
       if (dto.mode !== undefined) {
         oldValue.mode = existing.mode;
         newValue.mode = dto.mode;
+      }
+      if (dto.applicableA !== undefined) {
+        oldValue.applicableA = existing.applicableA;
+        newValue.applicableA = normalizedApplicableA ?? null;
       }
       if (dto.actif !== undefined) {
         oldValue.actif = existing.actif;

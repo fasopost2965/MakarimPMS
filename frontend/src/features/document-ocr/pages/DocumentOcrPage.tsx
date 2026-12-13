@@ -1,4 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ArrowDownToLine,
+  FileCheck2,
+  ScanLine,
+  ShieldCheck,
+} from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
@@ -12,6 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { cn } from '@/lib/utils';
 import { PoliceRecordForm } from '@/features/police/components/PoliceRecordForm';
 import type { OcrPrefill } from '@/features/police/components/PoliceRecordForm';
 import { listStaysEnCours } from '@/features/checkin/api';
@@ -154,233 +161,321 @@ export function DocumentOcrPage() {
   }
 
   return (
-    <div className="flex h-full flex-col gap-5 overflow-auto p-6">
-      <div className="bg-muted/40 rounded-md border p-3">
-        <p className="text-muted-foreground text-xs">
-          Écran purement consultatif — le scan lit et prévalide la pièce (zone
-          MRZ), mais n'écrit rien automatiquement. La réception relit et
-          enregistre la fiche de police manuellement ci-dessous.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <div className="flex flex-col gap-3">
-          <span className="text-muted-foreground text-xs font-bold tracking-wide uppercase">
-            1. Scanner la pièce
-          </span>
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant={typeDocument === 'CIN' ? 'default' : 'outline'}
-              className="flex-1"
-              onClick={() => setTypeDocument('CIN')}
-            >
-              CNIE
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={typeDocument === 'PASSEPORT' ? 'default' : 'outline'}
-              className="flex-1"
-              onClick={() => setTypeDocument('PASSEPORT')}
-            >
-              Passeport
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={typeDocument === AUTO ? 'default' : 'outline'}
-              className="flex-1"
-              onClick={() => setTypeDocument(AUTO)}
-            >
-              Auto
-            </Button>
+    <div className="flex h-full flex-col overflow-auto bg-[#FAF8F4]/50">
+      <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-5 p-4 sm:p-6">
+        <header className="flex shrink-0 flex-wrap items-end justify-between gap-4 border-b border-[#E6E0D4] pb-4">
+          <div className="flex min-w-0 flex-col gap-1">
+            <div className="flex items-center gap-2">
+              <span
+                className="h-0.5 w-6 rounded-full bg-[#C29B59]"
+                aria-hidden="true"
+              />
+              <span className="text-[11px] font-semibold tracking-widest text-[#7B5E2A] uppercase">
+                Réception · Conformité DGSN
+              </span>
+            </div>
+            <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#141C2F] sm:text-[28px]">
+              Scan Pièce d&apos;Identité &amp; OCR
+            </h1>
+            <p className="text-xs text-[#535C6E]">
+              Lecture optique de la zone MRZ (CNIE ou Passeport) et report
+              assisté dans la fiche de police du séjour.
+            </p>
           </div>
 
-          <FileUpload
-            id="ocr-fichier"
-            accept="image/jpeg,image/png,image/webp"
-            value={fichier}
-            onChange={handleFileChange}
-            hint="JPEG/PNG/WebP, 8 Mo max — zone MRZ visible et nette"
-          />
-          {safePreviewUrl && (
-            <img
-              src={safePreviewUrl}
-              alt="Aperçu du document"
-              className="max-h-48 w-fit rounded-md border object-contain"
-            />
-          )}
-          <Button
-            size="sm"
-            className="w-fit"
-            disabled={!fichier || loading}
-            onClick={handleScan}
+          <Badge
+            variant="outline"
+            className="border-[#C29B59]/50 bg-white px-3 py-1 text-xs font-medium text-[#1E2D6B]"
           >
-            {loading ? 'Analyse…' : 'Scanner'}
-          </Button>
-          <p className="text-muted-foreground text-[11px]">
-            Seuls CNIE et Passeport portent une zone MRZ lisible par ce scanner.
-          </p>
-          {error && (
-            <ErrorState
-              title="Échec du scan"
-              description={error}
-              onRetry={fichier ? handleScan : undefined}
-              retryLabel="Reprendre le scan"
-            />
-          )}
-        </div>
+            <ShieldCheck className="mr-1.5 size-3.5 text-[#C29B59]" />
+            Consultatif · Validation manuelle requise
+          </Badge>
+        </header>
 
-        <div className="flex flex-col gap-3">
-          <span className="text-muted-foreground text-xs font-bold tracking-wide uppercase">
-            2. Résultat de la lecture
-          </span>
-
-          {!result ? (
-            <p className="text-muted-foreground rounded-md border p-4 text-sm">
-              Aucun document scanné pour l'instant.
-            </p>
-          ) : (
-            <>
-              <div className="flex flex-col gap-3 rounded-md border p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  {result.formatDetecte && (
-                    <span className="text-sm font-medium">
-                      Format détecté :{' '}
-                      {result.formatDetecte === 'TD1_CIN'
-                        ? 'CNIE (TD1)'
-                        : 'Passeport (TD3)'}
-                    </span>
-                  )}
-                  <Badge
-                    variant={result.checksumValide ? 'success' : 'outline'}
-                  >
-                    {result.checksumValide
-                      ? 'Checksum valide'
-                      : 'Checksum invalide ou absent'}
-                  </Badge>
-                </div>
-
-                {result.avertissement && (
-                  <p className="border-warning/40 bg-warning/10 text-warning rounded-md border p-2 text-sm">
-                    {result.avertissement}
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+          {/* Colonne gauche : Upload & Capture pièce d'identité */}
+          <section className="flex flex-col gap-4 rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[var(--shadow-card)] lg:col-span-5">
+            <div className="flex items-center justify-between gap-2 border-b border-[#E6E0D4]/80 pb-3">
+              <div className="flex items-center gap-2">
+                <span className="flex size-7 items-center justify-center rounded-lg bg-[#FAF8F4] text-[#1E2D6B]">
+                  <ScanLine className="size-4 text-[#C29B59]" />
+                </span>
+                <div>
+                  <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+                    1. Capture pièce d&apos;identité
+                  </h2>
+                  <p className="text-[11px] text-[#535C6E]">
+                    Seuls CNIE et Passeport portent une zone MRZ lisible.
                   </p>
-                )}
+                </div>
+              </div>
+            </div>
 
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                  {CHAMPS.map(({ cle, label }) => (
-                    <div key={cle} className="flex flex-col gap-0.5">
-                      <span className="text-muted-foreground text-xs">
-                        {label}
-                      </span>
-                      <span className="text-sm font-medium">
-                        {(result[cle] as string | null) ?? '—'}
-                      </span>
-                    </div>
-                  ))}
+            <div
+              className="grid grid-cols-3 gap-1.5 rounded-xl border border-[#E6E0D4] bg-[#FAF8F4] p-1"
+              role="group"
+              aria-label="Type de document"
+            >
+              {[
+                { value: 'CIN', label: 'CNIE' },
+                { value: 'PASSEPORT', label: 'Passeport' },
+                { value: AUTO, label: 'Auto' },
+              ].map((option) => {
+                const active = typeDocument === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setTypeDocument(option.value)}
+                    className={cn(
+                      'rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
+                      active
+                        ? 'bg-[#1E2D6B] text-white shadow-xs'
+                        : 'text-[#535C6E] hover:bg-white/80 hover:text-[#141C2F]',
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <FileUpload
+              id="ocr-fichier"
+              accept="image/jpeg,image/png,image/webp"
+              value={fichier}
+              onChange={handleFileChange}
+              hint="JPEG, PNG ou WebP (8 Mo max) — zone MRZ nette et lisible"
+            />
+
+            {safePreviewUrl && (
+              <div className="flex justify-center rounded-xl border border-[#E6E0D4] bg-[#FAF8F4]/60 p-3">
+                <img
+                  src={safePreviewUrl}
+                  alt="Aperçu du document"
+                  className="max-h-52 w-fit rounded-lg object-contain outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
+                />
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <p className="text-[11px] text-[#535C6E]">
+                L&apos;image n&apos;est jamais stockée sur le serveur.
+              </p>
+              <Button
+                size="sm"
+                disabled={!fichier || loading}
+                onClick={handleScan}
+              >
+                <ScanLine className="size-3.5" />
+                {loading ? 'Analyse en cours…' : 'Scanner'}
+              </Button>
+            </div>
+
+            {error && (
+              <ErrorState
+                title="Échec du scan"
+                description={error}
+                onRetry={fichier ? handleScan : undefined}
+                retryLabel="Reprendre le scan"
+              />
+            )}
+          </section>
+
+          {/* Colonne droite : Données extraites & Report Fiche de Police */}
+          <div className="flex flex-col gap-5 lg:col-span-7">
+            <section className="flex flex-col gap-4 rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[var(--shadow-card)]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6E0D4]/80 pb-3">
+                <div className="flex items-center gap-2">
+                  <span className="flex size-7 items-center justify-center rounded-lg bg-[#FAF8F4] text-[#1E2D6B]">
+                    <FileCheck2 className="size-4 text-[#C29B59]" />
+                  </span>
+                  <div>
+                    <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+                      2. Données extraites (MRZ)
+                    </h2>
+                    <p className="text-[11px] text-[#535C6E]">
+                      Vérifiez les champs lus avant report vers la fiche.
+                    </p>
+                  </div>
                 </div>
 
-                {result.lignesMrz.length > 0 && (
-                  <div>
-                    <Button
-                      type="button"
-                      variant="link"
-                      size="sm"
-                      className="h-auto p-0 text-xs"
-                      onClick={() => setShowBrut(!showBrut)}
-                    >
-                      {showBrut
-                        ? 'Masquer la zone MRZ brute'
-                        : 'Voir la zone MRZ brute'}
-                    </Button>
-                    {showBrut && (
-                      <pre className="bg-muted mt-2 overflow-x-auto rounded p-2 font-mono text-xs">
-                        {result.lignesMrz.join('\n')}
-                      </pre>
+                {result && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {result.formatDetecte && (
+                      <Badge
+                        variant="outline"
+                        className="border-[#E6E0D4] bg-[#FAF8F4] text-[#141C2F]"
+                      >
+                        {result.formatDetecte === 'TD1_CIN'
+                          ? 'CNIE (TD1)'
+                          : 'Passeport (TD3)'}
+                      </Badge>
                     )}
+                    <Badge
+                      variant={result.checksumValide ? 'success' : 'outline'}
+                    >
+                      {result.checksumValide
+                        ? 'Checksum valide'
+                        : 'Checksum invalide ou absent'}
+                    </Badge>
                   </div>
                 )}
               </div>
 
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="w-fit"
-                disabled={!selectedStayId}
-                onClick={handleReport}
-              >
-                ↓ Reporter dans la fiche de police
-              </Button>
-              {!selectedStayId && (
-                <p className="text-muted-foreground text-[11px]">
-                  Choisissez d'abord un séjour ci-dessous pour activer le
-                  report.
-                </p>
+              {!result ? (
+                <div className="rounded-xl border border-dashed border-[#E6E0D4] bg-[#FAF8F4]/50 px-4 py-8 text-center">
+                  <p className="text-sm text-[#535C6E]">
+                    Aucun document scanné pour l&apos;instant. Importez une
+                    pièce d&apos;identité à gauche puis cliquez sur « Scanner ».
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {result.avertissement && (
+                    <p className="border-warning/40 bg-warning/10 text-warning rounded-xl border p-3 text-xs">
+                      {result.avertissement}
+                    </p>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {CHAMPS.map(({ cle, label }) => (
+                      <div
+                        key={cle}
+                        className="flex flex-col gap-0.5 rounded-xl border border-[#E6E0D4]/80 bg-[#FAF8F4]/50 px-3 py-2"
+                      >
+                        <span className="text-[11px] font-medium text-[#535C6E]">
+                          {label}
+                        </span>
+                        <span className="text-sm font-semibold text-[#141C2F] tabular-nums">
+                          {(result[cle] as string | null) ?? '—'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+
+                  {result.lignesMrz.length > 0 && (
+                    <div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        className="border-[#E6E0D4] bg-white text-[#535C6E] hover:bg-[#FAF8F4] hover:text-[#141C2F]"
+                        onClick={() => setShowBrut(!showBrut)}
+                      >
+                        {showBrut
+                          ? 'Masquer la zone MRZ brute'
+                          : 'Voir la zone MRZ brute'}
+                      </Button>
+                      {showBrut && (
+                        <pre className="mt-2 overflow-x-auto rounded-xl border border-[#E6E0D4] bg-[#FAF8F4] p-3 font-mono text-xs text-[#141C2F]">
+                          {result.lignesMrz.join('\n')}
+                        </pre>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E6E0D4]/80 pt-3">
+                    <p className="text-[11px] text-[#535C6E]">
+                      {selectedStayId
+                        ? 'Prêt à pré-remplir la fiche du séjour sélectionné.'
+                        : 'Sélectionnez un séjour ci-dessous pour activer le report.'}
+                    </p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="border-[#C29B59] bg-[#FAF8F4] text-[#1E2D6B] hover:bg-[#1E2D6B] hover:text-white"
+                      disabled={!selectedStayId}
+                      onClick={handleReport}
+                    >
+                      <ArrowDownToLine className="size-3.5" />
+                      Reporter dans la fiche de police
+                    </Button>
+                  </div>
+                </>
               )}
-            </>
-          )}
-        </div>
-      </div>
+            </section>
 
-      <div className="bg-card overflow-hidden rounded-lg border">
-        <div className="border-b px-4.5 py-3.5">
-          <span className="text-muted-foreground text-xs font-bold tracking-wide uppercase">
-            3. Fiche de police
-            {selectedStay
-              ? ` — ${selectedStay.guest.prenom} ${selectedStay.guest.nom}, chambre ${selectedStay.room.numero}`
-              : ''}
-          </span>
-        </div>
-        <div className="flex flex-col gap-4 p-4.5">
-          <div className="flex max-w-sm flex-col gap-1.5">
-            <Label htmlFor="stay-picker">Séjour en cours</Label>
-            {staysLoading ? (
-              <Skeleton className="h-9 w-full" />
-            ) : staysError ? (
-              <p className="text-destructive text-sm">{staysError}</p>
-            ) : stays.length === 0 ? (
-              <p className="text-muted-foreground text-sm">
-                Aucun séjour en cours.
-              </p>
-            ) : (
-              <Select
-                value={selectedStayId}
-                onValueChange={(v) => v && setSelectedStayId(v)}
-                items={stays.map((s) => ({
-                  value: String(s.id),
-                  label: `${s.guest.prenom} ${s.guest.nom} — chambre ${s.room.numero}${s.policeRecord ? ' ✓' : ''}`,
-                }))}
-              >
-                <SelectTrigger id="stay-picker" className="w-full">
-                  <SelectValue placeholder="Choisir un séjour" />
-                </SelectTrigger>
-                <SelectContent>
-                  {stays.map((s) => (
-                    <SelectItem key={s.id} value={String(s.id)}>
-                      {s.guest.prenom} {s.guest.nom} — chambre {s.room.numero}
-                      {s.policeRecord ? ' ✓' : ''}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
+            <section className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-5 py-3.5">
+                <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+                  3. Fiche de police
+                  {selectedStay
+                    ? ` — ${selectedStay.guest.prenom} ${selectedStay.guest.nom}`
+                    : ''}
+                </h2>
+                {selectedStay && (
+                  <Badge
+                    variant="outline"
+                    className="border-[#C29B59]/50 bg-white text-[#1E2D6B] tabular-nums"
+                  >
+                    Chambre {selectedStay.room.numero}
+                  </Badge>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-4 p-5">
+                <div className="flex max-w-md flex-col gap-1.5">
+                  <Label
+                    htmlFor="stay-picker"
+                    className="text-xs font-medium text-[#535C6E]"
+                  >
+                    Séjour en cours
+                  </Label>
+                  {staysLoading ? (
+                    <Skeleton className="h-9 w-full" />
+                  ) : staysError ? (
+                    <p className="text-destructive text-sm">{staysError}</p>
+                  ) : stays.length === 0 ? (
+                    <p className="text-sm text-[#535C6E]">
+                      Aucun séjour en cours.
+                    </p>
+                  ) : (
+                    <Select
+                      value={selectedStayId}
+                      onValueChange={(v) => v && setSelectedStayId(v)}
+                      items={stays.map((s) => ({
+                        value: String(s.id),
+                        label: `${s.guest.prenom} ${s.guest.nom} — chambre ${s.room.numero}${s.policeRecord ? ' ✓' : ''}`,
+                      }))}
+                    >
+                      <SelectTrigger
+                        id="stay-picker"
+                        className="w-full border-[#E6E0D4]"
+                      >
+                        <SelectValue placeholder="Choisir un séjour" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {stays.map((s) => (
+                          <SelectItem key={s.id} value={String(s.id)}>
+                            {s.guest.prenom} {s.guest.nom} — chambre{' '}
+                            {s.room.numero}
+                            {s.policeRecord ? ' ✓' : ''}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                </div>
+
+                {selectedStay ? (
+                  <PoliceRecordForm
+                    stayId={selectedStay.id}
+                    reservationId={selectedStay.reservationId}
+                    onSaved={refetchStays}
+                    ocrPrefill={ocrPrefill}
+                  />
+                ) : (
+                  <p className="rounded-xl border border-dashed border-[#E6E0D4] bg-[#FAF8F4]/50 px-4 py-6 text-center text-sm text-[#535C6E]">
+                    Sélectionnez un séjour en cours pour afficher et compléter
+                    sa fiche de police.
+                  </p>
+                )}
+              </div>
+            </section>
           </div>
-
-          {selectedStay ? (
-            <PoliceRecordForm
-              stayId={selectedStay.id}
-              reservationId={selectedStay.reservationId}
-              onSaved={refetchStays}
-              ocrPrefill={ocrPrefill}
-            />
-          ) : (
-            <p className="text-muted-foreground text-sm">
-              Sélectionnez un séjour pour afficher sa fiche de police.
-            </p>
-          )}
         </div>
       </div>
     </div>

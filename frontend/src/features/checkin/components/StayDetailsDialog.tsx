@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Building2 } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -10,15 +10,25 @@ import {
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Tabs, TabsList, TabsPanel, TabsTrigger } from '@/components/ui/tabs';
 import { BillingTabContent } from '@/features/billing/components/BillingTabContent';
 import { PoliceRecordForm } from '@/features/police/components/PoliceRecordForm';
+import { searchCompanies } from '@/features/companies/api';
+import type { Company } from '@/features/companies/types';
 import type { Stay } from '../types';
 
 interface Props {
   stay: Stay | null;
   onClose: () => void;
   onCheckout: () => void;
+  onCheckoutOnAccount?: (companyId: number) => void;
   checkingOut: boolean;
   error: string | null;
   soldeDu: string | null;
@@ -70,6 +80,7 @@ export function StayDetailsDialog({
   stay,
   onClose,
   onCheckout,
+  onCheckoutOnAccount,
   checkingOut,
   error,
   soldeDu,
@@ -85,6 +96,30 @@ export function StayDetailsDialog({
 }: Props) {
   const [activeTab, setActiveTab] = useState('details');
   const [forceMotif, setForceMotif] = useState('');
+  const [b2bOpen, setB2bOpen] = useState(false);
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [loadingCompanies, setLoadingCompanies] = useState(false);
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
+
+  async function toggleB2bPanel() {
+    if (b2bOpen) {
+      setB2bOpen(false);
+      return;
+    }
+    setB2bOpen(true);
+    const initialCompanyId = stay?.folios?.[0]?.companyId;
+    if (initialCompanyId) setSelectedCompanyId(String(initialCompanyId));
+    if (companies.length === 0) {
+      setLoadingCompanies(true);
+      try {
+        setCompanies(await searchCompanies());
+      } catch {
+        setCompanies([]);
+      } finally {
+        setLoadingCompanies(false);
+      }
+    }
+  }
   // Le motif de check-out forcé ne doit jamais survivre à la fermeture du
   // dialogue ni à l'ouverture d'un autre séjour (sinon un motif saisi pour
   // un client resterait pré-rempli pour le suivant). « Ajustement de state
@@ -268,6 +303,62 @@ export function StayDetailsDialog({
               </div>
             )}
 
+            {b2bOpen && stay.statut === 'EN_COURS' && onCheckoutOnAccount && (
+              <div className="bg-muted/50 flex flex-col gap-2.5 rounded-lg border p-3">
+                <p className="text-sm font-medium">
+                  Check-out en compte entreprise (City Ledger)
+                </p>
+                <p className="text-muted-foreground text-xs">
+                  Le solde impayé sera transféré sur le compte débiteur de
+                  l'entreprise (sous réserve du plafond de crédit).
+                </p>
+                <Select
+                  value={selectedCompanyId}
+                  onValueChange={(v) => v && setSelectedCompanyId(v)}
+                >
+                  <SelectTrigger>
+                    <SelectValue
+                      placeholder={
+                        loadingCompanies
+                          ? 'Chargement des entreprises…'
+                          : 'Choisir une entreprise…'
+                      }
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {companies.map((c) => (
+                      <SelectItem key={c.id} value={String(c.id)}>
+                        {c.raisonSociale}
+                        {c.ice ? ` (ICE ${c.ice})` : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <div className="flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setB2bOpen(false)}
+                  >
+                    Annuler
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={!selectedCompanyId || checkingOut}
+                    onClick={() =>
+                      onCheckoutOnAccount(Number(selectedCompanyId))
+                    }
+                  >
+                    {checkingOut
+                      ? 'Mise en compte…'
+                      : 'Confirmer check-out en compte'}
+                  </Button>
+                </div>
+              </div>
+            )}
+
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose}>
                 Fermer
@@ -295,6 +386,17 @@ export function StayDetailsDialog({
               {stay.statut === 'EN_COURS' && canExtend && onExtendClick && (
                 <Button type="button" variant="outline" onClick={onExtendClick}>
                   Prolonger
+                </Button>
+              )}
+              {stay.statut === 'EN_COURS' && onCheckoutOnAccount && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void toggleB2bPanel()}
+                  disabled={checkingOut}
+                >
+                  <Building2 className="size-4" />
+                  Mettre en compte B2B
                 </Button>
               )}
               {stay.statut === 'EN_COURS' && (

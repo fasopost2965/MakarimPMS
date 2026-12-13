@@ -140,7 +140,9 @@ describe('Reservations — sécurité des déplacements (e2e)', () => {
   it('annule avec un motif valide puis refuse le déplacement ANNULEE', async () => {
     const reservation = await createReservation(14);
 
-    const forbidden = await reception
+    const hkToken = await loginAs(app.getHttpServer(), 'gouvernante');
+    const hkClient = authedRequest(app.getHttpServer(), hkToken);
+    const forbidden = await hkClient
       .delete(`/api/reservations/${reservation.id}`)
       .send({ motif: 'Demande explicite du client' });
     expect(forbidden.status).toBe(403);

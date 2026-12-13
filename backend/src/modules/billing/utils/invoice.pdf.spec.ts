@@ -359,3 +359,71 @@ describe('buildInvoicePdf — UX-001E (paiements exclus du détail)', () => {
     expect(text).not.toContain('Crédit client');
   });
 });
+
+describe('buildInvoicePdf — Lot B1 (CGI Art. 145, DUPLICATA, Synthétique, Pro-forma)', () => {
+  it('inclut ventilation HT / TVA 10 % / TVA 20 % / TPT+TS, CNSS, Patente, ICE client et montant en lettres', async () => {
+    const pdf = await buildInvoicePdf(
+      sampleData({
+        hotel: {
+          ...sampleData().hotel,
+          cnss: '1322850',
+          patente: '51102480',
+          telephone: '+212 539 96 15 15',
+        },
+        invoice: {
+          numero: '001/26',
+          createdAt: new Date('2026-12-06T10:00:00.000Z'),
+          montantTotal: '520.00',
+          totalHt: '459.73',
+          totalTva10: '35.97',
+          totalTva20: '20.00',
+          totalTaxes: '4.30',
+          printCount: 1,
+          typeFacture: 'DETAILLEE',
+          clientIce: '002270052000083',
+          statut: 'EMISE',
+        },
+      }),
+    );
+    const text = extractPdfText(pdf);
+
+    expect(text).toContain('FACTURE 001/26');
+    expect(text).toContain('CNSS : 1322850');
+    expect(text).toContain('Patente : 51102480');
+    expect(text).toContain('ICE Client : 002270052000083');
+    expect(text).toContain('Total HT : 459.73 MAD');
+    expect(text).toContain('TVA 10 %');
+    expect(text).toContain('35.97 MAD');
+    expect(text).toContain('TVA 20 %');
+    expect(text).toContain('20.00 MAD');
+    expect(text).toContain('4.30 MAD');
+    expect(text).toContain('Cinq cent vingt dirhams');
+    expect(text).not.toContain('DUPLICATA');
+  });
+
+  it('appose la mention DUPLICATA dès la 2ème impression (printCount > 1)', async () => {
+    const pdf = await buildInvoicePdf(
+      sampleData({
+        invoice: { ...sampleData().invoice, printCount: 2 },
+      }),
+    );
+    const text = extractPdfText(pdf);
+    expect(text).toContain('DUPLICATA');
+  });
+
+  it('rend le format SYNTHETIQUE regroupé et le format PROFORMA non comptable', async () => {
+    const pdfSynth = await buildInvoicePdf(
+      sampleData({ format: 'SYNTHETIQUE' }),
+    );
+    const textSynth = extractPdfText(pdfSynth);
+    expect(textSynth).toContain('Synthèse des prestations');
+    expect(textSynth).toContain('Hébergement (TVA 10 %)');
+
+    const pdfProforma = await buildInvoicePdf(
+      sampleData({ format: 'PROFORMA' }),
+    );
+    const textProforma = extractPdfText(pdfProforma);
+    expect(textProforma).toContain('FACTURE PRO-FORMA');
+    expect(textProforma).toContain('Document non comptable');
+  });
+});

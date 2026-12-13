@@ -51,6 +51,10 @@ export function computeFolioSummary(folios: FolioLike[]): FolioSummary {
       if (ligne.annulee) continue;
       if (ligne.type === TypeLigneFolio.PAIEMENT) {
         totalPaidTTC = totalPaidTTC.add(ligne.montant);
+      } else if (ligne.type === TypeLigneFolio.AJUSTEMENT_BAISSE) {
+        // Lot A — une baisse tarifaire réduit le total des charges TTC
+        // afin de maintenir l'invariant totalChargesTTC - totalPaidTTC === balanceTTC.
+        totalChargesTTC = totalChargesTTC.sub(ligne.montant);
       } else {
         totalChargesTTC = totalChargesTTC.add(ligne.montant);
       }

@@ -283,18 +283,19 @@ describe('Billing Center — DESIGN-010 (registres paginés)', () => {
       expect(receptionRead.status).toBe(200);
     });
 
-    it('Réception (billing:read + billing:send, jamais billing:write) ne peut ni générer une facture ni créer un avoir, mais peut demander l’envoi', async () => {
+    it('RBAC facturation : Housekeeping rejeté (403) sur génération, Réception rejetée sur avoir (billing:credit-note) mais autorisée à envoyer (billing:send)', async () => {
       const { folioId } = await walkinAndCheckout('RBACWRITE', 'RbacWrite');
 
-      // Génération de facture réservée à billing:write — Réception rejetée.
-      const generer = await receptionClient
+      // Génération de facture réservée à billing:write — Housekeeping rejeté.
+      const hkToken = await loginAs(app.getHttpServer(), 'gouvernante');
+      const hkClient = authedRequest(app.getHttpServer(), hkToken);
+      const generer = await hkClient
         .post(`/api/invoices/generer?folioId=${folioId}`)
         .send({});
       expect(generer.status).toBe(403);
 
-      // Une facture existe (générée par l'admin) : avoir également réservé
-      // à billing:write — Réception rejetée sur une facture réelle, pas
-      // seulement sur un ID arbitraire.
+      // Une facture existe (générée par l'admin) : avoir réservé à
+      // billing:credit-note — Réception rejetée sur une facture réelle.
       const invoiceRes = await adminClient
         .post(`/api/invoices/generer?folioId=${folioId}`)
         .send({});

@@ -243,7 +243,7 @@ describe('ChangeRoomDialog — étape de confirmation avant appel API (DESIGN-00
     await user.click(screen.getByRole('button', { name: /312/ }));
     expect(continueButton).toBeDisabled();
 
-    await user.type(screen.getByLabelText(/Motif/), 'court');
+    await user.type(screen.getByLabelText(/Motif/), 'ab');
     expect(continueButton).toBeDisabled();
   });
 

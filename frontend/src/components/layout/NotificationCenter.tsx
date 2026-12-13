@@ -1,8 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Bell, Package, Wrench } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import {
+  AlertTriangle,
+  Bell,
+  CheckCircle2,
+  Info,
+  Package,
+  Trash2,
+  Wrench,
+  XCircle,
+} from 'lucide-react';
 import { listTickets } from '@/features/maintenance/api';
 import { listStockItems } from '@/features/stock/api';
 import { listLogs } from '@/features/notifications/api';
+import {
+  clearNotificationHistory,
+  getNotificationHistory,
+  showNotificationPopup,
+  subscribeNotifications,
+  type NotificationEntry,
+  type NotificationSeverity,
+} from '@/lib/app-notifications';
 import type { Tab } from '@/App';
 
 interface Alert {
@@ -14,21 +32,28 @@ interface Alert {
   tab: Tab;
 }
 
-// Handoff design final, lot 3 (NotificationDetail.dc.html) — flyout de la
-// cloche du topbar. Écart assumé vis-à-vis du mockup : aucun concept
-// d'« inbox » interne au personnel n'existe côté backend (NotificationLog,
-// F7, ne journalise que les envois CRM sortants vers les clients, jamais
-// une alerte destinée au personnel) — donc pas de statut lu/non-lu
-// persisté, pas de « Tout marquer comme lu », pas de detail épinglé avec
-// actions dédiées. À la place : agrégation en direct de 3 signaux réels
-// déjà exposés par des endpoints existants (tickets de maintenance
-// urgents ouverts, articles de stock sous seuil d'alerte, envois CRM en
-// échec) — chaque permission est vérifiée avant l'appel correspondant, un
-// clic navigue vers l'écran source réel. Le badge n'est jamais un compteur
-// figé : il reflète l'état opérationnel courant et disparaît de lui-même
-// une fois le problème réellement résolu (ticket clos, stock réassorti,
-// envoi retenté avec succès) — plus honnête qu'un « lu » qui masquerait
-// un problème encore actif.
+type CenterTab = 'alerts' | 'session';
+
+const SESSION_SEVERITY_UI: Record<
+  NotificationSeverity,
+  { icon: typeof Info; color: string }
+> = {
+  success: { icon: CheckCircle2, color: 'text-emerald-600' },
+  info: { icon: Info, color: 'text-[#1E2D6B]' },
+  warning: { icon: AlertTriangle, color: 'text-[#9A7435]' },
+  error: { icon: XCircle, color: 'text-destructive' },
+};
+
+function formatEntryTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString('fr-FR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
+
 export function NotificationCenter({
   permissions,
   onNavigate,
@@ -37,8 +62,23 @@ export function NotificationCenter({
   onNavigate: (tab: Tab) => void;
 }) {
   const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [sessionHistory, setSessionHistory] = useState<NotificationEntry[]>(
+    () => getNotificationHistory(),
+  );
+  const [activeTab, setActiveTab] = useState<CenterTab>('alerts');
   const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const [coords, setCoords] = useState<{ top: number; right: number }>({
+    top: 64,
+    right: 16,
+  });
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    return subscribeNotifications((snapshot) => {
+      setSessionHistory([...snapshot.history]);
+    });
+  }, []);
 
   const refetch = useCallback(async () => {
     if (!permissions) return;
@@ -115,71 +155,210 @@ export function NotificationCenter({
     return () => clearInterval(interval);
   }, [refetch]);
 
+  const updateCoords = useCallback(() => {
+    const rect = buttonRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setCoords({
+      top: Math.max(rect.bottom + 8, 56),
+      right: Math.max(window.innerWidth - rect.right, 16),
+    });
+  }, []);
+
   useEffect(() => {
     if (!open) return;
+
+    updateCoords();
     function handleClick(e: MouseEvent) {
-      if (!containerRef.current?.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (
+        !buttonRef.current?.contains(target) &&
+        !popoverRef.current?.contains(target)
+      ) {
+        setOpen(false);
+      }
+    }
+    function handleKeydown(e: KeyboardEvent) {
+      if (e.key === 'Escape') setOpen(false);
     }
     document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
-  }, [open]);
+    document.addEventListener('keydown', handleKeydown);
+    window.addEventListener('resize', updateCoords);
+    return () => {
+      document.removeEventListener('mousedown', handleClick);
+      document.removeEventListener('keydown', handleKeydown);
+      window.removeEventListener('resize', updateCoords);
+    };
+  }, [open, updateCoords]);
+
+  const hasSessionError = sessionHistory.some(
+    (entry) => entry.severity === 'error',
+  );
+  const showBadge = alerts.length > 0 || hasSessionError;
 
   return (
-    <div ref={containerRef} className="relative">
+    <div className="relative">
       <button
+        ref={buttonRef}
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-label="Notifications"
         aria-expanded={open}
         className="hover:bg-muted relative flex size-9 items-center justify-center rounded-md"
       >
-        <Bell className="size-4.5" />
-        {alerts.length > 0 && (
+        <Bell className="size-4.5 text-[#1E2D6B]" />
+        {showBadge && (
           <span className="bg-destructive border-card absolute top-1 right-1.5 size-2 rounded-full border" />
         )}
       </button>
 
-      {open && (
-        <div className="bg-popover absolute top-11 right-0 z-20 flex max-h-96 w-80 flex-col overflow-hidden rounded-lg border shadow-lg">
-          <div className="border-b px-3.5 py-2.5">
-            <p className="text-sm font-bold">Alertes opérationnelles</p>
-            <p className="text-muted-foreground text-xs">
-              {alerts.length === 0
-                ? 'Aucune alerte en ce moment'
-                : `${alerts.length} point${alerts.length > 1 ? 's' : ''} à traiter`}
-            </p>
-          </div>
-          <div className="overflow-y-auto">
-            {alerts.map((alert) => (
-              <button
-                key={alert.key}
-                type="button"
-                onClick={() => {
-                  onNavigate(alert.tab);
-                  setOpen(false);
-                }}
-                className="hover:bg-muted flex w-full items-start gap-2.5 border-b px-3.5 py-2.5 text-left last:border-b-0"
+      {open &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            data-slot="notification-center-portal"
+            style={{ top: coords.top, right: coords.right }}
+            className="fixed z-50 flex max-h-[26rem] w-88 flex-col overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xl"
+          >
+            <div className="border-b border-[#E6E0D4] bg-[#FAF8F4] px-3.5 pt-2.5 pb-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-serif text-sm font-bold text-[#141C2F]">
+                  Centre de notifications
+                </p>
+                {activeTab === 'session' && sessionHistory.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => clearNotificationHistory()}
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-[#5A6275] transition-colors hover:bg-[#E6E0D4]/60 hover:text-[#141C2F]"
+                  >
+                    <Trash2 className="size-3" />
+                    Effacer
+                  </button>
+                )}
+              </div>
+
+              <div
+                role="tablist"
+                aria-label="Catégories de notifications"
+                className="mt-2 grid grid-cols-2 gap-1 rounded-lg bg-[#EFECE5] p-0.5"
               >
-                <alert.icon
-                  className={`mt-0.5 size-4 shrink-0 ${
-                    alert.tone === 'destructive'
-                      ? 'text-destructive'
-                      : 'text-warning'
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'alerts'}
+                  onClick={() => setActiveTab('alerts')}
+                  className={`flex items-center justify-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
+                    activeTab === 'alerts'
+                      ? 'bg-white text-[#1E2D6B] shadow-xs'
+                      : 'text-[#5A6275] hover:text-[#141C2F]'
                   }`}
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs font-semibold">
-                    {alert.title}
+                >
+                  <span>Alertes</span>
+                  <span className="rounded-full bg-[#1E2D6B]/10 px-1.5 text-[10px] font-semibold text-[#1E2D6B] tabular-nums">
+                    {alerts.length}
                   </span>
-                  <span className="text-muted-foreground block truncate text-xs">
-                    {alert.description}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'session'}
+                  onClick={() => setActiveTab('session')}
+                  className={`flex items-center justify-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-colors ${
+                    activeTab === 'session'
+                      ? 'bg-white text-[#1E2D6B] shadow-xs'
+                      : 'text-[#5A6275] hover:text-[#141C2F]'
+                  }`}
+                >
+                  <span>Journal de session</span>
+                  <span className="rounded-full bg-[#C29B59]/20 px-1.5 text-[10px] font-semibold text-[#9A7435] tabular-nums">
+                    {sessionHistory.length}
                   </span>
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+                </button>
+              </div>
+            </div>
+
+            {activeTab === 'alerts' ? (
+              <div className="overflow-y-auto">
+                {alerts.length === 0 ? (
+                  <p className="text-muted-foreground px-4 py-6 text-center text-xs">
+                    Aucune alerte opérationnelle en ce moment.
+                  </p>
+                ) : (
+                  alerts.map((alert) => (
+                    <button
+                      key={alert.key}
+                      type="button"
+                      onClick={() => {
+                        onNavigate(alert.tab);
+                        setOpen(false);
+                      }}
+                      className="flex w-full items-start gap-2.5 border-b border-[#E6E0D4]/60 px-3.5 py-2.5 text-left transition-colors last:border-b-0 hover:bg-[#FAF8F4]"
+                    >
+                      <alert.icon
+                        className={`mt-0.5 size-4 shrink-0 ${
+                          alert.tone === 'destructive'
+                            ? 'text-destructive'
+                            : 'text-warning'
+                        }`}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-xs font-semibold text-[#141C2F]">
+                          {alert.title}
+                        </span>
+                        <span className="text-muted-foreground block truncate text-xs">
+                          {alert.description}
+                        </span>
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            ) : (
+              <div className="overflow-y-auto">
+                {sessionHistory.length === 0 ? (
+                  <p className="text-muted-foreground px-4 py-6 text-center text-xs">
+                    Aucune notification enregistrée durant cette session.
+                  </p>
+                ) : (
+                  sessionHistory.map((entry) => {
+                    const ui = SESSION_SEVERITY_UI[entry.severity];
+                    const Icon = ui.icon;
+                    return (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        onClick={() => {
+                          showNotificationPopup(entry);
+                          setOpen(false);
+                        }}
+                        className="flex w-full items-start gap-2.5 border-b border-[#E6E0D4]/60 px-3.5 py-2.5 text-left transition-colors last:border-b-0 hover:bg-[#FAF8F4]"
+                      >
+                        <Icon
+                          className={`mt-0.5 size-4 shrink-0 ${ui.color}`}
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="truncate text-xs font-semibold text-[#141C2F]">
+                              {entry.title}
+                            </span>
+                            <span className="shrink-0 text-[10px] text-[#5A6275] tabular-nums">
+                              {formatEntryTime(entry.createdAt)}
+                            </span>
+                          </span>
+                          {entry.description && (
+                            <span className="text-muted-foreground mt-0.5 block truncate text-xs">
+                              {entry.description}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            )}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

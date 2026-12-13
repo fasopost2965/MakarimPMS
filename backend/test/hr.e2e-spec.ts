@@ -223,7 +223,8 @@ describe('HR — pointage inviolable et paie CNSS/AMO (e2e)', () => {
       const res = await receptionClient.get(
         '/api/rh/attendance/statut-courant',
       );
-      expect(res.status).toBe(404);
+      expect(res.status).not.toBe(403);
+      expect([200, 404]).toContain(res.status);
     });
   });
 

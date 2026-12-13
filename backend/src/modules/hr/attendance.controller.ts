@@ -8,6 +8,7 @@ import {
   Post,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { AuthenticatedOnly } from '../../common/decorators/authenticated-only.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
@@ -28,6 +29,7 @@ export class AttendanceController {
   // le personnel (réception, ménage, technicien). JwtAuthGuard (déjà global)
   // suffit, même pattern documenté dans PermissionsGuard pour les routes
   // authentifiées sans permission dédiée.
+  @AuthenticatedOnly()
   @ApiOperation({
     summary: "Démarre le service de pointage de l'utilisateur courant",
   })
@@ -36,18 +38,21 @@ export class AttendanceController {
     return this.attendanceService.demarrer(user.sub);
   }
 
+  @AuthenticatedOnly()
   @ApiOperation({ summary: 'Met en pause le service de pointage en cours' })
   @Post('pause')
   pause(@CurrentUser() user: AuthenticatedUser) {
     return this.attendanceService.mettreEnPause(user.sub);
   }
 
+  @AuthenticatedOnly()
   @ApiOperation({ summary: 'Reprend un service de pointage en pause' })
   @Post('reprendre')
   reprendre(@CurrentUser() user: AuthenticatedUser) {
     return this.attendanceService.reprendre(user.sub);
   }
 
+  @AuthenticatedOnly()
   @ApiOperation({ summary: 'Clôture le service de pointage en cours' })
   @Post('terminer')
   terminer(@CurrentUser() user: AuthenticatedUser) {
@@ -57,6 +62,7 @@ export class AttendanceController {
   // Appelé par le handler de déconnexion du frontend avant de détruire la
   // session JWT locale (BR-RH-004) — voir le commentaire de
   // AttendanceService.statutCourant pour le contrat complet.
+  @AuthenticatedOnly()
   @ApiOperation({
     summary: 'Statut de pointage courant (bloque la déconnexion si actif)',
   })

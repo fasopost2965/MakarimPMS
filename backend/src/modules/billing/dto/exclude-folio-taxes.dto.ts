@@ -17,6 +17,6 @@ export class ExcludeFolioTaxesDto {
 
   @IsString()
   @IsNotEmpty()
-  @MinLength(10)
+  @MinLength(3)
   motif: string;
 }

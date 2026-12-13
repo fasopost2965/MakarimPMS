@@ -350,7 +350,7 @@ describe('Stay - Change Room (GL-002)', () => {
         .post(`/api/stays/${stay.id}/change-room`)
         .send({
           newRoomId: room2.id,
-          motif: 'Court',
+          motif: 'ab',
           pricingFingerprint,
         });
 
@@ -1054,13 +1054,18 @@ describe('Stay - Change Room (GL-002)', () => {
       typeDeluxe = await prisma.roomType.create({
         data: { nom: `TEST-009B-DELUXE-${suffix}`, prixBase: 500, capacite: 2 },
       });
-      // Même config TAXE_SEJOUR que le seed (MONTANT_FIXE, taux=3 — voir
-      // prisma/seed.ts) : lue en direct plutôt que codée en dur, pour que
-      // le test reste correct même si le taux venait à changer.
-      taxeSejour = await prisma.taxRateConfig.findFirstOrThrow({
-        where: { type: 'TAXE_SEJOUR', actif: true },
+      // Somme des taxes fixes actives du seed (TAXE_SEJOUR=3 + TPT=1.30) :
+      // lue en direct plutôt que codée en dur.
+      const fixedTaxes = await prisma.taxRateConfig.findMany({
+        where: { mode: 'MONTANT_FIXE', actif: true },
         select: { taux: true },
       });
+      taxeSejour = {
+        taux: fixedTaxes.reduce(
+          (acc, t) => acc.add(t.taux),
+          new Prisma.Decimal(0),
+        ),
+      };
     });
 
     afterAll(async () => {

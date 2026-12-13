@@ -28,10 +28,48 @@ export function upsertPoliceRecord(
   });
 }
 
-export function downloadPoliceRecordPdf(stayId: number) {
+export function downloadPoliceRecordPdf(stayId: number, recordId?: number) {
+  const qs = recordId ? `?recordId=${recordId}` : '';
   return apiRequestBlob(
-    `/police/${stayId}/pdf`,
-    `fiche-police-sejour-${stayId}.pdf`,
+    `/police/${stayId}/pdf${qs}`,
+    `fiche-police-sejour-${stayId}${recordId ? `-occ-${recordId}` : ''}.pdf`,
+  );
+}
+
+export function downloadPoliceRecordCsv(stayId: number) {
+  return apiRequestBlob(
+    `/police/${stayId}/csv`,
+    `fiche-police-sejour-${stayId}.csv`,
+  );
+}
+
+// Lot B3 — Co-occupants Police DGSN (1-to-N)
+export async function listPoliceRecords(
+  stayId: number,
+): Promise<PoliceRecord[]> {
+  try {
+    return await apiRequest<PoliceRecord[]>(`/police/${stayId}/records`);
+  } catch {
+    return [];
+  }
+}
+
+export function addCoOccupantPoliceRecord(
+  stayId: number,
+  input: UpsertPoliceRecordInput,
+) {
+  return apiRequest<PoliceRecord>(`/police/${stayId}/records`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function deletePoliceRecord(recordId: number) {
+  return apiRequest<{ deleted: true; id: number }>(
+    `/police/records/${recordId}`,
+    {
+      method: 'DELETE',
+    },
   );
 }
 

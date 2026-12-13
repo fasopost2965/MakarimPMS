@@ -1,11 +1,12 @@
-// CH-015 — le backend (GET /audit-logs) existait déjà, mais aucun type
-// frontend n'avait jamais été écrit pour le consommer.
+// CH-015 — types frontend pour GET /audit-logs (avec acteur enrichi C3).
 
 export type AuditEntity =
   | 'Guest'
+  | 'Company'
   | 'Reservation'
   | 'Stay'
   | 'Room'
+  | 'RoomType'
   | 'Payment'
   | 'Invoice'
   | 'HotelConfig'
@@ -16,10 +17,18 @@ export type AuditEntity =
   | 'POLICE_RECORD'
   | 'RESERVATION_DEPOSIT'
   | 'Folio'
+  | 'FolioLine'
+  | 'GroupBooking'
   | 'CancellationPolicy'
   | 'RateRestriction'
   | 'NotificationTemplate'
-  | 'ChannelRoomTypeMapping';
+  | 'ChannelRoomTypeMapping'
+  | 'Supplier'
+  | 'PurchaseOrder'
+  | 'HousekeepingTask'
+  | 'BusinessDay'
+  | 'NightAuditRun'
+  | 'NightAuditException';
 
 export type AuditAction =
   | 'CHANGE_CATEGORY'
@@ -52,11 +61,53 @@ export type AuditAction =
   | 'CREATE_CHANNEL_ROOM_TYPE_MAPPING'
   | 'DELETE_CHANNEL_ROOM_TYPE_MAPPING'
   | 'CREATE_CREDIT_NOTE'
-  | 'FORCE_CHECKOUT';
+  | 'FORCE_CHECKOUT'
+  | 'FORCE_CHECKOUT_RESTAURANT'
+  | 'CREATE_ROOM'
+  | 'UPDATE_ROOM'
+  | 'DELETE_ROOM'
+  | 'CREATE_ROOM_TYPE'
+  | 'UPDATE_ROOM_TYPE'
+  | 'CANCEL_FOLIO_LINE'
+  | 'CREATE_RESTAURANT_CHARGE'
+  | 'CREATE_PURCHASE_ORDER'
+  | 'UPDATE_PURCHASE_ORDER'
+  | 'SUBMIT_PURCHASE_ORDER'
+  | 'VALIDATE_PURCHASE_ORDER'
+  | 'CANCEL_PURCHASE_ORDER'
+  | 'REASSIGN_HOUSEKEEPING_TASK'
+  | 'CANCEL_HOUSEKEEPING_TASK'
+  | 'VALIDATE_HOUSEKEEPING_TASK'
+  | 'REFUSE_HOUSEKEEPING_TASK'
+  | 'REOPEN_HOUSEKEEPING_TASK'
+  | 'CHANGE_ROOM'
+  | 'EXTEND_STAY'
+  | 'RECONCILE_TAXE_SEJOUR'
+  | 'NIGHT_AUDIT_STARTED'
+  | 'NIGHT_AUDIT_WARNING_ACKNOWLEDGED'
+  | 'NIGHT_AUDIT_POSTING_COMPLETED'
+  | 'NIGHT_AUDIT_RECONCILIATED'
+  | 'BUSINESS_DAY_CLOSED'
+  | 'BUSINESS_DAY_OPENED'
+  | 'PRINT_INVOICE'
+  | 'PUT_FOLIO_ON_ACCOUNT'
+  | 'CREATE_CONSOLIDATED_INVOICE'
+  | 'TRANSFER_FOLIO_LINE'
+  | 'CREATE_GROUP_BOOKING'
+  | 'GROUP_CHECKIN'
+  | 'GROUP_CHECKOUT';
+
+export interface AuditLogUser {
+  id: number;
+  nom: string;
+  email: string;
+  role?: { nom: string } | null;
+}
 
 export interface AuditLogEntry {
   id: string;
   userId: number | null;
+  user?: AuditLogUser | null;
   action: AuditAction;
   targetEntity: AuditEntity;
   targetId: number;

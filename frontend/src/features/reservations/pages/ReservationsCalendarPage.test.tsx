@@ -143,41 +143,88 @@ describe('ReservationsCalendarPage — Liste (vue par défaut)', () => {
     ).toBeInTheDocument();
   });
 
-  it('calcule les 3 KPI depuis les données réellement chargées (format ISO complet de l’API, pas "YYYY-MM-DD")', async () => {
-    // Régression : l'API renvoie dateArrivee/dateDepart en ISO complet
-    // ("2026-08-13T00:00:00.000Z"), jamais en simple "YYYY-MM-DD" — une
-    // comparaison de chaîne directe avec `today` (10 caractères) échoue
-    // silencieusement pour "aujourd'hui". Ce test utilise volontairement le
-    // format complet pour ne jamais laisser cette régression repasser.
+  it('calcule les 4 KPI depuis les données réellement chargées (format ISO complet de l’API, pas "YYYY-MM-DD")', async () => {
     vi.mocked(listReservations).mockResolvedValue([
       reservation({ id: 1, dateArrivee: `${todayISO}T00:00:00.000Z` }), // arrivée aujourd'hui
       reservation({
         id: 2,
         dateArrivee: `${toISODate(addDays(today, -3))}T00:00:00.000Z`,
         dateDepart: `${toISODate(addDays(today, 1))}T00:00:00.000Z`,
-      }), // à traiter (arrivée dépassée, toujours confirmée)
+      }), // en attente (arrivée dépassée, toujours confirmée)
       reservation({
         id: 3,
         dateArrivee: `${toISODate(addDays(today, 5))}T00:00:00.000Z`,
-      }), // à venir
-      reservation({ id: 4, statut: 'ANNULEE' }), // ne compte dans aucun des 3 KPI
+        dateDepart: `${toISODate(addDays(today, 7))}T00:00:00.000Z`,
+      }), // confirmée à venir
+      reservation({
+        id: 4,
+        statut: 'TRANSFORMEE_EN_SEJOUR',
+        dateArrivee: `${todayISO}T00:00:00.000Z`,
+        dateDepart: `${toISODate(addDays(today, 2))}T00:00:00.000Z`,
+      }), // en séjour
+      reservation({ id: 5, statut: 'ANNULEE' }), // annulée
     ]);
 
     render(<ReservationsCalendarPage permissions={FULL_PERMISSIONS} />);
     await screen.findAllByText(/AvantFenetre/);
 
     const kpiValue = (label: string) => {
-      const heading = screen.getByText(label);
-      const card = heading.closest('[data-slot="kpi-card"]');
+      const heading = screen
+        .getAllByText(label)
+        .find((el) => el.closest('[data-slot="kpi-card"]'));
+      const card = heading?.closest('[data-slot="kpi-card"]');
       if (!card) throw new Error(`Carte KPI "${label}" introuvable`);
       return within(card as HTMLElement);
     };
-    // "À traiter" doit inclure la réservation en retard (id 2) ET celle
-    // d'aujourd'hui (id 1) : les deux sont CONFIRMEE avec dateArrivee <=
-    // aujourd'hui.
-    expect(kpiValue("Arrivées aujourd'hui").getByText('1')).toBeInTheDocument();
-    expect(kpiValue('À traiter').getByText('2')).toBeInTheDocument();
-    expect(kpiValue('Réservations à venir').getByText('1')).toBeInTheDocument();
+
+    expect(kpiValue('Arrivées du jour').getByText('1')).toBeInTheDocument();
+    expect(kpiValue('En séjour').getByText('1')).toBeInTheDocument();
+    expect(
+      kpiValue('Confirmées / En attente').getByText('3'),
+    ).toBeInTheDocument();
+    expect(
+      kpiValue('Confirmées / En attente').getByText('2 en attente · 1 à venir'),
+    ).toBeInTheDocument();
+    expect(kpiValue("Taux d'occupation").getByText(/%$/)).toBeInTheDocument();
+  });
+
+  it('filtre par puces de statut cliquables (En séjour, Annulées, Toutes)', async () => {
+    vi.mocked(listReservations).mockResolvedValue([
+      reservation({
+        id: 1,
+        statut: 'CONFIRMEE',
+        guest: { ...reservation().guest, nom: 'Bennani', prenom: 'Amine' },
+      }),
+      reservation({
+        id: 2,
+        statut: 'TRANSFORMEE_EN_SEJOUR',
+        guest: { ...reservation().guest, id: 32, nom: 'Tazi', prenom: 'Salma' },
+      }),
+      reservation({
+        id: 3,
+        statut: 'ANNULEE',
+        guest: {
+          ...reservation().guest,
+          id: 33,
+          nom: 'Idrissi',
+          prenom: 'Omar',
+        },
+      }),
+    ]);
+    const user = userEvent.setup();
+    render(<ReservationsCalendarPage permissions={FULL_PERMISSIONS} />);
+    await screen.findAllByText('Bennani Amine');
+
+    await user.click(screen.getByRole('button', { name: /En séjour/ }));
+    expect(screen.getAllByText('Tazi Salma').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Bennani Amine')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Annulées/ }));
+    expect(screen.getAllByText('Idrissi Omar').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Tazi Salma')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Toutes/ }));
+    expect(screen.getAllByText('Bennani Amine').length).toBeGreaterThan(0);
   });
 
   it('filtre par recherche texte', async () => {
@@ -419,5 +466,27 @@ describe('ReservationsCalendarPage — Planning', () => {
     expect(
       screen.queryByRole('button', { name: 'Nouvelle réservation' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('permet de changer la fenêtre du planning (7 / 14 / 30 jours)', async () => {
+    const user = userEvent.setup();
+    render(<ReservationsCalendarPage permissions={FULL_PERMISSIONS} />);
+    await screen.findAllByText('AvantFenetre Client');
+    await user.click(screen.getByRole('tab', { name: /Planning/ }));
+
+    expect(screen.getByRole('button', { name: '7 jours' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await user.click(screen.getByRole('button', { name: '14 jours' }));
+    expect(screen.getByRole('button', { name: '14 jours' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await user.click(screen.getByRole('button', { name: '30 jours' }));
+    expect(screen.getByRole('button', { name: '30 jours' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 });

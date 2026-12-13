@@ -86,6 +86,8 @@ export interface Reservation {
   // le check-in la redemande explicitement si absente ici (voir
   // ReservationCheckinDialog).
   nombreOccupants: number | null;
+  nbAdultes?: number | null;
+  nbEnfants?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -103,6 +105,9 @@ export type CreateReservationInput = {
   // reprise telle quelle par le check-in si déjà connue ; jamais déduite de
   // RoomType.capacite si absente.
   nombreOccupants?: number;
+  nbAdultes?: number;
+  nbEnfants?: number;
+  companyId?: number;
 } & (
   | { guestId: number; guest?: undefined }
   | {

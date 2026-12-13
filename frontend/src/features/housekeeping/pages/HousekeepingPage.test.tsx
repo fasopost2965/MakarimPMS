@@ -318,7 +318,7 @@ describe('HousekeepingPage — actions RBAC sur les tâches', () => {
 
     await user.click(screen.getByRole('button', { name: 'Valider' }));
     await user.type(
-      screen.getByLabelText('Motif (minimum 10 caractères)'),
+      screen.getByLabelText('Motif'),
       'Chambre conforme au contrôle',
     );
     await user.click(screen.getByRole('button', { name: 'Valider' }));
@@ -350,7 +350,7 @@ describe('HousekeepingPage — actions RBAC sur les tâches', () => {
 
     await user.click(screen.getByRole('button', { name: 'Refuser' }));
     await user.type(
-      screen.getByLabelText('Motif (minimum 10 caractères)'),
+      screen.getByLabelText('Motif'),
       'Poussière restante sous le lit',
     );
     await user.click(screen.getByRole('button', { name: 'Refuser' }));

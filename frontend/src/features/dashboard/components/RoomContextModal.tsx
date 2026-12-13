@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -77,7 +79,23 @@ export function RoomContextModal({
         {room && (
           <>
             <DialogHeader>
-              <DialogTitle>Chambre {room.numero}</DialogTitle>
+              <div className="flex items-center gap-2 pr-8">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => handleOpenChange(false)}
+                  aria-label="Retour"
+                  className="-ml-2 h-7 gap-1 px-2 text-xs text-[#1E2D6B] hover:bg-[#FAF8F4]"
+                >
+                  <ArrowLeft
+                    className="size-3.5 text-[#C29B59]"
+                    aria-hidden="true"
+                  />
+                  <span>Retour</span>
+                </Button>
+                <DialogTitle>Chambre {room.numero}</DialogTitle>
+              </div>
             </DialogHeader>
 
             {/* Header commun — uniquement des informations réellement

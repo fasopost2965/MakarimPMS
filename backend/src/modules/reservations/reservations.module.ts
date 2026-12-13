@@ -17,7 +17,10 @@ import { MaintenanceModule } from '../maintenance/maintenance.module';
     ParametersModule,
     MaintenanceModule,
   ],
-  controllers: [ReservationsController, CancellationPolicyController],
+  // Lot A — CancellationPolicyController déclaré AVANT ReservationsController
+  // pour que GET /reservations/cancellation-policies ne soit pas capturé par
+  // GET /reservations/:id (400 ParseIntPipe).
+  controllers: [CancellationPolicyController, ReservationsController],
   providers: [ReservationsService, CancellationPolicyService],
   exports: [ReservationsService],
 })

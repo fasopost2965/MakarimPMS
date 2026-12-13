@@ -1,16 +1,13 @@
 import {
+  IsBoolean,
   IsDateString,
   IsEnum,
   IsNotEmpty,
   IsOptional,
   IsString,
 } from 'class-validator';
-import { TypePiece } from '@prisma/client';
+import { TypeOccupant, TypePiece } from '@prisma/client';
 
-// Champs obligatoires côté DGSN (registre légal) : identité, nationalité,
-// date de naissance. dateArrivee/dateDepart sont optionnelles ici — si
-// omises, PoliceService.upsert les déduit de Stay.dateCheckin /
-// Stay.dateCheckoutPrevue (déjà saisies au check-in, pas de ressaisie).
 export class UpsertPoliceRecordDto {
   @IsString()
   @IsNotEmpty()
@@ -25,6 +22,19 @@ export class UpsertPoliceRecordDto {
 
   @IsDateString()
   dateNaissance: string;
+
+  // Lot B3 (DGSN 1-to-N) — distinction occupant principal / co-occupants
+  @IsOptional()
+  @IsBoolean()
+  estPrincipal?: boolean;
+
+  @IsOptional()
+  @IsEnum(TypeOccupant)
+  typeOccupant?: TypeOccupant;
+
+  @IsOptional()
+  @IsString()
+  nomComplet?: string;
 
   @IsOptional()
   @IsString()

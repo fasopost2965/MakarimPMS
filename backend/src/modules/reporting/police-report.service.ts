@@ -1,6 +1,24 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { TypeOccupant } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { toCsv } from './utils/csv.util';
+import { sanitizeCsvCell } from '../../common/utils/csv-sanitize.util';
+
+type CsvCell = string | number | boolean | null | undefined;
+
+const TYPE_PIECE_LABEL: Record<string, string> = {
+  CIN: 'CIN',
+  PASSEPORT: 'Passeport',
+  SEJOUR: 'Titre de séjour',
+  AUTRE: 'Autre',
+};
+
+function toExcelCsv(headers: string[], rows: Array<Array<CsvCell>>): string {
+  const lines = [headers.map(sanitizeCsvCell).join(';')];
+  for (const row of rows) {
+    lines.push(row.map(sanitizeCsvCell).join(';'));
+  }
+  return `\uFEFF${lines.join('\r\n')}`;
+}
 
 // BR-CLI-003 (enregistrement obligatoire des pièces d'identité) : ce
 // service compile les arrivées d'une journée (date de check-in) pour la
@@ -42,15 +60,15 @@ export class PoliceReportService {
   async exportDailyReportCsv(date: string): Promise<string> {
     const arrivees = await this.getDailyReport(date);
 
-    return toCsv(
+    return toExcelCsv(
       [
-        'nom',
-        'prenom',
-        'nationalite',
-        'pieceIdentite',
-        'chambre',
-        'dateArrivee',
-        'dateDepartPrevue',
+        'Nom',
+        'Prénom',
+        'Nationalité',
+        "Pièce d'identité",
+        'Chambre',
+        'Date arrivée',
+        'Date départ prévue',
       ],
       arrivees.map((stay) => [
         stay.guest.nom,
@@ -58,7 +76,7 @@ export class PoliceReportService {
         stay.guest.nationalite ?? '',
         stay.guest.pieceIdentite ?? '',
         stay.room.numero,
-        stay.dateCheckin.toISOString(),
+        stay.dateCheckin.toISOString().slice(0, 10),
         stay.dateCheckoutPrevue.toISOString().slice(0, 10),
       ]),
     );
@@ -91,44 +109,65 @@ export class PoliceReportService {
     return this.prisma.policeRecord.findMany({
       where: { dateArrivee: { gte: debut, lt: finExclusive } },
       include: { guest: true, stay: { include: { room: true } } },
-      orderBy: { dateArrivee: 'asc' },
+      orderBy: [{ dateArrivee: 'asc' }, { estPrincipal: 'desc' }],
     });
   }
 
   async exportRegisterCsv(dateDebut: string, dateFin: string): Promise<string> {
     const fiches = await this.findRegister(dateDebut, dateFin);
 
-    return toCsv(
+    return toExcelCsv(
       [
-        'nom',
-        'prenom',
-        'numeroPiece',
-        'typePiece',
-        'nationalite',
-        'dateNaissance',
-        'paysProvenance',
-        'villeProvenance',
-        'paysDestination',
-        'villeDestination',
-        'chambre',
-        'dateArrivee',
-        'dateDepart',
+        'N° Séjour',
+        'Chambre',
+        'Rôle',
+        'Nom',
+        'Prénom',
+        'Type pièce',
+        'N° Pièce',
+        'Nationalité',
+        'Date naissance',
+        'Pays provenance',
+        'Ville provenance',
+        'Pays destination',
+        'Ville destination',
+        'Date arrivée',
+        'Date départ',
       ],
-      fiches.map((f) => [
-        f.guest.nom,
-        f.guest.prenom,
-        f.numeroPiece,
-        f.typePiece,
-        f.nationalite,
-        f.dateNaissance.toISOString().slice(0, 10),
-        f.paysProvenance ?? '',
-        f.villeProvenance ?? '',
-        f.paysDestination ?? '',
-        f.villeDestination ?? '',
-        f.stay.room.numero,
-        f.dateArrivee.toISOString(),
-        f.dateDepart ? f.dateDepart.toISOString() : '',
-      ]),
+      fiches.map((f) => {
+        const parts = f.nomComplet?.trim().split(/\s+/) ?? [];
+        const prenom =
+          !f.estPrincipal && parts.length > 0 ? parts[0] : f.guest.prenom;
+        const nom =
+          !f.estPrincipal && parts.length > 1
+            ? parts.slice(1).join(' ')
+            : !f.estPrincipal && parts.length === 1
+              ? ''
+              : f.guest.nom;
+        const role = f.estPrincipal
+          ? 'Titulaire'
+          : f.typeOccupant === TypeOccupant.ENFANT
+            ? 'Co-occupant (Enfant)'
+            : 'Co-occupant (Adulte)';
+
+        return [
+          f.stayId,
+          f.stay.room.numero,
+          role,
+          nom,
+          prenom,
+          TYPE_PIECE_LABEL[f.typePiece] ?? f.typePiece,
+          f.numeroPiece,
+          f.nationalite,
+          f.dateNaissance.toISOString().slice(0, 10),
+          f.paysProvenance ?? '',
+          f.villeProvenance ?? '',
+          f.paysDestination ?? '',
+          f.villeDestination ?? '',
+          f.dateArrivee.toISOString().slice(0, 10),
+          f.dateDepart ? f.dateDepart.toISOString().slice(0, 10) : '',
+        ];
+      }),
     );
   }
 }

@@ -20,6 +20,6 @@ export class AssignHousekeepingTaskDto {
   )
   @Transform(({ value }: { value: string | undefined }) => value?.trim())
   @IsString()
-  @MinLength(10, { message: 'Le motif doit comporter au moins 10 caractères' })
+  @MinLength(3, { message: 'Le motif doit comporter au moins 3 caractères' })
   motif?: string;
 }

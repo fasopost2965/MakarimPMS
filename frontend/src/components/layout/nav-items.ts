@@ -1,4 +1,5 @@
 import {
+  Activity,
   BarChart3,
   Bell,
   Building2,
@@ -59,7 +60,7 @@ export interface NavItem {
   // lecture seule sur un module doit quand même voir l'onglet). `companies`
   // réutilise guests:read (Company reste une responsabilité du module
   // guests, CLAUDE.md) — pas de clé dédiée.
-  permission: string;
+  permission?: string;
 }
 
 // Ordre de la navigation principale — un seul point de vérité partagé entre
@@ -74,9 +75,23 @@ export const NAV_ITEMS: NavItem[] = [
     permission: 'dashboard:read',
   },
   {
+    tab: 'my-activity',
+    label: 'Mon activité',
+    icon: Activity,
+    category: 'pilotage',
+    permission: undefined,
+  },
+  {
     tab: 'reservations',
     label: 'Réservations',
     icon: CalendarRange,
+    category: 'exploitation',
+    permission: 'reservations:read',
+  },
+  {
+    tab: 'groups',
+    label: 'Groupes',
+    icon: Users,
     category: 'exploitation',
     permission: 'reservations:read',
   },

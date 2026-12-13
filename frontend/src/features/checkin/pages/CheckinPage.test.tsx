@@ -30,62 +30,6 @@ vi.mock('../components/WalkinCheckinDialog', () => ({
   WalkinCheckinDialog: () => null,
 }));
 
-vi.mock('../components/FrontDeskKpiStrip', () => ({
-  FrontDeskKpiStrip: ({
-    arriveesAujourdhui,
-    fichesPoliceACompleter,
-    sejoursEnCours,
-    departsAujourdhui,
-  }: {
-    arriveesAujourdhui: number;
-    fichesPoliceACompleter: number;
-    sejoursEnCours: number;
-    departsAujourdhui: number;
-  }) => (
-    <div>
-      KPI arrivées:{arriveesAujourdhui} fiches:{fichesPoliceACompleter} séjours:
-      {sejoursEnCours} départs:{departsAujourdhui}
-    </div>
-  ),
-}));
-
-vi.mock('../components/FrontDeskToolbar', () => ({
-  FrontDeskToolbar: ({
-    view,
-    onViewChange,
-    onRefresh,
-    canWalkin,
-    onWalkinClick,
-  }: {
-    view: string;
-    onViewChange: (v: 'arrivees' | 'sejours' | 'departs') => void;
-    onRefresh: () => void;
-    canWalkin: boolean;
-    onWalkinClick: () => void;
-  }) => (
-    <div>
-      <p>Vue active : {view}</p>
-      <button type="button" onClick={() => onViewChange('arrivees')}>
-        Arrivées
-      </button>
-      <button type="button" onClick={() => onViewChange('sejours')}>
-        Séjours
-      </button>
-      <button type="button" onClick={() => onViewChange('departs')}>
-        Départs
-      </button>
-      <button type="button" onClick={onRefresh}>
-        Actualiser
-      </button>
-      {canWalkin && (
-        <button type="button" onClick={onWalkinClick}>
-          + Check-in walk-in
-        </button>
-      )}
-    </div>
-  ),
-}));
-
 vi.mock('../components/ArrivalsView', () => ({
   ArrivalsView: ({
     arrivals,
@@ -418,7 +362,10 @@ describe('CheckinPage — navigation et KPI', () => {
     expect(
       await screen.findByRole('button', { name: /Arrivée Diallo/ }),
     ).toBeVisible();
-    expect(screen.getByText('Vue active : arrivees')).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'Arrivées' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     expect(
       screen.queryByRole('button', { name: /Séjour Bennani/ }),
     ).not.toBeInTheDocument();
@@ -429,9 +376,12 @@ describe('CheckinPage — navigation et KPI', () => {
     render(<CheckinPage permissions={[]} />);
     await screen.findByRole('button', { name: /Arrivée Diallo/ });
 
-    await user.click(screen.getByRole('button', { name: 'Séjours' }));
+    await user.click(screen.getByRole('tab', { name: 'Séjours' }));
 
-    expect(screen.getByText('Vue active : sejours')).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'Séjours' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     expect(
       await screen.findByRole('button', { name: /Séjour Bennani/ }),
     ).toBeVisible();
@@ -442,9 +392,12 @@ describe('CheckinPage — navigation et KPI', () => {
     render(<CheckinPage permissions={[]} />);
     await screen.findByRole('button', { name: /Arrivée Diallo/ });
 
-    await user.click(screen.getByRole('button', { name: 'Départs' }));
+    await user.click(screen.getByRole('tab', { name: 'Départs' }));
 
-    expect(screen.getByText('Vue active : departs')).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'Départs' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     expect(
       await screen.findByRole('button', { name: /Départ Fassi/ }),
     ).toBeVisible();
@@ -452,10 +405,14 @@ describe('CheckinPage — navigation et KPI', () => {
 
   it('les KPI reflètent les données réellement chargées (aucune valeur inventée)', async () => {
     render(<CheckinPage permissions={[]} />);
-    // 1 arrivée, 0 fiche police manquante (policeRecord: null sur STAY et
-    // DEPARTURE — attention : null signifie "manquante", donc 2 attendues).
+    // 1 arrivée, 1 séjour en cours, 1 départ, 2 fiches police manquantes
+    // (policeRecord: null sur STAY et DEPARTURE).
+    expect(await screen.findByText('Arrivées attendues')).toBeVisible();
+    expect(screen.getByText('Séjours en cours')).toBeVisible();
+    expect(screen.getByText('Départs du jour')).toBeVisible();
+    expect(screen.getByText('Walk-in express')).toBeVisible();
     expect(
-      await screen.findByText('KPI arrivées:1 fiches:2 séjours:1 départs:1'),
+      screen.getByText('2 fiches de police DGSN à compléter'),
     ).toBeVisible();
   });
 });
@@ -603,7 +560,7 @@ describe('CheckinPage — Séjours en cours : panneau, prolongation, changement 
   it('clic sur un séjour ouvre le panneau (StayContextPanel), jamais DepartureContextPanel', async () => {
     const user = userEvent.setup();
     render(<CheckinPage permissions={[]} />);
-    await user.click(screen.getByRole('button', { name: 'Séjours' }));
+    await user.click(screen.getByRole('tab', { name: 'Séjours' }));
     await user.click(
       await screen.findByRole('button', { name: /Séjour Bennani/ }),
     );
@@ -621,7 +578,7 @@ describe('CheckinPage — Séjours en cours : panneau, prolongation, changement 
     } as never);
 
     render(<CheckinPage permissions={['stay:extend']} />);
-    await user.click(screen.getByRole('button', { name: 'Séjours' }));
+    await user.click(screen.getByRole('tab', { name: 'Séjours' }));
     await user.click(
       await screen.findByRole('button', { name: /Séjour Bennani/ }),
     );
@@ -653,7 +610,7 @@ describe('CheckinPage — Séjours en cours : panneau, prolongation, changement 
     } as never);
 
     render(<CheckinPage permissions={['stay:change-room']} />);
-    await user.click(screen.getByRole('button', { name: 'Séjours' }));
+    await user.click(screen.getByRole('tab', { name: 'Séjours' }));
     await user.click(
       await screen.findByRole('button', { name: /Séjour Bennani/ }),
     );
@@ -688,7 +645,7 @@ describe('CheckinPage — Départs : panneau, check-out, check-out forcé', () =
   it('clic sur un départ ouvre DepartureContextPanel, jamais StayContextPanel', async () => {
     const user = userEvent.setup();
     render(<CheckinPage permissions={[]} />);
-    await user.click(screen.getByRole('button', { name: 'Départs' }));
+    await user.click(screen.getByRole('tab', { name: 'Départs' }));
     await user.click(
       await screen.findByRole('button', { name: /Départ Fassi/ }),
     );
@@ -706,7 +663,7 @@ describe('CheckinPage — Départs : panneau, check-out, check-out forcé', () =
     } as never);
 
     render(<CheckinPage permissions={[]} />);
-    await user.click(screen.getByRole('button', { name: 'Départs' }));
+    await user.click(screen.getByRole('tab', { name: 'Départs' }));
     await user.click(
       await screen.findByRole('button', { name: /Départ Fassi/ }),
     );
@@ -724,7 +681,7 @@ describe('CheckinPage — Départs : panneau, check-out, check-out forcé', () =
     );
 
     render(<CheckinPage permissions={[]} />);
-    await user.click(screen.getByRole('button', { name: 'Départs' }));
+    await user.click(screen.getByRole('tab', { name: 'Départs' }));
     await user.click(
       await screen.findByRole('button', { name: /Départ Fassi/ }),
     );
@@ -753,7 +710,7 @@ describe('CheckinPage — Départs : panneau, check-out, check-out forcé', () =
     render(
       <CheckinPage permissions={['checkin:write', 'checkin:force-checkout']} />,
     );
-    await user.click(screen.getByRole('button', { name: 'Départs' }));
+    await user.click(screen.getByRole('tab', { name: 'Départs' }));
     await user.click(
       await screen.findByRole('button', { name: /Départ Fassi/ }),
     );
@@ -801,7 +758,7 @@ describe('CheckinPage — chargement, erreurs, rafraîchissement', () => {
     const user = userEvent.setup();
 
     render(<CheckinPage permissions={[]} />);
-    await screen.findByText('Vue active : arrivees');
+    await screen.findByText('Arrivées attendues');
     const callsBefore = vi.mocked(arrivalsToday).mock.calls.length;
 
     await user.click(screen.getByRole('button', { name: 'Actualiser' }));

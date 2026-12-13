@@ -223,7 +223,9 @@ describe('PRICING-001E — occupancy dans CreateReservationDialog', () => {
     await navigateToStep2(user);
     // COMMERCIAL-001C a supprimé ROOM_ONLY. BED_AND_BREAKFAST est sélectionné par défaut
     // et ne requiert pas nombreOccupants — le bouton Continuer doit rester actif.
-    await user.click(screen.getByRole('button', { name: 'Petit-déjeuner (B&B)' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Petit-déjeuner (B&B)' }),
+    );
     const continuer = screen.getByRole('button', { name: 'Continuer' });
     expect(continuer).not.toBeDisabled();
   });
@@ -233,7 +235,9 @@ describe('PRICING-001E — occupancy dans CreateReservationDialog', () => {
     const user = userEvent.setup();
     await navigateToStep2(user);
     // COMMERCIAL-001C : libellé du bouton est désormais 'Petit-déjeuner (B&B)'
-    await user.click(screen.getByRole('button', { name: 'Petit-déjeuner (B&B)' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Petit-déjeuner (B&B)' }),
+    );
     const continuer = screen.getByRole('button', { name: 'Continuer' });
     expect(continuer).not.toBeDisabled();
   });

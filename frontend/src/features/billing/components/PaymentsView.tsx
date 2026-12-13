@@ -24,6 +24,7 @@ const MOYEN_LABEL: Record<MoyenPaiement, string> = {
   ESPECES: 'Espèces',
   CARTE: 'Carte',
   VIREMENT: 'Virement',
+  CHEQUE: 'Chèque',
   ACOMPTE: 'Acompte',
 };
 

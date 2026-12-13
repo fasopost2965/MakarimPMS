@@ -30,7 +30,14 @@ import { softDeleteExtension } from './soft-delete.extension';
           // par défaut, quel que soit le service appelant — même garantie
           // structurelle que le filtrage soft-delete (CH-006), pas une
           // discipline manuelle par endpoint.
-          omit: { guest: { pieceIdentiteHash: true } },
+          omit: {
+            guest: { pieceIdentiteHash: true },
+            // Lot A — motDePasseHash ne doit jamais fuiter dans aucune
+            // réponse API (ex. include: { createdBy: true } sur purchase-orders).
+            // AuthService.authenticateCredentials demande explicitement
+            // `omit: { motDePasseHash: false }`.
+            user: { motDePasseHash: true },
+          },
         })
           .$extends(guestEncryptionExtension(process.env.ENCRYPTION_KEY))
           .$extends(softDeleteExtension());

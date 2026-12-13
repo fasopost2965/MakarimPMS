@@ -3,7 +3,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('../../reservations/api', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../reservations/api')>();
+  const actual =
+    await importOriginal<typeof import('../../reservations/api')>();
   return { ...actual, arrivalsToday: vi.fn(), createReservation: vi.fn() };
 });
 vi.mock('../../checkin/api', () => ({ listStaysEnCours: vi.fn() }));
@@ -65,7 +66,14 @@ function reservation(overrides: Partial<Reservation> = {}): Reservation {
     id: 10,
     canal: 'DIRECT',
     guestId: 3,
-    guest: { id: 3, nom: 'Amrani', prenom: 'Karim', pieceIdentite: null, telephone: null, email: null },
+    guest: {
+      id: 3,
+      nom: 'Amrani',
+      prenom: 'Karim',
+      pieceIdentite: null,
+      telephone: null,
+      email: null,
+    },
     roomId: 1,
     room: room({ statut: 'RESERVEE' }),
     dateArrivee: new Date().toISOString(),
@@ -92,7 +100,14 @@ function stay(overrides: Partial<Stay> = {}): Stay {
     roomId: 1,
     room: room({ statut: 'OCCUPEE' }),
     guestId: 4,
-    guest: { id: 4, nom: 'Bennani', prenom: 'Yasmine', pieceIdentite: null, telephone: null, email: null },
+    guest: {
+      id: 4,
+      nom: 'Bennani',
+      prenom: 'Yasmine',
+      pieceIdentite: null,
+      telephone: null,
+      email: null,
+    },
     dateCheckin: new Date().toISOString(),
     dateCheckoutPrevue: new Date(Date.now() + 86_400_000)
       .toISOString()
@@ -125,7 +140,13 @@ function task(overrides: Partial<HousekeepingTask> = {}): HousekeepingTask {
     cancelledAt: null,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
-    room: { id: 1, numero: '101', etage: 2, statut: 'EN_NETTOYAGE', roomTypeId: 1 },
+    room: {
+      id: 1,
+      numero: '101',
+      etage: 2,
+      statut: 'EN_NETTOYAGE',
+      roomTypeId: 1,
+    },
     assignedUser: { id: 5, nom: 'Fatima Zahra', actif: true },
     ...overrides,
   };
@@ -152,10 +173,16 @@ beforeEach(() => {
   vi.mocked(listStaysEnCours).mockReset().mockResolvedValue([]);
   vi.mocked(listHousekeepingTasks)
     .mockReset()
-    .mockResolvedValue({ data: [], meta: { page: 1, limit: 25, total: 0, totalPages: 0 } });
+    .mockResolvedValue({
+      data: [],
+      meta: { page: 1, limit: 25, total: 0, totalPages: 0 },
+    });
   vi.mocked(getHousekeepingTaskHistory)
     .mockReset()
-    .mockResolvedValue({ data: [], meta: { page: 1, limit: 25, total: 0, totalPages: 0 } });
+    .mockResolvedValue({
+      data: [],
+      meta: { page: 1, limit: 25, total: 0, totalPages: 0 },
+    });
   vi.mocked(getRoomStatusHistory).mockReset().mockResolvedValue([]);
   vi.mocked(listTickets).mockReset().mockResolvedValue([]);
 });
@@ -182,7 +209,7 @@ describe('RoomContextModal — DESIGN-006', () => {
     ).toBeVisible();
   });
 
-  it("LIBRE_PROPRE sans reservations:write : masque le CTA de création", async () => {
+  it('LIBRE_PROPRE sans reservations:write : masque le CTA de création', async () => {
     render(
       <RoomContextModal
         room={room({ statut: 'LIBRE_PROPRE' })}
@@ -289,8 +316,17 @@ describe('RoomContextModal — DESIGN-006', () => {
 
   it('EN_MAINTENANCE : liste TOUS les tickets ouverts, jamais un seul', async () => {
     vi.mocked(listTickets).mockResolvedValue([
-      ticket({ id: 41, typePanne: 'Climatisation en panne', priorite: 'URGENTE' }),
-      ticket({ id: 42, typePanne: 'Fuite robinet', priorite: 'BASSE', bloqueVente: false }),
+      ticket({
+        id: 41,
+        typePanne: 'Climatisation en panne',
+        priorite: 'URGENTE',
+      }),
+      ticket({
+        id: 42,
+        typePanne: 'Fuite robinet',
+        priorite: 'BASSE',
+        bloqueVente: false,
+      }),
     ]);
     render(
       <RoomContextModal
@@ -360,9 +396,7 @@ describe('RoomContextModal — DESIGN-006', () => {
         "Cette chambre a changé d'état depuis le dernier rafraîchissement.",
       ),
     ).toBeVisible();
-    expect(
-      screen.getByRole('button', { name: 'Rafraîchir' }),
-    ).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Rafraîchir' })).toBeVisible();
   });
 
   it('CTA : ferme le modal et navigue vers le bon onglet', async () => {
@@ -437,8 +471,12 @@ describe('RoomContextModal — DESIGN-006', () => {
     expect(
       await screen.findByText('À nettoyer → Libre / propre'),
     ).toBeVisible();
-    expect(screen.getByText('Ticket ouvert — Climatisation en panne')).toBeVisible();
-    expect(screen.getByText('Ticket résolu — Climatisation en panne')).toBeVisible();
+    expect(
+      screen.getByText('Ticket ouvert — Climatisation en panne'),
+    ).toBeVisible();
+    expect(
+      screen.getByText('Ticket résolu — Climatisation en panne'),
+    ).toBeVisible();
     expect(
       screen.getByText(
         "Ne couvre pas l'historique des séjours clôturés (non disponible aujourd'hui).",
@@ -463,7 +501,9 @@ describe('RoomContextModal — DESIGN-006', () => {
     await user.click(screen.getByRole('tab', { name: 'Historique' }));
 
     expect(
-      await screen.findByText(/Historique des statuts de la chambre indisponible/),
+      await screen.findByText(
+        /Historique des statuts de la chambre indisponible/,
+      ),
     ).toBeVisible();
     expect(
       screen.getByText('Ticket ouvert — Climatisation en panne'),

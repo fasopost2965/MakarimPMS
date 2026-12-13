@@ -28,6 +28,7 @@ export interface RequiredPermission {
     | 'extend'
     | 'report-incident'
     | 'send'
+    | 'credit-note'
     | 'run'
     | 'close';
 }

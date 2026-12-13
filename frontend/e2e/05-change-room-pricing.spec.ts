@@ -29,7 +29,7 @@ test('changement de chambre : aperçu tarifaire puis confirmation déplace bien 
   await gotoTab(page, 'checkin');
 
   // Check-in walk-in sur la chambre 202 (Double, LIBRE_PROPRE en seed).
-  await page.getByRole('button', { name: '+ Check-in walk-in' }).click();
+  await page.getByRole('button', { name: 'Check-in walk-in' }).click();
   await page.locator('#guest-nom').fill(guest.nom);
   await page.locator('#guest-prenom').fill(guest.prenom);
   await page.getByRole('button', { name: 'Continuer' }).click();
@@ -94,7 +94,7 @@ test('changement de chambre : aperçu tarifaire puis confirmation déplace bien 
   await page.getByRole('tab', { name: 'Détails' }).click();
   await page.getByRole('button', { name: 'Check-out', exact: true }).click();
   await expect(page.getByText('Check-out effectué')).toBeVisible();
-  await page.getByRole('button', { name: 'Fermer' }).click();
+  await page.getByRole('button', { name: 'Fermer', exact: true }).click();
 
   await completeHousekeepingTaskForRoom(page, '203');
   // L'ANCIENNE chambre (202) est repassée A_NETTOYER par changeRoom
@@ -132,7 +132,7 @@ test('changement de chambre : capacité insuffisante bloque l’aperçu, jamais 
   await gotoTab(page, 'checkin');
 
   // Check-in walk-in à 2 occupants sur une chambre Double (204).
-  await page.getByRole('button', { name: '+ Check-in walk-in' }).click();
+  await page.getByRole('button', { name: 'Check-in walk-in' }).click();
   await page.locator('#guest-nom').fill(guest.nom);
   await page.locator('#guest-prenom').fill(guest.prenom);
   await page.getByRole('button', { name: 'Continuer' }).click();
@@ -160,7 +160,7 @@ test('changement de chambre : capacité insuffisante bloque l’aperçu, jamais 
     .fill('Tentative avec capacité insuffisante (parcours e2e DESIGN-009B)');
   await page.getByRole('button', { name: 'Continuer' }).click();
 
-  await expect(page.getByText(/capacité insuffisante/i)).toBeVisible();
+  await expect(page.getByText(/capacité insuffisante/i).first()).toBeVisible();
   // Jamais de résumé/impact tarifaire affiché avec des montants "quand
   // même" — le dialogue reste sur l'étape de sélection.
   await expect(page.getByText('Impact tarifaire')).not.toBeVisible();
@@ -181,7 +181,7 @@ test('changement de chambre : capacité insuffisante bloque l’aperçu, jamais 
   await page.getByRole('tab', { name: 'Détails' }).click();
   await page.getByRole('button', { name: 'Check-out', exact: true }).click();
   await expect(page.getByText('Check-out effectué')).toBeVisible();
-  await page.getByRole('button', { name: 'Fermer' }).click();
+  await page.getByRole('button', { name: 'Fermer', exact: true }).click();
 
   await completeHousekeepingTaskForRoom(page, '204');
 });

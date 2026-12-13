@@ -63,15 +63,18 @@ export function MaintenanceSummary({ room, permissions, onNavigate }: Props) {
     }
   }, [room.id]);
 
+  const canRead = can('maintenance:read');
+
   useEffect(() => {
+    if (!canRead) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
     return () => {
       requestSequence.current += 1;
     };
-  }, [load]);
+  }, [canRead, load]);
 
-  if (!can('maintenance:read')) return <AccessDenied />;
+  if (!canRead) return <AccessDenied />;
 
   if (loading) {
     return (

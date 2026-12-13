@@ -1,15 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { FormModal } from '@/components/ui/form-modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  MOTIF_PRESETS,
+  QuickMotifChips,
+} from '@/components/shared/QuickMotifChips';
 import { ApiError } from '@/lib/api-client';
 import { createExtensionDeposit } from '../api';
 import type { Stay } from '../types';
@@ -272,7 +269,7 @@ export function ExtendStayDialog({
 
   const isDateValid =
     nouvelleDate.length > 0 && !!dateActuelle && nouvelleDate > dateActuelle;
-  const isMotifValid = motif.trim().length >= 10;
+  const isMotifValid = motif.trim().length >= 3;
   const canConfirm = isDateValid && isMotifValid && !submitting;
 
   // GL-003B — état local du bouton "Encaisser le montant requis"
@@ -286,6 +283,14 @@ export function ExtendStayDialog({
   useEffect(() => {
     submitLockRef.current = false;
   }, [stay?.id]);
+
+  useEffect(() => {
+    if (!stay) return;
+    const frame = requestAnimationFrame(() => {
+      dateInputRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [stay]);
 
   useEffect(() => {
     if (error) submitLockRef.current = false;
@@ -333,79 +338,79 @@ export function ExtendStayDialog({
     }
   }
 
+  const submitDisabled = !isDateValid || !isMotifValid;
+  const submitDisabledReason = !isDateValid
+    ? 'Choisissez une date postérieure à la date de départ actuelle'
+    : !isMotifValid
+      ? 'Saisissez un motif d’au moins 3 caractères'
+      : undefined;
+
   return (
-    <Dialog open={stay !== null} onOpenChange={handleOpenChange}>
-      {/* Focus initial accessible : délégué au comportement natif de la
-          librairie (base-ui Dialog.Popup `initialFocus`) plutôt qu'un appel
-          manuel en useEffect qui serait de toute façon écrasé par son focus
-          par défaut ("premier élément tabbable") — voir DialogPopup.d.mts. */}
-      <DialogContent initialFocus={dateInputRef} className="sm:max-w-lg">
-        {stay && (
-          <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
-            <DialogHeader>
-              <DialogTitle>Prolonger le séjour</DialogTitle>
-              <DialogDescription>
-                Chambre {stay.room.numero} — {stay.guest.nom}{' '}
-                {stay.guest.prenom}
-              </DialogDescription>
-            </DialogHeader>
+    <FormModal
+      open={stay !== null}
+      onOpenChange={handleOpenChange}
+      title="Prolonger le séjour"
+      description={
+        stay
+          ? `Chambre ${stay.room.numero} — ${stay.guest.nom} ${stay.guest.prenom}`
+          : undefined
+      }
+      size="lg"
+      onSubmit={handleSubmit}
+      cancelLabel="Annuler"
+      submitLabel="Confirmer"
+      submittingLabel="Prolongation…"
+      submitting={submitting}
+      submitDisabled={submitDisabled}
+      submitDisabledReason={submitDisabledReason}
+    >
+      {stay && (
+        <>
+          <div className="grid gap-2">
+            <Label>Date de départ actuelle</Label>
+            <p className="text-muted-foreground text-sm">
+              {dateActuelle || 'Non renseignée'}
+            </p>
+          </div>
 
-            <div className="grid gap-2">
-              <Label>Date de départ actuelle</Label>
-              <p className="text-muted-foreground text-sm">
-                {dateActuelle || 'Non renseignée'}
-              </p>
-            </div>
-
-            <div className="grid gap-2">
-              <Label htmlFor="extend-date">Nouvelle date de départ</Label>
-              <Input
-                id="extend-date"
-                ref={dateInputRef}
-                type="date"
-                min={minDate}
-                value={nouvelleDate}
-                onChange={(e) => setNouvelleDate(e.target.value)}
-                disabled={submitting}
-                required
-              />
-            </div>
-
-            <div className="grid gap-2">
-              <Label htmlFor="extend-motif">
-                Motif (minimum 10 caractères)
-              </Label>
-              <Input
-                id="extend-motif"
-                value={motif}
-                onChange={(e) => setMotif(e.target.value)}
-                disabled={submitting}
-                required
-              />
-            </div>
-
-            <ExtendStayErrorMessage
-              error={error}
-              onPayDeposit={handlePayDeposit}
-              payingDeposit={payingDeposit}
+          <div className="grid gap-2">
+            <Label htmlFor="extend-date">Nouvelle date de départ</Label>
+            <Input
+              id="extend-date"
+              ref={dateInputRef}
+              type="date"
+              min={minDate}
+              value={nouvelleDate}
+              onChange={(e) => setNouvelleDate(e.target.value)}
+              disabled={submitting}
+              required
             />
+          </div>
 
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={onClose}
-                disabled={submitting}
-              >
-                Annuler
-              </Button>
-              <Button type="submit" disabled={!canConfirm}>
-                {submitting ? 'Prolongation…' : 'Confirmer'}
-              </Button>
-            </DialogFooter>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
+          <div className="grid gap-2">
+            <Label htmlFor="extend-motif">Motif de la prolongation</Label>
+            <QuickMotifChips
+              presets={MOTIF_PRESETS.stayExtend}
+              value={motif}
+              onSelect={setMotif}
+            />
+            <Input
+              id="extend-motif"
+              value={motif}
+              onChange={(e) => setMotif(e.target.value)}
+              placeholder="Choisir un motif rapide ou saisir…"
+              disabled={submitting}
+              required
+            />
+          </div>
+
+          <ExtendStayErrorMessage
+            error={error}
+            onPayDeposit={handlePayDeposit}
+            payingDeposit={payingDeposit}
+          />
+        </>
+      )}
+    </FormModal>
   );
 }

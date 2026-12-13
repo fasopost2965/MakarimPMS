@@ -15,6 +15,11 @@ const DEV_PASSWORD = 'Password123!';
 // réservation/tarification à chaque exécution — c'est un seed de dev, pas
 // une migration : ne jamais le lancer contre une base de production.
 async function main() {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'Refus d’exécuter le seed destructif de développement en NODE_ENV=production.',
+    );
+  }
   // CH-026(f) — table ajoutée après ce bloc de nettoyage initial (dette
   // technique #6, même pattern récurrent que ChannelRoomTypeMapping/
   // SelfCheckinToken plus bas) : FK non-cascade vers User, doit être vidée
@@ -53,6 +58,7 @@ async function main() {
   // doit être vidée avant invoice.deleteMany().
   await prisma.invoiceDownloadToken.deleteMany();
   await prisma.invoice.deleteMany();
+  await prisma.invoiceSequence.deleteMany();
   await prisma.folioTaxExclusion.deleteMany();
   await prisma.folioLine.deleteMany();
   await prisma.folio.deleteMany();
@@ -241,22 +247,49 @@ async function main() {
     });
   }
 
-  // 24 chambres réparties par type (une plage de numéros par étage/type).
-  const roomPlan: Array<{ typeNom: string; prefix: number; count: number }> = [
-    { typeNom: 'Single', prefix: 100, count: 6 },
-    { typeNom: 'Double', prefix: 200, count: 8 },
-    { typeNom: 'Triple', prefix: 300, count: 4 },
-    { typeNom: 'Suite', prefix: 400, count: 4 },
-    { typeNom: 'Quadruple', prefix: 500, count: 2 },
+  // 24 chambres réparties sur 3 étages réels (8 chambres par étage :
+  // 101-108 au 1er, 201-208 au 2e, 301-308 au 3e), conservant les 5 types
+  // Single (6), Double (8), Triple (4), Suite (4) et Quadruple (2).
+  // L'organisation par étage reste librement modifiable dans Paramètres > Chambres.
+  const roomPlan: Array<{ numero: string; etage: number; typeNom: string }> = [
+    // 1er étage (101–108) : 4 Single, 3 Double, 1 Triple
+    { numero: '101', etage: 1, typeNom: 'Single' },
+    { numero: '102', etage: 1, typeNom: 'Single' },
+    { numero: '103', etage: 1, typeNom: 'Single' },
+    { numero: '104', etage: 1, typeNom: 'Single' },
+    { numero: '105', etage: 1, typeNom: 'Double' },
+    { numero: '106', etage: 1, typeNom: 'Double' },
+    { numero: '107', etage: 1, typeNom: 'Double' },
+    { numero: '108', etage: 1, typeNom: 'Triple' },
+    // 2e étage (201–208) : 2 Single, 4 Double, 2 Triple
+    { numero: '201', etage: 2, typeNom: 'Single' },
+    { numero: '202', etage: 2, typeNom: 'Single' },
+    { numero: '203', etage: 2, typeNom: 'Double' },
+    { numero: '204', etage: 2, typeNom: 'Double' },
+    { numero: '205', etage: 2, typeNom: 'Double' },
+    { numero: '206', etage: 2, typeNom: 'Double' },
+    { numero: '207', etage: 2, typeNom: 'Triple' },
+    { numero: '208', etage: 2, typeNom: 'Triple' },
+    // 3e étage (301–308) : 1 Double, 1 Triple, 4 Suite, 2 Quadruple
+    { numero: '301', etage: 3, typeNom: 'Double' },
+    { numero: '302', etage: 3, typeNom: 'Triple' },
+    { numero: '303', etage: 3, typeNom: 'Suite' },
+    { numero: '304', etage: 3, typeNom: 'Suite' },
+    { numero: '305', etage: 3, typeNom: 'Suite' },
+    { numero: '306', etage: 3, typeNom: 'Suite' },
+    { numero: '307', etage: 3, typeNom: 'Quadruple' },
+    { numero: '308', etage: 3, typeNom: 'Quadruple' },
   ];
   let totalRooms = 0;
-  for (const { typeNom, prefix, count } of roomPlan) {
-    for (let i = 1; i <= count; i++) {
-      await prisma.room.create({
-        data: { numero: `${prefix + i}`, roomTypeId: roomTypes[typeNom].id },
-      });
-      totalRooms++;
-    }
+  for (const { numero, etage, typeNom } of roomPlan) {
+    await prisma.room.create({
+      data: {
+        numero,
+        etage,
+        roomTypeId: roomTypes[typeNom].id,
+      },
+    });
+    totalRooms++;
   }
 
   // Configuration des taux TVA et taxe de séjour (module billing 5.13,
@@ -267,6 +300,14 @@ async function main() {
   const taxRates = [
     {
       type: 'TVA_HEBERGEMENT',
+      mode: TaxMode.POURCENTAGE,
+      taux: 10,
+      actif: true,
+      collectePourTresor: true,
+      applicableParDefaut: true,
+    },
+    {
+      type: 'TVA_RESTAURATION',
       mode: TaxMode.POURCENTAGE,
       taux: 10,
       actif: true,
@@ -285,6 +326,14 @@ async function main() {
       type: 'TAXE_SEJOUR',
       mode: TaxMode.MONTANT_FIXE,
       taux: 3,
+      actif: true,
+      collectePourTresor: true,
+      applicableParDefaut: true,
+    },
+    {
+      type: 'TPT',
+      mode: TaxMode.MONTANT_FIXE,
+      taux: 1.3,
       actif: true,
       collectePourTresor: true,
       applicableParDefaut: true,
@@ -445,11 +494,16 @@ async function main() {
   await prisma.hotelConfig.create({
     data: {
       raisonSociale: 'Hôtel Makarim SARL',
-      ice: '000000000000000',
-      identifiantFiscal: '00000000',
-      rc: '00000',
-      adresse: 'Tétouan, Maroc',
-      categorieEtoiles: 3,
+      ice: '002270052000083',
+      identifiantFiscal: '33737846',
+      rc: '25149',
+      cnss: '1322850',
+      patente: '51102480',
+      telephone: '+212 539 96 15 15',
+      email: 'contact@hotelmakarim.ma',
+      formatNumeroFacture: 'FAC-YYYYMM-NNNNNN',
+      adresse: 'Avenue Hassan II, Tétouan, Maroc',
+      categorieEtoiles: 2,
     },
   });
 
@@ -595,6 +649,13 @@ async function main() {
   permissions['night-audit:close'] = await prisma.permission.create({
     data: { module: 'night-audit', action: 'close' },
   });
+  // Lot A (matrice RBAC Flex PMS 9) — séparation des tâches : émettre un avoir
+  // sur une facture clôturée est réservé au Comptable et à l'Administrateur,
+  // jamais à la Réception seule (qui dispose désormais de billing:write et
+  // payments:write pour encaisser et facturer au comptoir).
+  permissions['billing:credit-note'] = await prisma.permission.create({
+    data: { module: 'billing', action: 'credit-note' },
+  });
 
   const rolesData: Array<{
     nom: string;
@@ -609,6 +670,9 @@ async function main() {
       permissionKeys: [
         'reservations:read',
         'reservations:write',
+        // Lot A (Flex PMS 9 §4.3) — annulation & no-show avec motif obligatoire
+        // accessibles au comptoir.
+        'reservations:delete',
         'checkin:read',
         'checkin:write',
         'stay:change-room',
@@ -617,49 +681,22 @@ async function main() {
         'housekeeping:write',
         'dashboard:read',
         'guests:read',
-        // guests:write couvre la création/mise à jour de fiches client et
-        // entreprise et les catégories non sensibles (VIP/ENTREPRISE/
-        // AGENCE/STANDARD) — jamais guests:blacklist (Administrateur seul).
         'guests:write',
-        // payments:read seul (docs/modules/payments.md §7) — la Réception
-        // consulte les règlements déjà encaissés mais n'en enregistre
-        // jamais elle-même (contrôle interne de caisse, réservé au
-        // Comptable/Admin).
+        // Lot A (Flex PMS 9 Axe 1) — déblocage du parcours comptoir : la
+        // Réception peut ajouter un extra, encaisser un règlement, générer la
+        // facture et procéder au check-out (billing:credit-note reste interdit
+        // à la Réception seule par séparation des tâches).
         'payments:read',
-        // billing:read (DESIGN-010 §correction RBAC finale) — la Réception
-        // consulte le Billing Center (registre, recherche, panneau facture,
-        // PDF, impression, dossiers « à facturer ») mais ne génère jamais
-        // de facture ni d'avoir (billing:write réservé au Comptable/
-        // Administrateur, même séparation que payments:read/write
-        // ci-dessus).
+        'payments:write',
         'billing:read',
-        // billing:send (DESIGN-010 §correction RBAC finale suite, décision
-        // produit explicite) — permission dédiée distincte de billing:write
-        // pour POST /invoices/:id/envoyer (demande d'envoi email/WhatsApp) :
-        // n'écrit jamais dans FolioLine/Invoice, seulement un déclenchement
-        // asynchrone journalisé dans NotificationLog. La Réception peut
-        // donc envoyer une facture déjà émise à son client sans recevoir
-        // billing:write (générer une facture / créer un avoir restent hors
-        // de portée, voir billing-center.e2e-spec.ts pour la preuve RBAC).
+        'billing:write',
         'billing:send',
-        // parameters:read seul (docs/modules/parameters.md §7) — la
-        // Réception consulte la grille tarifaire saisonnière pour conseiller
-        // un tarif, mais ne modifie jamais un taux/l'identité de l'hôtel
-        // (parameters:write réservé à l'Administrateur).
+        // Lot 8B-3 (SEC-002) — `reporting:read` retiré de Réception (réservé
+        // Direction/Administrateur + Comptable). La réception conserve l'accès
+        // à sa vue personnelle `GET /reporting/agent-activity/me` (@AuthenticatedOnly).
         'parameters:read',
-        // notifications:read seul (F7) — la Réception consulte le journal
-        // d'envoi (email de confirmation bien parti ?) mais ne modifie
-        // jamais le contenu des templates (notifications:write réservé à
-        // l'Administrateur, même logique que parameters:write).
         'notifications:read',
-        // rooms:read (CH-038, docs/modules/rooms.md §7) — consulte les
-        // types de chambre (tarifs de base) pour conseiller un client,
-        // jamais rooms:write (configuration réservée à l'Administrateur).
         'rooms:read',
-        // ARCH-011A — night-audit:read seul (consultation de la Business
-        // Date, du statut du run en cours, de l'historique) : la Réception
-        // n'exécute jamais elle-même la clôture de nuit (night-audit:run/
-        // close réservés à l'Administrateur ci-dessous).
         'night-audit:read',
       ],
     },
@@ -702,6 +739,7 @@ async function main() {
       permissionKeys: [
         'billing:read',
         'billing:write',
+        'billing:credit-note',
         // billing:send (DESIGN-010 §correction RBAC finale suite) — couvert
         // implicitement par billing:write pour le Comptable (aucune
         // restriction supplémentaire n'a de sens pour ce rôle), mais

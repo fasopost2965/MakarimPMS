@@ -5,6 +5,6 @@ import { IsNotEmpty, IsString, MinLength } from 'class-validator';
 export class NoShowReservationDto {
   @IsString()
   @IsNotEmpty()
-  @MinLength(10)
+  @MinLength(3)
   motif: string;
 }

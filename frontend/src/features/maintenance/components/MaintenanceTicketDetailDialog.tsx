@@ -160,7 +160,7 @@ export function MaintenanceTicketDetailDialog({
                 <img
                   src={ticket.photoUrl}
                   alt={`Pièce jointe du ticket ${ticket.id}`}
-                  className="max-h-80 max-w-full rounded-md object-contain"
+                  className="max-h-80 max-w-full rounded-md object-contain outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
                 />
               </div>
             )}

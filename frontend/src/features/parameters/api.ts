@@ -4,12 +4,18 @@ import type {
   ChannelRoomTypeMapping,
   CreateChannelRoomTypeMappingInput,
   CreateSeasonRateInput,
+  CreateTaxRateInput,
+  CreateUserInput,
   HotelConfig,
   RbacMatrix,
   SeasonRate,
   TaxRateConfig,
   UpdateHotelConfigInput,
+  UpdateRolePermissionsInput,
   UpdateSeasonRateInput,
+  UpdateTaxRateInput,
+  UpdateUserInput,
+  UserAccount,
 } from './types';
 
 export function getHotelConfig() {
@@ -34,10 +40,17 @@ export function listTaxRates() {
   return apiRequest<TaxRateConfig[]>('/tax-rates');
 }
 
-export function updateTaxRate(id: number, taux: string, motif: string) {
+export function createTaxRate(input: CreateTaxRateInput) {
+  return apiRequest<TaxRateConfig>('/tax-rates', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateTaxRate(id: number, input: UpdateTaxRateInput) {
   return apiRequest<TaxRateConfig>(`/tax-rates/${id}`, {
     method: 'PATCH',
-    body: JSON.stringify({ taux, motif }),
+    body: JSON.stringify(input),
   });
 }
 
@@ -87,4 +100,36 @@ export function deleteChannelMapping(id: number, motif: string) {
 
 export function getRbacMatrix() {
   return apiRequest<RbacMatrix>('/auth/rbac-matrix');
+}
+
+export function listUsers() {
+  return apiRequest<UserAccount[]>('/auth/users');
+}
+
+export function createUser(input: CreateUserInput) {
+  return apiRequest<UserAccount>('/auth/users', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateUser(id: number, input: UpdateUserInput) {
+  return apiRequest<UserAccount>(`/auth/users/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateRolePermissions(
+  roleId: number,
+  input: UpdateRolePermissionsInput,
+) {
+  return apiRequest<{
+    id: number;
+    nom: string;
+    actionsParModule: Record<string, string[]>;
+  }>(`/auth/roles/${roleId}/permissions`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
 }

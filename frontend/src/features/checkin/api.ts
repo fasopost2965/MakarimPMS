@@ -17,10 +17,19 @@ import type {
 export function checkinFromReservation(
   reservationId: number,
   nombreOccupants: number,
+  options?: { nbAdultes?: number; nbEnfants?: number },
 ) {
   return apiRequest<Stay>(`/checkin/${reservationId}`, {
     method: 'POST',
-    body: JSON.stringify({ nombreOccupants }),
+    body: JSON.stringify({
+      nombreOccupants,
+      ...(options?.nbAdultes !== undefined
+        ? { nbAdultes: options.nbAdultes }
+        : {}),
+      ...(options?.nbEnfants !== undefined
+        ? { nbEnfants: options.nbEnfants }
+        : {}),
+    }),
   });
 }
 
@@ -80,7 +89,12 @@ export function getCheckinGuest(guestId: number) {
 // endpoint, seul le corps de la requête change.
 export function checkoutStay(
   stayId: number,
-  options?: { force?: boolean; motif?: string },
+  options?: {
+    force?: boolean;
+    motif?: string;
+    miseEnCompte?: boolean;
+    companyId?: number;
+  },
 ) {
   return apiRequest<StayWithSolde>(`/checkout/${stayId}`, {
     method: 'POST',

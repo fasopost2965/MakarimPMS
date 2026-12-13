@@ -119,7 +119,7 @@ describe('ExtendStayDialog — comportement UI', () => {
       screen.getByLabelText('Nouvelle date de départ'),
       '2026-08-10',
     );
-    await user.type(screen.getByLabelText(/Motif/), '   court   ');
+    await user.type(screen.getByLabelText(/Motif/), '   ab   ');
     expect(screen.getByRole('button', { name: 'Confirmer' })).toBeDisabled();
   });
 

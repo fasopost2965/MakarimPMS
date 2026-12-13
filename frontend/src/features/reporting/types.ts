@@ -72,3 +72,95 @@ export interface YieldForecast {
   periode: { dateDebut: string; dateFin: string };
   typesChambre: YieldForecastTypeChambre[];
 }
+
+// Lot B4 — Main Courante, Contrôle de Caisse & Préparation Restaurant
+export interface MainCouranteRow {
+  stayId: number;
+  chambre: string;
+  categorie: string;
+  client: string;
+  societe: string | null;
+  formule: string;
+  adultes: number;
+  enfants: number;
+  statut: string;
+  dateCheckin: string;
+  dateCheckoutPrevue: string;
+  hebergement: number;
+  restauration: number;
+  extras: number;
+  taxes: number;
+  totalTtc: number;
+  paiements: number;
+  soldeDu: number;
+}
+
+export interface MainCouranteReport {
+  date: string;
+  rows: MainCouranteRow[];
+  totaux: {
+    chambres: number;
+    adultes: number;
+    enfants: number;
+    hebergement: number;
+    restauration: number;
+    extras: number;
+    taxes: number;
+    totalTtc: number;
+    paiements: number;
+    soldeDu: number;
+  };
+}
+
+export interface CashierControlReport {
+  periode: { dateDebut: string; dateFin: string };
+  totalGeneral: number;
+  nbTransactions: number;
+  parMoyen: Array<{ moyen: string; count: number; total: number }>;
+  parCaissier: Array<{
+    caissier: string;
+    email: string | null;
+    count: number;
+    especes: number;
+    carte: number;
+    virement: number;
+    cheque: number;
+    acompte: number;
+    total: number;
+  }>;
+  encaissements: Array<{
+    id: number;
+    date: string;
+    moyen: string;
+    montant: number;
+    caissier: string;
+    chambre: string;
+    client: string;
+    facture: string | null;
+  }>;
+}
+
+export interface RestaurantPrepReport {
+  date: string;
+  totaux: {
+    chambres: number;
+    adultes: number;
+    enfants: number;
+    couvertsTotal: number;
+    petitDejeuner: number;
+    dejeuner: number;
+    diner: number;
+  };
+  chambres: Array<{
+    stayId: number;
+    chambre: string;
+    client: string;
+    formule: string;
+    adultes: number;
+    enfants: number;
+    couverts: number;
+    petitDejeuner: boolean;
+    dejeuner: boolean;
+    diner: boolean;
+  }>;
+}

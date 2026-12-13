@@ -7,12 +7,39 @@ import type {
   Invoice,
   InvoiceDetail,
   InvoiceListItem,
+  InvoicePrintResult,
   PaginatedResponse,
   StayFacturable,
+  TypeFacture,
 } from './types';
 
 export function listFoliosByStay(stayId: number) {
   return apiRequest<Folio[]>(`/stays/${stayId}/folios`);
+}
+
+// Lot B3 — Multi-Folios (1..5) & transfert atomique de ligne
+export function createSecondaryFolio(
+  stayId: number,
+  input?: { libelle?: string; companyId?: number },
+) {
+  return apiRequest<Folio>(`/stays/${stayId}/folios`, {
+    method: 'POST',
+    body: JSON.stringify(input ?? {}),
+  });
+}
+
+export function transferFolioLine(
+  sourceFolioId: number,
+  lineId: number,
+  targetFolioId: number,
+) {
+  return apiRequest<FolioLine>(
+    `/folios/${sourceFolioId}/lignes/${lineId}/transfer`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ targetFolioId }),
+    },
+  );
 }
 
 export function getFolio(folioId: number) {
@@ -27,10 +54,13 @@ export function getInvoice(invoiceId: number) {
   return apiRequest<InvoiceDetail>(`/invoices/${invoiceId}`);
 }
 
-export function generateInvoice(folioId: number) {
+export function generateInvoice(
+  folioId: number,
+  options?: { typeFacture?: TypeFacture; clientIce?: string },
+) {
   return apiRequest<Invoice>(`/invoices/generer?folioId=${folioId}`, {
     method: 'POST',
-    body: JSON.stringify({}),
+    body: JSON.stringify(options ?? {}),
   });
 }
 
@@ -61,11 +91,28 @@ export function cancelFolioLine(lineId: number, motif: string) {
   });
 }
 
-export function downloadInvoicePdf(invoiceId: number) {
+export function downloadInvoicePdf(invoiceId: number, format?: TypeFacture) {
+  const qs = format ? `?format=${encodeURIComponent(format)}` : '';
   return apiRequestBlob(
-    `/invoices/${invoiceId}/pdf`,
+    `/invoices/${invoiceId}/pdf${qs}`,
     `facture-${invoiceId}.pdf`,
   );
+}
+
+// Lot B1 (CGI Art. 145) — incrémente printCount côté serveur pour tracer
+// l'impression originale (1ère) vs DUPLICATA (2ème et suivantes).
+export function recordInvoicePrint(invoiceId: number) {
+  return apiRequest<InvoicePrintResult>(`/invoices/${invoiceId}/print`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export function assignFolioCompany(folioId: number, companyId: number | null) {
+  return apiRequest<Folio>(`/folios/${folioId}/company`, {
+    method: 'PATCH',
+    body: JSON.stringify({ companyId }),
+  });
 }
 
 // CH-050 suite — le résultat réel (envoyé/échec par canal) se consulte dans

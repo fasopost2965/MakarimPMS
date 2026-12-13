@@ -7,6 +7,7 @@ import { AuthService } from './auth.service';
 import { AuthCookieService } from './auth-cookie.service';
 import { JwtAccessStrategy } from './strategies/jwt-access.strategy';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { AuditModule } from '../audit/audit.module';
 
 @Module({
   // NotificationsModule : façade MailerService uniquement (CH-002,
@@ -19,6 +20,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
     PassportModule,
     JwtModule.register({}),
     NotificationsModule,
+    AuditModule,
   ],
   controllers: [AuthController],
   providers: [AuthService, AuthCookieService, JwtAccessStrategy],

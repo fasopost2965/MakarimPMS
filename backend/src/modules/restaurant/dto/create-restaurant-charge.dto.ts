@@ -5,6 +5,7 @@ import {
   IsOptional,
   IsString,
 } from 'class-validator';
+import { IsPositiveDecimal } from '../../../common/validators/is-positive-decimal.validator';
 
 // F11 (RD-025/RD-F11-01) — pas de champ motif : la note restaurant s'écrit
 // directement en folio, sans validation réception intermédiaire (comportement
@@ -20,6 +21,7 @@ export class CreateRestaurantChargeDto {
   libelle: string;
 
   @IsDecimal({ decimal_digits: '1,2' })
+  @IsPositiveDecimal()
   montant: string;
 
   @IsOptional()

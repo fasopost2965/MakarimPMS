@@ -51,6 +51,20 @@ export class UpdateReservationDto {
   @IsInt()
   cancellationPolicyId?: number;
 
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  nbAdultes?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  nbEnfants?: number;
+
+  @IsOptional()
+  @IsInt()
+  companyId?: number | null;
+
   // Ajustement manuel du prix par la réception (cahier des charges §5.4).
   // Toute valeur fournie ici passe ajustementManuel à true côté service.
   @IsOptional()
@@ -65,6 +79,6 @@ export class UpdateReservationDto {
   @ValidateIf((o: UpdateReservationDto) => o.prixTotalFinal !== undefined)
   @IsString()
   @IsNotEmpty()
-  @MinLength(10)
+  @MinLength(3)
   motifAjustement?: string;
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarDays } from 'lucide-react';
+import { CalendarDays, Plus } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
 import { SectionHeader } from '@/components/ui/section-header';
@@ -18,7 +19,7 @@ import {
 } from '../api';
 import { addDays, startOfDay, toDateOnly, toISODate } from '../date-utils';
 import { CANAL_LABEL } from '../reservation-presentation';
-import type { Reservation, Room, StatutReservation } from '../types';
+import type { Reservation, Room, RoomType } from '../types';
 import {
   CreateReservationDialog,
   type CreateReservationConfirmInput,
@@ -30,31 +31,17 @@ import { ReservationContextPanel } from '../components/ReservationContextPanel';
 import { ReservationsKpiStrip } from '../components/ReservationsKpiStrip';
 import {
   ReservationsToolbar,
+  type ReservationStatusChip,
   type ReservationsView,
 } from '../components/ReservationsToolbar';
 import { ReservationsListView } from '../components/ReservationsListView';
-import { ReservationsPlanningView } from '../components/ReservationsPlanningView';
+import {
+  ReservationsPlanningView,
+  type PlanningWindowDays,
+} from '../components/ReservationsPlanningView';
 import { CancelDialog } from '../components/CancelDialog';
 import { NoShowDialog } from '../components/NoShowDialog';
 
-// DESIGN-007 — écran production reconstruit depuis Prototype C2 validé
-// (mission "PRODUCTION BUILD FROM C2") : header compact + bande KPI (3
-// cartes réelles) + barre d'outils (switch Liste/Planning) + zone de
-// travail. Ce fichier orchestre désormais l'état et les appels API ;
-// chaque bloc visuel vit dans son propre composant (ReservationsKpiStrip,
-// ReservationsToolbar, ReservationsListView, ReservationsPlanningView,
-// ReservationContextPanel) — voir rapport de mission pour la justification
-// de ce découpage.
-//
-// Fenêtre opérationnelle des données (mission §4) : aucun nouvel endpoint —
-// GET /reservations est appelé avec une fenêtre du/au large mais bornée
-// (30 jours en arrière, 180 jours en avant) plutôt que sans bornes du tout,
-// pour rester un usage raisonnable de l'endpoint existant sur un historique
-// qui grossit indéfiniment. Les 3 KPI, la Liste et le Planning partagent
-// cette même donnée — le Planning ne fait que fenêtrer davantage côté
-// client (7 jours visibles, navigation ←/Aujourd'hui/→). Limite connue :
-// une réservation confirmée en retard de plus de 30 jours, ou réservée plus
-// de 180 jours à l'avance, sort de cette fenêtre (voir rapport de mission).
 const OPERATIONS_LOOKBACK_DAYS = 30;
 const OPERATIONS_LOOKAHEAD_DAYS = 180;
 
@@ -62,24 +49,36 @@ function todayISO() {
   return toISODate(startOfDay(new Date()));
 }
 
+export interface ReservationNavigationIntent {
+  entityType?: string;
+  entityId?: number;
+  nonce?: number;
+}
+
 export function ReservationsCalendarPage({
   permissions,
+  navigationIntent,
+  onClearNavigationIntent,
 }: {
   permissions: string[];
+  navigationIntent?: ReservationNavigationIntent | null;
+  onClearNavigationIntent?: () => void;
 }) {
   const canWrite = permissions.includes('reservations:write');
   const canDelete = permissions.includes('reservations:delete');
 
   const [view, setView] = useState<ReservationsView>('liste');
+  const [windowStart, setWindowStart] = useState(() => startOfDay(new Date()));
+  const [windowDays, setWindowDays] = useState<PlanningWindowDays>(7);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [query, setQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | StatutReservation>(
-    'ALL',
-  );
+  const [statusFilter, setStatusFilter] =
+    useState<ReservationStatusChip>('ALL');
+  const [roomTypeFilter, setRoomTypeFilter] = useState<string>('ALL');
   const [canalFilter, setCanalFilter] = useState<'ALL' | Reservation['canal']>(
     'ALL',
   );
@@ -140,19 +139,56 @@ export function ReservationsCalendarPage({
       setLoading(false);
     }
   }, []);
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void refetch();
   }, [refetch]);
 
-  // KPI — formules exactes mission §4, dérivées de la même fenêtre de
-  // données que la Liste et le Planning (aucune fabrication côté client).
+  useEffect(() => {
+    if (
+      !navigationIntent ||
+      navigationIntent.entityType !== 'reservation' ||
+      typeof navigationIntent.entityId !== 'number'
+    ) {
+      return;
+    }
+
+    const target = reservations.find((r) => r.id === navigationIntent.entityId);
+    if (target) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSelectedReservation(target);
+      onClearNavigationIntent?.();
+      return;
+    }
+
+    if (!loading) {
+      onClearNavigationIntent?.();
+    }
+  }, [navigationIntent, reservations, loading, onClearNavigationIntent]);
+
+  const roomTypes = useMemo<RoomType[]>(() => {
+    const map = new Map<number, RoomType>();
+    for (const r of rooms) {
+      if (r.roomType && !map.has(r.roomType.id)) {
+        map.set(r.roomType.id, r.roomType);
+      }
+    }
+    return [...map.values()].sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+  }, [rooms]);
+
+  // 4 KPI dynamiques dérivés des réservations et chambres chargées
   const arrivalsTodayCount = useMemo(
     () =>
       reservations.filter(
         (r) => toDateOnly(r.dateArrivee) === today && r.statut === 'CONFIRMEE',
       ).length,
     [reservations, today],
+  );
+  const inStayCount = useMemo(
+    () =>
+      reservations.filter((r) => r.statut === 'TRANSFORMEE_EN_SEJOUR').length,
+    [reservations],
   );
   const toHandleCount = useMemo(
     () =>
@@ -168,6 +204,10 @@ export function ReservationsCalendarPage({
       ).length,
     [reservations, today],
   );
+  const confirmedCount = useMemo(
+    () => reservations.filter((r) => r.statut === 'CONFIRMEE').length,
+    [reservations],
+  );
   const noShowCount = useMemo(
     () => reservations.filter((r) => r.statut === 'NO_SHOW').length,
     [reservations],
@@ -177,30 +217,89 @@ export function ReservationsCalendarPage({
     [reservations],
   );
 
+  const occupancyRate = useMemo(() => {
+    const totalRoomNights = rooms.length * windowDays;
+    if (totalRoomNights <= 0) return 0;
+    const windowEnd = addDays(windowStart, windowDays);
+    let occupiedNights = 0;
+    for (const r of reservations) {
+      if (r.statut !== 'CONFIRMEE' && r.statut !== 'TRANSFORMEE_EN_SEJOUR') {
+        continue;
+      }
+      const resStart = startOfDay(new Date(r.dateArrivee));
+      const resEnd = startOfDay(new Date(r.dateDepart));
+      const overlapStart = resStart > windowStart ? resStart : windowStart;
+      const overlapEnd = resEnd < windowEnd ? resEnd : windowEnd;
+      if (overlapEnd > overlapStart) {
+        occupiedNights += Math.round(
+          (overlapEnd.getTime() - overlapStart.getTime()) / 86_400_000,
+        );
+      }
+    }
+    return Math.min(100, Math.round((occupiedNights / totalRoomNights) * 100));
+  }, [reservations, rooms.length, windowDays, windowStart]);
+
+  const statusCounts = useMemo(
+    () => ({
+      all: reservations.length,
+      confirmed: confirmedCount,
+      inStay: inStayCount,
+      pending: toHandleCount,
+      cancelled: cancelledCount,
+      noShow: noShowCount,
+    }),
+    [
+      reservations.length,
+      confirmedCount,
+      inStayCount,
+      toHandleCount,
+      cancelledCount,
+      noShowCount,
+    ],
+  );
+
   const filtered = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase('fr');
     return reservations
       .filter((r) => {
         const searchable =
-          `${r.guest.nom} ${r.guest.prenom} ${r.room.numero} ${CANAL_LABEL[r.canal]}`.toLocaleLowerCase(
+          `${r.guest.nom} ${r.guest.prenom} ${r.room.numero} ${r.room.roomType.nom} #${r.id} ${r.id} ${CANAL_LABEL[r.canal]}`.toLocaleLowerCase(
             'fr',
           );
-        return (
-          (!needle || searchable.includes(needle)) &&
-          (statusFilter === 'ALL' || r.statut === statusFilter) &&
-          (canalFilter === 'ALL' || r.canal === canalFilter)
-        );
+        const matchesQuery = !needle || searchable.includes(needle);
+        const matchesStatus =
+          statusFilter === 'ALL'
+            ? true
+            : statusFilter === 'PENDING'
+              ? r.statut === 'CONFIRMEE' && toDateOnly(r.dateArrivee) <= today
+              : r.statut === statusFilter;
+        const matchesRoomType =
+          roomTypeFilter === 'ALL' ||
+          String(r.room.roomTypeId) === roomTypeFilter;
+        const matchesCanal = canalFilter === 'ALL' || r.canal === canalFilter;
+        return matchesQuery && matchesStatus && matchesRoomType && matchesCanal;
       })
       .sort((a, b) => a.dateArrivee.localeCompare(b.dateArrivee));
-  }, [reservations, query, statusFilter, canalFilter]);
+  }, [reservations, query, statusFilter, roomTypeFilter, canalFilter, today]);
+
+  const filteredRooms = useMemo(
+    () =>
+      roomTypeFilter === 'ALL'
+        ? rooms
+        : rooms.filter((r) => String(r.roomTypeId) === roomTypeFilter),
+    [rooms, roomTypeFilter],
+  );
 
   const agendaReservations = useMemo(
     () => filtered.filter((r) => r.statut !== 'ANNULEE'),
     [filtered],
   );
   const planningReservations = useMemo(
-    () => reservations.filter((r) => r.statut !== 'ANNULEE'),
-    [reservations],
+    () =>
+      statusFilter === 'ANNULEE'
+        ? filtered
+        : filtered.filter((r) => r.statut !== 'ANNULEE'),
+    [filtered, statusFilter],
   );
 
   async function handleConfirmCreate(input: CreateReservationConfirmInput) {
@@ -344,26 +443,48 @@ export function ReservationsCalendarPage({
   }
 
   return (
-    <div className="flex h-full min-w-0 flex-col gap-3 p-3 sm:p-4 xl:p-5">
-      <header className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-        <p className="text-primary text-[11px] font-bold tracking-[.08em] uppercase">
-          Exploitation hôtel
-        </p>
-        <h1 className="text-xl font-extrabold tracking-tight">Réservations</h1>
-        <p className="text-muted-foreground text-xs first-letter:uppercase">
-          ·{' '}
-          {new Date().toLocaleDateString('fr-FR', {
-            weekday: 'long',
-            day: 'numeric',
-            month: 'long',
-          })}
-        </p>
+    <div className="mx-auto flex h-full w-full max-w-[1440px] min-w-0 flex-col gap-4 p-4 sm:p-6">
+      {/* En-tête Palace 5* Playfair Display */}
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <p className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.08em] text-[#7D5E29] uppercase">
+            <span className="size-1.5 rounded-full bg-[#C29B59]" />
+            Exploitation hôtel
+          </p>
+          <h1 className="font-serif mt-0.5 text-2xl font-semibold tracking-tight text-[#141C2F] sm:text-[30px]">
+            Réservations &amp; Planning
+          </h1>
+          <p className="mt-0.5 text-xs text-[#535C6E] capitalize">
+            {new Date().toLocaleDateString('fr-FR', {
+              weekday: 'long',
+              day: 'numeric',
+              month: 'long',
+              year: 'numeric',
+            })}
+          </p>
+        </div>
+
+        {canWrite && (
+          <Button
+            type="button"
+            className="h-10 shrink-0 gap-2 rounded-xl bg-[#1E2D6B] px-4 text-xs font-semibold text-white shadow-xs hover:bg-[#162254]"
+            onClick={() => setManualCreateOpen(true)}
+          >
+            <Plus className="size-4 text-[#E6D2A8]" />
+            Nouvelle réservation
+          </Button>
+        )}
       </header>
 
       <ReservationsKpiStrip
         arrivalsTodayCount={arrivalsTodayCount}
+        inStayCount={inStayCount}
+        confirmedCount={confirmedCount}
         toHandleCount={toHandleCount}
         upcomingCount={upcomingCount}
+        occupancyRate={occupancyRate}
+        windowDays={windowDays}
+        totalRooms={rooms.length}
         loading={loading && reservations.length === 0}
       />
 
@@ -374,12 +495,12 @@ export function ReservationsCalendarPage({
         onQueryChange={setQuery}
         statusFilter={statusFilter}
         onStatusFilterChange={setStatusFilter}
+        roomTypeFilter={roomTypeFilter}
+        onRoomTypeFilterChange={setRoomTypeFilter}
+        roomTypes={roomTypes}
         canalFilter={canalFilter}
         onCanalFilterChange={setCanalFilter}
-        noShowCount={noShowCount}
-        cancelledCount={cancelledCount}
-        canWrite={canWrite}
-        onCreate={() => setManualCreateOpen(true)}
+        counts={statusCounts}
       />
 
       {actionError && (
@@ -400,7 +521,7 @@ export function ReservationsCalendarPage({
         <OperationsSkeleton />
       ) : (
         <>
-          <div className="hidden min-h-0 flex-1 flex-col gap-3 xl:flex">
+          <div className="hidden min-h-0 min-w-0 flex-1 flex-col gap-3 xl:flex">
             {view === 'liste' ? (
               <ReservationsListView
                 reservations={filtered}
@@ -408,16 +529,21 @@ export function ReservationsCalendarPage({
                 hasActiveSearch={
                   query.trim() !== '' ||
                   statusFilter !== 'ALL' ||
+                  roomTypeFilter !== 'ALL' ||
                   canalFilter !== 'ALL'
                 }
                 onSelect={setSelectedReservation}
               />
             ) : (
               <ReservationsPlanningView
-                rooms={rooms}
+                rooms={filteredRooms}
                 reservations={planningReservations}
                 canWrite={canWrite}
                 canDelete={canDelete}
+                windowStart={windowStart}
+                windowDays={windowDays}
+                onWindowStartChange={setWindowStart}
+                onWindowDaysChange={setWindowDays}
                 onView={setSelectedReservation}
                 onCancel={(reservation) => {
                   setCancellingReservation(reservation);
@@ -582,7 +708,7 @@ function MobileAgenda({
               aria-labelledby={`agenda-${date}`}
               className="space-y-2"
             >
-              <div className="sticky top-0 z-10 bg-background/95 py-1 backdrop-blur">
+              <div className="bg-background/95 sticky top-0 z-10 py-1 backdrop-blur">
                 <h2
                   id={`agenda-${date}`}
                   className="text-sm font-bold capitalize"
@@ -614,7 +740,7 @@ function MobileAgenda({
 
 function OperationsSkeleton() {
   return (
-    <Card className="min-h-72 flex-1">
+    <Card className="min-h-72 flex-1 rounded-2xl border-[#E6E0D4]">
       <CardContent className="gap-3">
         <Skeleton className="h-10 w-full" />
         {Array.from({ length: 6 }, (_, index) => (

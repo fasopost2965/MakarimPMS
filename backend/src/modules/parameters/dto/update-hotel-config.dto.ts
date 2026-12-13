@@ -1,12 +1,13 @@
 import {
+  IsEmail,
+  IsIn,
   IsInt,
-  IsNotEmpty,
   IsOptional,
   IsString,
   Matches,
   MaxLength,
   Min,
-  MinLength,
+  ValidateIf,
 } from 'class-validator';
 
 // Même convention que CH-055 (MaintenanceTicket.photoUrl) : data URI base64
@@ -35,6 +36,36 @@ export class UpdateHotelConfigDto {
 
   @IsOptional()
   @IsString()
+  cnss?: string;
+
+  @IsOptional()
+  @IsString()
+  patente?: string;
+
+  @IsOptional()
+  @IsString()
+  telephone?: string;
+
+  @IsOptional()
+  @IsString()
+  fax?: string;
+
+  @IsOptional()
+  @IsEmail({}, { message: "L'adresse email de l'hôtel est invalide." })
+  email?: string;
+
+  @IsOptional()
+  @IsString()
+  siteWeb?: string;
+
+  @IsOptional()
+  @IsIn(['FAC-YYYYMM-NNNNNN', 'NNN/AA'], {
+    message: 'formatNumeroFacture doit être FAC-YYYYMM-NNNNNN ou NNN/AA.',
+  })
+  formatNumeroFacture?: string;
+
+  @IsOptional()
+  @IsString()
   adresse?: string;
 
   @IsOptional()
@@ -47,6 +78,18 @@ export class UpdateHotelConfigDto {
     message: 'logoUrl dépasse la taille maximale autorisée (~2,2 Mo).',
   })
   logoUrl?: string;
+
+  // Image de fond de l'écran de connexion : data URI JPEG/PNG/WebP validé
+  // côté service (format, taille, dimensions), URL HTTP(S), ou null/vide pour
+  // réinitialiser vers l'image par défaut.
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null && value !== undefined)
+  @IsString()
+  @MaxLength(7_000_000, {
+    message:
+      "L'image de fond Login dépasse la taille maximale autorisée (4 Mo).",
+  })
+  loginBackgroundUrl?: string | null;
 
   @IsOptional()
   @IsInt()
@@ -61,9 +104,10 @@ export class UpdateHotelConfigDto {
   @IsString()
   formatDate?: string;
 
-  // Opération sensible auditée (ADR-005, BR-TR-003) — motif écrit requis.
+  // ADR-005 Smart Motif : obligatoire (≥ 10 car.) côté service uniquement si
+  // un paramètre fiscal/légal (ice, identifiantFiscal, rc, formatNumeroFacture,
+  // devise) est effectivement modifié ; optionnel pour l'apparence/coordonnées.
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  @MinLength(10)
-  motif: string;
+  motif?: string;
 }

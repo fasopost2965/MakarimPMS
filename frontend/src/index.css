@@ -6,8 +6,11 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-    --font-heading: var(--font-sans);
+    --font-heading: 'Playfair Display', Georgia, serif;
+    --font-serif: 'Playfair Display', Georgia, serif;
     --font-sans: 'Geist Variable', sans-serif;
+    --color-gold: var(--gold);
+    --color-gold-soft: var(--gold-soft);
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -80,117 +83,94 @@
 }
 
 /*
- * Makarim Design System 2026 — direction B « Modern Operations »
- * (docs/MAKARIM_DESIGN_SYSTEM_2026.md, lot DESIGN-002).
- *
- * Remplace l'identité « Marine & Or » : le marine sombre #283379 et l'accent
- * or/champagne (--gold) sont définitivement retirés (§1.1). --primary
- * devient un bleu net #175CD3, le chrome applicatif (sidebar + topbar) passe
- * en clair (§1.1bis), et le gris secondaire unique est scindé en deux
- * niveaux (--text-secondary lisible / --text-tertiary décoratif, §1.2).
- *
- * Les noms de tokens shadcn historiques (--background, --foreground,
- * --muted-foreground, --sidebar-*, …) sont conservés et simplement
- * recolorés : les écrans non encore migrés suivent la nouvelle palette sans
- * être modifiés fichier par fichier (migration progressive, §10).
+ * Makarim Design System 2026 — « Riad & Sable · Bleu Royal Makarim »
+ * Direction 1 validée avec le bleu exact du logo Hôtel Makarim (#1E2D6B),
+ * fond ivoire chaud (#FAF8F4), cartes blanc pur à bordures sable (#E6E0D4),
+ * or brossé (#C29B59) et typographie éditoriale Playfair Display.
  */
 :root {
-    /* §1.1 — tokens nommés du design system. */
     --surface: #ffffff;
-    --surface-2: #e6ecf5;
-    --text: #101828;
-    --text-secondary: #475467;
-    /* §1.2 — rehaussé depuis #8D97A8 pour ne jamais tomber sous AA. */
-    --text-tertiary: #6b7280;
-    --primary-hover: #134fb4;
+    --surface-2: #f4f0e8;
+    --text: #141c2f;
+    --text-secondary: #535c6e;
+    --text-tertiary: #7b8394;
+    --primary-hover: #152154;
     --primary-ink: #ffffff;
-    --primary-soft: #dce8fb;
-    --success-soft: #ddf3e7;
-    --warning-soft: #fbe7d6;
-    --destructive-soft: #fadddb;
-    --info-soft: #d8f0fa;
-    --violet-soft: #e8e2fe;
-    /* §1.1 — canal Walk-in, remplace définitivement --gold. */
-    --canal-walkin: #0e9384;
-    --canal-walkin-soft: #d3f0ec;
-    /* §1.1bis — chrome clair (sidebar + topbar), cible retenue par défaut.
-       Le repli sombre --chrome-bg-alt-dark n'est volontairement pas défini :
-       il exigerait une justification explicite au moment de l'appliquer. */
-    --chrome-bg: var(--surface);
-    --chrome-text: #344154;
-    --chrome-border: #e1e7f0;
+    --primary-soft: #eaeff9;
+    --gold: #c29b59;
+    --gold-soft: #f7efe0;
+    --success-soft: #e6f4ee;
+    --warning-soft: #fef3dc;
+    --destructive-soft: #fdeceb;
+    --info-soft: #e6f2fb;
+    --violet-soft: #efeafe;
+    --canal-walkin: #1b6b63;
+    --canal-walkin-soft: #e2f2f0;
+    /* Sidebar Bleu Logo Makarim (#1E2D6B) & Topbar ivoire clair */
+    --chrome-bg: #1e2d6b;
+    --chrome-text: #e6ecf8;
+    --chrome-border: #2c3e86;
 
-    /* Tokens shadcn historiques, recolorés sur la palette ci-dessus. */
-    --background: #eff3f8;
+    --background: #faf8f4;
     --foreground: var(--text);
     --card: var(--surface);
     --card-foreground: var(--text);
     --popover: var(--surface);
     --popover-foreground: var(--text);
-    --primary: #175cd3;
+    --primary: #1e2d6b;
     --primary-foreground: var(--primary-ink);
     --secondary: var(--surface-2);
     --secondary-foreground: var(--text);
     --muted: var(--surface-2);
-    /* §1.2 — un seul gris faible (oklch(0.48 0.02 272)) remplacé par le
-       niveau lisible ~7.9:1 : corrige directement le défaut « textes gris
-       trop faibles ». */
     --muted-foreground: var(--text-secondary);
     --accent: var(--surface-2);
     --accent-foreground: var(--text);
-    --destructive: #c4271e;
-    --border: #d3dce8;
-    --input: #d3dce8;
-    --ring: #175cd3;
-    --success: #0b8a55;
+    --destructive: #b83227;
+    --border: #e6e0d4;
+    --input: #ded7c9;
+    --ring: #1e2d6b;
+    --success: #166e4d;
     --success-foreground: #ffffff;
-    --warning: #b54708;
+    --warning: #a85a0c;
     --warning-foreground: #ffffff;
-    --info: #0086c9;
+    --info: #1c6ea4;
     --info-foreground: #ffffff;
-    /* CH-063 — distingue EN_NETTOYAGE (en cours) de A_NETTOYER (--warning,
-       en attente) sur la grille Housekeeping ; §1.1 conserve ce double
-       usage (canal Airbnb + statut ménage) tel quel. */
-    --violet: #7a5af8;
+    --violet: #6846c9;
     --violet-foreground: #ffffff;
-    /* Séries de graphiques (Recharts, §6) — tirées exclusivement de la
-       palette ci-dessus, jamais des couleurs par défaut de la librairie. */
     --chart-1: var(--primary);
-    --chart-2: var(--canal-walkin);
+    --chart-2: var(--gold);
     --chart-3: var(--success);
     --chart-4: var(--warning);
     --chart-5: var(--violet);
-    /* §1.3 — 10px cartes/dialogs/inputs (--radius-sm dérivé ≈ 6px, proche
-       des 7px du référentiel pour badges/boutons). */
-    --radius: 0.625rem;
-    /* §1.1bis — chrome clair : la séparation avec le contenu vient de
-       --chrome-border et de l'ombre, plus d'un contraste de teinte. */
+    --radius: 0.75rem;
     --sidebar: var(--chrome-bg);
     --sidebar-foreground: var(--chrome-text);
-    --sidebar-primary: var(--primary);
-    --sidebar-primary-foreground: var(--primary-ink);
-    --sidebar-accent: var(--primary-soft);
-    --sidebar-accent-foreground: var(--primary);
+    --sidebar-primary: var(--gold);
+    --sidebar-primary-foreground: #141c2f;
+    --sidebar-accent: rgba(255, 255, 255, 0.11);
+    --sidebar-accent-foreground: #ffffff;
     --sidebar-border: var(--chrome-border);
-    --sidebar-ring: var(--primary);
-    /* Tokens de motion (§7) — inchangés, déjà la référence du projet ;
-       DESIGN-002 les réutilise tels quels plutôt que d'en inventer. */
-    --duration-fast: 120ms;
-    --duration-base: 220ms;
-    --duration-slow: 300ms;
-    --ease-out-brand: cubic-bezier(0.2, 0, 0.4, 0.8);
-    /* §1.3 */
-    --shadow-card:
-        0 1px 2px rgba(16, 24, 40, 0.05), 0 4px 10px rgba(16, 24, 40, 0.06);
-    --shadow-card-hover:
-        0 2px 4px rgba(16, 24, 40, 0.08), 0 10px 20px rgba(16, 24, 40, 0.1);
-    --shadow-elevated: 0 12px 32px rgba(16, 24, 40, 0.14);
-    --gap: 12px;
-    --card-padding: 14px;
-    /* DESIGN-002B — 216px évite la troncature des deux libellés métier les
-       plus longs, tout en ne prenant que 24px supplémentaires à 1024px. */
-    --sidebar-width: 216px;
-    --sidebar-width-collapsed: 64px;
+    --sidebar-ring: var(--gold);
+    --duration-fast: 140ms;
+    --duration-base: 240ms;
+    --duration-slow: 340ms;
+    --ease-out-brand: cubic-bezier(0.22, 1, 0.36, 1);
+    --shadow-border:
+        0px 0px 0px 1px rgba(30, 45, 107, 0.05),
+        0px 2px 6px -1px rgba(20, 28, 47, 0.05),
+        0px 1px 2px 0px rgba(20, 28, 47, 0.03);
+    --shadow-border-hover:
+        0px 0px 0px 1px rgba(194, 155, 89, 0.35),
+        0px 6px 16px -4px rgba(20, 28, 47, 0.09);
+    --shadow-card: var(--shadow-border);
+    --shadow-card-hover: var(--shadow-border-hover);
+    --shadow-elevated:
+        0px 0px 0px 1px rgba(30, 45, 107, 0.08),
+        0px 12px 30px -6px rgba(20, 28, 47, 0.14);
+    --gap: 14px;
+    --card-padding: 18px;
+    --sidebar-width: 232px;
+    --sidebar-width-collapsed: 68px;
 }
 
 /* Thème sombre — aucun sélecteur d'apparence n'existe aujourd'hui dans
@@ -260,22 +240,71 @@
     --duration-base: 220ms;
     --duration-slow: 300ms;
     --ease-out-brand: cubic-bezier(0.2, 0, 0.4, 0.8);
-    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 10px rgba(0, 0, 0, 0.36);
-    --shadow-card-hover:
-        0 2px 4px rgba(0, 0, 0, 0.46), 0 10px 20px rgba(0, 0, 0, 0.44);
-    --shadow-elevated: 0 12px 32px rgba(0, 0, 0, 0.55);
+    --shadow-border: 0 0 0 1px oklch(1 0 0 / 0.08);
+    --shadow-border-hover: 0 0 0 1px oklch(1 0 0 / 0.14);
+    --shadow-card: var(--shadow-border);
+    --shadow-card-hover: var(--shadow-border-hover);
+    --shadow-elevated: 0 0 0 1px oklch(1 0 0 / 0.12), 0 12px 32px rgba(0, 0, 0, 0.55);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
-    }
+  }
+  html {
+    @apply font-sans antialiased;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
   body {
     @apply bg-background text-foreground;
-    }
-  html {
-    @apply font-sans;
-    }
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  /* Harmonisation globale de tous les tableaux de l'application (Facturation,
+     Clients, Entreprises, Réservations, Reporting, RH, Stock, Audit…) */
+  table {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  thead th {
+    background-color: #f6f2ea;
+    color: #5a6275;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.045em;
+    text-transform: uppercase;
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
+  }
+  tbody tr {
+    transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  tbody tr:hover {
+    background-color: #faf7f0;
+  }
+  tbody td {
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
+  }
+}
+
+@keyframes makarim-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-makarim-in {
+  animation: makarim-fade-up 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* §7 — « Respect de prefers-reduced-motion : toutes les transitions sont
@@ -291,5 +320,24 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* Lot B1 (CGI Art. 145) — impression propre A4 pour les factures */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  #facture-imprimable {
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
   }
 }

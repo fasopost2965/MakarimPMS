@@ -8,7 +8,7 @@ vi.mock('./token-storage', () => ({
   hasLoggedInHint: vi.fn(() => true),
 }));
 
-import { ApiError, apiRequest } from './api-client';
+import { ApiError, apiRequest, apiRequestBlob } from './api-client';
 
 interface MockResponseInit {
   status: number;
@@ -259,5 +259,72 @@ describe('apiRequest — MX-002A : ApiError préserve les erreurs structurées',
     await expect(apiRequest('/stays/1')).rejects.toThrow(
       'Session expirée, veuillez vous reconnecter.',
     );
+  });
+});
+
+describe('apiRequestBlob — MAJ-04 : retry 401 + révocation Blob différée', () => {
+  it('rejoue silencieusement le téléchargement après un 401 + refresh réussi et diffère URL.revokeObjectURL', async () => {
+    vi.useFakeTimers();
+    const createObjectURL = vi.fn(() => 'blob:mock-invoice-pdf');
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal('URL', {
+      ...URL,
+      createObjectURL,
+      revokeObjectURL,
+    });
+
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {});
+
+    const mockBlob = new Blob(['%PDF-1.4'], { type: 'application/pdf' });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 401,
+        json: () => Promise.resolve({ message: 'Unauthorized' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ csrfToken: 'refreshed-csrf' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        blob: () => Promise.resolve(mockBlob),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      await apiRequestBlob('/invoices/11/pdf', 'facture-11.pdf');
+
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect((fetchMock.mock.calls[1] as [string])[0]).toContain(
+        '/auth/refresh',
+      );
+      expect(createObjectURL).toHaveBeenCalledWith(mockBlob);
+      expect(clickSpy).toHaveBeenCalledTimes(1);
+      // Révocation différée : pas encore appelée immédiatement
+      expect(revokeObjectURL).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(1000);
+      expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-invoice-pdf');
+    } finally {
+      clickSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('lève une erreur de session expirée si le refresh échoue après un 401 sur apiRequestBlob', async () => {
+    mockFetchSequence([
+      { status: 401, body: { message: 'Unauthorized' } },
+      { status: 401, body: { message: 'Invalid refresh token' } },
+    ]);
+
+    await expect(
+      apiRequestBlob('/invoices/11/pdf', 'facture-11.pdf'),
+    ).rejects.toThrow('Session expirée, veuillez vous reconnecter.');
   });
 });

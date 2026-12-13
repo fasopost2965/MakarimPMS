@@ -1,4 +1,5 @@
-export type MoyenPaiement = 'ESPECES' | 'CARTE' | 'VIREMENT' | 'ACOMPTE';
+export type MoyenPaiement =
+  'ESPECES' | 'CARTE' | 'VIREMENT' | 'ACOMPTE' | 'CHEQUE';
 
 export interface Payment {
   id: number;

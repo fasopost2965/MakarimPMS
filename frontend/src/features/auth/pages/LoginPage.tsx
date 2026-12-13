@@ -1,110 +1,64 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { LucideIcon } from 'lucide-react';
-import { Building2, Sparkles, UtensilsCrossed, Users } from 'lucide-react';
+import { Clock, Lock, Mail } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { login, rolesActifs } from '../api';
 import { setCsrfToken, setLoggedInHint } from '@/lib/token-storage';
 import type { RoleActif } from '../types';
+import makarimLogoMark from '@/assets/brand/logo-makarim-mark.png';
+import hotelHeroPhoto from '@/assets/brand/hotel-makarim-hero.jpg';
+import { DEFAULT_LOGIN_BACKGROUND_URL } from '@/features/parameters/login-background-validation';
 
 interface Props {
   onLoginSuccess: () => void;
   onForgotPassword: () => void;
-  // Design Marine & Or — logo/nom configurables (GET /parameters/branding,
-  // Paramètres), chargés avant authentification (route @Public()). `null`/
-  // absent tant que non chargé ou non configuré : fallback sur le nom en
-  // dur "Hôtel Makarim", jamais de plantage sur un logo absent.
   logoUrl?: string | null;
   raisonSociale?: string;
+  loginBackgroundUrl?: string | null;
 }
 
-// DESIGN-005 (intégration Prototype D3 validée, /design-preview/d3) —
-// entrée par espace métier, purement visuelle : chaque tuile n'est affichée
-// que si le rôle correspondant existe réellement côté serveur (GET
-// /auth/roles-actifs, déjà appelé par ce composant avant ce lot), jamais
-// une liste inventée. Sélectionner une tuile ne fait QUE remplacer le
-// contenu du panneau de droite par le formulaire — cela ne modifie, ne
-// présélectionne ni n'autorise rien : le formulaire reste email + mot de
-// passe, soumis tel quel à POST /auth/login, et l'accès réel reste
-// entièrement déterminé côté serveur par PermissionsGuard (RBAC), exactement
-// comme avant ce lot.
-//
-// FINAL UI CLOSURE — le panneau de droite a une hauteur fixe
-// (`min-h-[300px]`, identique que ce soit l'invite ou le formulaire) : la
-// bascule invite → formulaire REMPLACE le contenu, elle ne l'allonge
-// jamais — d'où le zéro scroll conservé sur 100vh à chaque état.
-const ESPACES: {
-  roleName: string;
-  label: string;
-  icon: LucideIcon;
-  description: string;
-}[] = [
-  {
-    roleName: 'Réception',
-    label: 'Réception',
-    icon: Users,
-    description: 'Arrivées, départs, réservations',
-  },
-  {
-    roleName: 'RESTAURATEUR',
-    label: 'Restaurant',
-    icon: UtensilsCrossed,
-    description: 'Salle et service',
-  },
-  {
-    roleName: 'Administrateur',
-    label: 'Administration',
-    icon: Building2,
-    description: 'Paramètres, RH, finance',
-  },
-  {
-    roleName: 'Gouvernante',
-    label: 'Housekeeping',
-    icon: Sparkles,
-    description: 'Ménage et contrôle des chambres',
-  },
-];
+const ROLE_LABELS: Record<string, string> = {
+  Réception: 'Réception',
+  RESTAURATEUR: 'Restaurant',
+  Administrateur: 'Administration',
+  Gouvernante: 'Housekeeping',
+};
 
-// Landing page dynamique par profil (cahier des charges §5.2.1) : les rôles
-// affichés proviennent de GET /auth/roles-actifs — un rôle sans permission
-// accordée (ex. Maintenance/RH tant que ces modules n'existent pas) ne
-// s'affiche pas ici. Cette liste est informative ; l'authentification reste
-// email + mot de passe, le rôle est déterminé côté serveur par le compte.
+function getShiftLabel(hour: number): string {
+  if (hour >= 7 && hour < 15) return 'Quart Matin · 07h–15h';
+  if (hour >= 15 && hour < 23) return 'Quart Soir · 15h–23h';
+  return 'Quart Nuit · 23h–07h';
+}
+
 export function LoginPage({
   onLoginSuccess,
   onForgotPassword,
   logoUrl,
   raisonSociale,
+  loginBackgroundUrl,
 }: Props) {
   const [roles, setRoles] = useState<RoleActif[]>([]);
-  // Distinct de `roles.length === 0` : `roles` démarre vide AVANT que
-  // l'appel réseau ait résolu, pas seulement quand il n'y a réellement
-  // aucun rôle. Sans cette distinction, `showForm` ci-dessous bascule
-  // brièvement à `true` (aucun espace connu au tout premier rendu) puis à
-  // `false` dès que les rôles arrivent — un utilisateur assez rapide voit
-  // le formulaire apparaître puis disparaître, remplacé par l'invite. Bug
-  // réel corrigé ici (pas seulement un artefact de test e2e).
-  const [rolesLoaded, setRolesLoaded] = useState(false);
-  const [selectedEspace, setSelectedEspace] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [motDePasse, setMotDePasse] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [now, setNow] = useState(() => new Date());
+  const [heroFallback, setHeroFallback] = useState(false);
 
   const loadRoles = useCallback(async () => {
     try {
       setRoles(await rolesActifs());
     } catch {
       // Non bloquant : la connexion reste possible même si cet appel échoue.
-    } finally {
-      setRolesLoaded(true);
     }
   }, []);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadRoles();
+    const id = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(id);
   }, [loadRoles]);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -123,267 +77,236 @@ export function LoginPage({
     }
   }
 
-  // Filtré contre les rôles réellement actifs — jamais affiché si le rôle
-  // n'existe pas côté serveur (ex. instance sans module Restaurant activé).
-  const espacesDisponibles = ESPACES.filter((espace) =>
-    roles.some((r) => r.nom === espace.roleName),
-  );
-
-  // Le formulaire n'apparaît qu'après sélection d'un espace — sauf si
-  // aucun espace n'est disponible UNE FOIS les rôles chargés (`rolesLoaded`)
-  // : dans ce cas, aucune sélection n'est possible, le formulaire reste
-  // donc directement accessible plutôt que de bloquer la connexion derrière
-  // une étape impossible à franchir. Avant que les rôles n'aient résolu,
-  // `espacesDisponibles` est vide sans qu'on sache encore s'il le restera —
-  // le formulaire ne doit donc pas s'afficher prématurément (voir le
-  // commentaire sur `rolesLoaded` plus haut).
-  const showForm =
-    selectedEspace !== null || (rolesLoaded && espacesDisponibles.length === 0);
-  const selected = espacesDisponibles.find(
-    (e) => e.roleName === selectedEspace,
-  );
+  const brandLogo = logoUrl || makarimLogoMark;
+  const hotelName = raisonSociale ?? 'Hôtel Makarim';
+  const configuredBg =
+    loginBackgroundUrl?.trim() || DEFAULT_LOGIN_BACKGROUND_URL;
+  const heroImageSrc = heroFallback ? hotelHeroPhoto : configuredBg;
+  const timeStr = now.toLocaleTimeString('fr-FR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  const activeSpaces = Object.entries(ROLE_LABELS)
+    .filter(([roleName]) => roles.some((r) => r.nom === roleName))
+    .map(([, label]) => label);
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-[#0b1220]">
-      {/* Colonne espaces métier — largeur fixe, jamais affectée par l'état
-          du formulaire à droite (zéro scroll desktop/laptop). Masquée sous
-          `sm`, où le formulaire seul suffit. N'apparaît que si au moins un
-          espace correspond à un rôle réellement actif. */}
-      {espacesDisponibles.length > 0 && (
-        <div className="hidden w-[340px] shrink-0 flex-col justify-center gap-8 border-r border-white/10 bg-[#0f1a2e] px-9 sm:flex">
-          <div className="flex items-center gap-2.5 text-white">
-            {logoUrl ? (
-              <img
-                src={logoUrl}
-                alt="Logo"
-                className="size-9 shrink-0 rounded-full object-contain"
-              />
-            ) : (
-              <span className="border-primary-soft/30 bg-primary flex size-9 shrink-0 items-center justify-center rounded-full border text-sm font-bold">
-                M
-              </span>
-            )}
-            <span>
-              <span className="block text-sm font-semibold tracking-[0.03em]">
-                {raisonSociale ?? 'Hôtel Makarim'}
-              </span>
-              <span className="block text-[11px] text-white/45">
-                PMS · Tétouan
-              </span>
-            </span>
-          </div>
-
-          <div>
-            <h1 className="text-lg font-semibold text-white">
-              Choisissez votre espace
-            </h1>
-            <p className="mt-1 text-[12px] leading-relaxed text-white/45">
-              L'accès réel reste déterminé par votre compte, quel que soit
-              l'espace sélectionné.
-            </p>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            {espacesDisponibles.map((espace) => {
-              const Icon = espace.icon;
-              const active = selectedEspace === espace.roleName;
-              return (
-                <button
-                  key={espace.roleName}
-                  type="button"
-                  onClick={() => setSelectedEspace(espace.roleName)}
-                  className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors duration-[var(--duration-fast)] ${
-                    active
-                      ? 'border-primary bg-primary/15'
-                      : 'border-white/10 hover:border-white/25 hover:bg-white/[0.04]'
-                  }`}
-                >
-                  <span
-                    className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${
-                      active
-                        ? 'bg-primary text-primary-foreground'
-                        : 'bg-white/10 text-white/70'
-                    }`}
-                  >
-                    <Icon className="size-4" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-[13px] font-semibold text-white">
-                      {espace.label}
-                    </span>
-                    <span className="block truncate text-[10.5px] leading-tight text-white/45">
-                      {espace.description}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Colonne formulaire — toujours visible, jamais masquée derrière une
-          sélection d'espace (la sélection ci-dessus reste une pure mise en
-          évidence). Emplacement réservé à une photographie officielle de
-          l'hôtel (DESIGN ONLY, fond neutre en attendant l'asset). */}
-      <div
-        className="relative flex flex-1 items-center justify-center overflow-hidden p-8"
-        style={{
-          background:
-            'radial-gradient(120% 100% at 70% 20%, #16233c 0%, #0b1220 65%)',
-        }}
-      >
+    <div className="flex min-h-screen w-full overflow-hidden bg-[#FAF8F4]">
+      {/* Colonne gauche — Photographie éditoriale Hôtel Makarim Tétouan */}
+      <div className="relative hidden w-[54%] shrink-0 overflow-hidden bg-[#131D47] lg:flex lg:flex-col lg:justify-between">
+        <img
+          src={heroImageSrc}
+          alt={hotelName}
+          onError={() => setHeroFallback(true)}
+          className="absolute inset-0 size-full object-cover object-center"
+        />
+        {/* Voile dégradé Bleu Logo Makarim en haut et en bas pour lisibilité éditoriale */}
         <div
-          className="absolute inset-0 opacity-[0.05]"
+          className="pointer-events-none absolute inset-0"
           style={{
-            backgroundImage:
-              'repeating-linear-gradient(115deg, #fff 0 1px, transparent 1px 72px)',
+            background:
+              'linear-gradient(180deg, rgba(19,29,71,0.78) 0%, rgba(19,29,71,0.18) 38%, rgba(19,29,71,0.28) 62%, rgba(19,29,71,0.92) 100%)',
           }}
         />
 
-        {/* Repli mobile/tablette : branding + sélecteur compact au-dessus
-            du panneau (invite ou formulaire), seulement si des espaces sont
-            disponibles. */}
-        <div className="relative flex w-full max-w-[420px] flex-col items-center gap-5 sm:hidden">
-          <div className="flex items-center gap-2 text-white">
-            {logoUrl ? (
+        {/* En-tête de marque : Logo officiel + Titre + Horloge & Quart */}
+        <div className="relative z-10 flex items-center justify-between p-10">
+          <div className="flex items-center gap-3.5">
+            <span className="flex size-13 shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-white p-2 shadow-lg">
               <img
-                src={logoUrl}
-                alt="Logo"
-                className="size-8 shrink-0 rounded-full object-contain"
+                src={brandLogo}
+                alt={`Logo ${hotelName}`}
+                className="size-full object-contain"
               />
-            ) : (
-              <span className="bg-primary flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-bold">
-                M
+            </span>
+            <div>
+              <span className="font-serif block text-xl font-semibold tracking-tight text-white drop-shadow-xs">
+                {hotelName}
               </span>
-            )}
-            <span className="text-sm font-semibold">
-              {raisonSociale ?? 'Hôtel Makarim'}
+              <span className="block text-[11px] font-medium tracking-[0.18em] text-[#F0DCAC] uppercase">
+                Tétouan · Maroc
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 rounded-full border border-white/20 bg-[#131D47]/55 px-3.5 py-1.5 text-xs text-white backdrop-blur-md">
+            <Clock className="size-3.5 text-[#F0DCAC]" aria-hidden="true" />
+            <span className="font-mono font-semibold tabular-nums">
+              {timeStr}
+            </span>
+            <span className="text-white/40">·</span>
+            <span className="text-[11px] text-[#F0DCAC]">
+              {getShiftLabel(now.getHours())}
             </span>
           </div>
-          {espacesDisponibles.length > 0 && (
-            <div className="grid w-full grid-cols-2 gap-2">
-              {espacesDisponibles.map((espace) => {
-                const Icon = espace.icon;
-                const active = selectedEspace === espace.roleName;
-                return (
-                  <button
-                    key={espace.roleName}
-                    type="button"
-                    onClick={() => setSelectedEspace(espace.roleName)}
-                    className={`flex flex-col items-center gap-1.5 rounded-lg border p-3 text-center ${active ? 'border-primary bg-primary/15' : 'border-white/10'}`}
-                  >
-                    <Icon className="size-4 text-white/80" />
-                    <span className="text-[11px] font-semibold text-white">
-                      {espace.label}
-                    </span>
-                  </button>
-                );
-              })}
+        </div>
+
+        {/* Bas de panneau : Signature éditoriale + espaces disponibles */}
+        <div className="relative z-10 p-10">
+          <div className="mb-4 h-0.5 w-14 bg-[#C29B59]" />
+          <h1 className="font-serif max-w-md text-3xl leading-snug font-semibold text-white drop-shadow-xs">
+            L&apos;art de recevoir, piloté avec précision.
+          </h1>
+          <p className="mt-2.5 max-w-md text-sm leading-relaxed text-white/80">
+            Réception, réservations, gouvernance, restauration et facturation
+            réunis dans un espace unique dédié aux équipes de l&apos;{hotelName}
+            .
+          </p>
+
+          {activeSpaces.length > 0 && (
+            <div className="mt-5 flex flex-wrap gap-2">
+              {activeSpaces.map((label) => (
+                <span
+                  key={label}
+                  className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11.5px] font-medium text-white/90 backdrop-blur-sm"
+                >
+                  {label}
+                </span>
+              ))}
             </div>
           )}
         </div>
+      </div>
 
-        {/* Panneau de droite — hauteur fixe (min-h-[300px]) identique pour
-            l'invite et le formulaire : la bascule REMPLACE le contenu,
-            jamais ne l'allonge (FINAL UI CLOSURE, zéro scroll conservé). */}
-        <div className="relative flex min-h-[300px] w-full max-w-[380px] flex-col justify-center rounded-2xl border border-white/10 bg-[#0f1a2e] p-7 shadow-2xl sm:mt-0">
-          {showForm ? (
-            <>
-              {selected && (
-                <div className="mb-1 flex items-center gap-2">
-                  <span className="bg-primary/20 text-primary flex size-7 items-center justify-center rounded-lg">
-                    <selected.icon className="size-3.5" />
-                  </span>
-                  <p className="text-sm font-semibold text-white">
-                    {selected.label}
+      {/* Colonne droite — Carte de connexion lumineuse Ivoire & Or */}
+      <div className="relative flex flex-1 flex-col items-center justify-center p-6 sm:p-10">
+        <div
+          className="pointer-events-none absolute inset-0 opacity-45"
+          style={{
+            background:
+              'radial-gradient(75% 65% at 85% 15%, rgba(194,155,89,0.16) 0%, transparent 60%), radial-gradient(70% 60% at 15% 85%, rgba(30,45,107,0.08) 0%, transparent 60%)',
+          }}
+        />
+
+        <div className="animate-makarim-in relative w-full max-w-[420px]">
+          {/* En-tête mobile/tablette */}
+          <div className="mb-6 flex flex-col items-center gap-2.5 text-center lg:hidden">
+            <span className="flex size-14 items-center justify-center rounded-2xl border border-[#E6E0D4] bg-white p-2 shadow-sm">
+              <img
+                src={brandLogo}
+                alt={`Logo ${hotelName}`}
+                className="size-full object-contain"
+              />
+            </span>
+            <div>
+              <p className="font-serif text-xl font-semibold text-[#1E2D6B]">
+                {hotelName}
+              </p>
+              <p className="text-[11px] tracking-[0.14em] text-[#8C7242] uppercase">
+                Tétouan · Système de Gestion Hôtelière
+              </p>
+            </div>
+          </div>
+
+          <div className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[0_18px_48px_-14px_rgba(30,45,107,0.14)]">
+            {/* Double filet signature Palace en haut de carte */}
+            <div className="h-1.5 w-full bg-[#1E2D6B]" />
+            <div className="h-0.5 w-full bg-[#C29B59]" />
+
+            <div className="p-8 sm:p-9">
+              <div className="mb-6 flex items-center gap-3">
+                <span className="hidden size-11 shrink-0 items-center justify-center rounded-xl border border-[#E6E0D4] bg-[#FAF8F4] p-1.5 lg:flex">
+                  <img
+                    src={brandLogo}
+                    alt={`Logo ${hotelName}`}
+                    className="size-full object-contain"
+                  />
+                </span>
+                <div>
+                  <h2 className="font-serif text-2xl font-semibold tracking-tight text-[#141C2F]">
+                    Connexion
+                  </h2>
+                  <p className="text-xs text-[#535C6E]">
+                    Accès sécurisé · Votre espace s&apos;adapte à votre profil
                   </p>
                 </div>
-              )}
-              <h2 className="text-lg font-semibold text-white">Connexion</h2>
-              <p className="mt-0.5 mb-5 text-[12.5px] text-white/45">
-                Entrez vos identifiants pour continuer
-              </p>
+              </div>
 
-              <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="email" className="text-[12px] text-white/70">
-                    Email
-                  </Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    autoComplete="username"
-                    placeholder="vous@hotelmakarim.com"
-                    className="h-10 border-white/15 bg-white/[0.05] text-white placeholder:text-white/30"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                  />
-                </div>
+              <form onSubmit={handleSubmit} className="flex flex-col gap-4">
                 <div className="flex flex-col gap-1.5">
                   <Label
-                    htmlFor="motDePasse"
-                    className="text-[12px] text-white/70"
+                    htmlFor="email"
+                    className="text-xs font-semibold text-[#141C2F]"
                   >
-                    Mot de passe
+                    Adresse email
                   </Label>
-                  <Input
-                    id="motDePasse"
-                    type="password"
-                    autoComplete="current-password"
-                    placeholder="••••••••"
-                    className="h-10 border-white/15 bg-white/[0.05] text-white placeholder:text-white/30"
-                    value={motDePasse}
-                    onChange={(e) => setMotDePasse(e.target.value)}
-                    required
-                  />
+                  <div className="relative">
+                    <Mail
+                      className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#8C7242]"
+                      aria-hidden="true"
+                    />
+                    <Input
+                      id="email"
+                      type="email"
+                      autoComplete="username"
+                      placeholder="vous@hotelmakarim.ma"
+                      className="h-11 rounded-lg border-[#DED7C9] bg-[#FAF8F4]/70 pl-10 text-[#141C2F] placeholder:text-[#7B8394] focus:border-[#1E2D6B] focus:bg-white"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      required
+                    />
+                  </div>
                 </div>
 
-                {error && <p className="text-destructive text-sm">{error}</p>}
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between">
+                    <Label
+                      htmlFor="motDePasse"
+                      className="text-xs font-semibold text-[#141C2F]"
+                    >
+                      Mot de passe
+                    </Label>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      className="h-auto px-1.5 py-0.5 text-xs font-medium text-[#8C7242] hover:bg-[#FAF8F4] hover:text-[#1E2D6B]"
+                      onClick={onForgotPassword}
+                    >
+                      Mot de passe oublié ?
+                    </Button>
+                  </div>
+                  <div className="relative">
+                    <Lock
+                      className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#8C7242]"
+                      aria-hidden="true"
+                    />
+                    <Input
+                      id="motDePasse"
+                      type="password"
+                      autoComplete="current-password"
+                      placeholder="••••••••"
+                      className="h-11 rounded-lg border-[#DED7C9] bg-[#FAF8F4]/70 pl-10 text-[#141C2F] placeholder:text-[#7B8394] focus:border-[#1E2D6B] focus:bg-white"
+                      value={motDePasse}
+                      onChange={(e) => setMotDePasse(e.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+
+                {error && (
+                  <p
+                    role="alert"
+                    className="rounded-lg border border-[#F6C8C5] bg-[#FDECEB] px-3 py-2 text-xs font-medium text-[#8F241D]"
+                  >
+                    {error}
+                  </p>
+                )}
 
                 <Button
                   type="submit"
                   disabled={submitting}
-                  className="mt-1 h-11"
+                  className="mt-2 h-11 rounded-lg bg-[#1E2D6B] text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#152154]"
                 >
-                  {submitting ? 'Connexion…' : 'Se connecter'}
+                  {submitting ? 'Connexion en cours…' : 'Se connecter'}
                 </Button>
-
-                <div className="flex items-center justify-between">
-                  {espacesDisponibles.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedEspace(null)}
-                      className="text-left text-[11px] text-white/40 hover:text-white/70"
-                    >
-                      ← Changer d'espace
-                    </button>
-                  )}
-                  <Button
-                    type="button"
-                    variant="link"
-                    className="ml-auto text-white/50 hover:text-white"
-                    onClick={onForgotPassword}
-                  >
-                    Mot de passe oublié ?
-                  </Button>
-                </div>
               </form>
-            </>
-          ) : (
-            <div className="flex flex-col items-center gap-2 text-center">
-              <span className="bg-white/5 text-white/30 flex size-11 items-center justify-center rounded-full">
-                <Users className="size-5" />
-              </span>
-              <p className="text-sm font-medium text-white/60">
-                Sélectionnez un espace
-              </p>
-              <p className="text-[11.5px] text-white/35">
-                Le formulaire de connexion apparaît ici.
-              </p>
             </div>
-          )}
+          </div>
+
+          <p className="mt-5 text-center text-[11px] text-[#7B8394]">
+            {hotelName} · Système de Gestion Hôtelière (PMS)
+          </p>
         </div>
       </div>
     </div>

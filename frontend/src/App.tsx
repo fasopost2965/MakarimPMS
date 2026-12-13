@@ -1,8 +1,16 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useState,
+  type ComponentType,
+} from 'react';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Toaster } from '@/components/ui/toast';
 import { LogoutGuardDialog } from '@/features/hr/components/LogoutGuardDialog';
 import { statutCourant } from '@/features/hr/api';
+import type { StatutTimeShift } from '@/features/hr/types';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
 import { ForgotPasswordPage } from '@/features/auth/pages/ForgotPasswordPage';
 import { me as fetchMe } from '@/features/auth/api';
@@ -19,8 +27,17 @@ import defaultLogoUrl from '@/assets/brand/logo-makarim-mark.png';
 // découper.
 const ReservationsCalendarPage = lazy(() =>
   import('@/features/reservations/pages/ReservationsCalendarPage').then(
-    (m) => ({ default: m.ReservationsCalendarPage }),
+    (m) => ({
+      default: m.ReservationsCalendarPage as ComponentType<
+        WithNavigationIntent<{ permissions: string[] }>
+      >,
+    }),
   ),
+);
+const GroupsPage = lazy(() =>
+  import('@/features/groups/pages/GroupsPage').then((m) => ({
+    default: m.GroupsPage,
+  })),
 );
 const CheckinPage = lazy(() =>
   import('@/features/checkin/pages/CheckinPage').then((m) => ({
@@ -29,7 +46,9 @@ const CheckinPage = lazy(() =>
 );
 const HousekeepingPage = lazy(() =>
   import('@/features/housekeeping/pages/HousekeepingPage').then((m) => ({
-    default: m.HousekeepingPage,
+    default: m.HousekeepingPage as ComponentType<
+      WithNavigationIntent<Parameters<typeof m.HousekeepingPage>[0]>
+    >,
   })),
 );
 const DashboardPage = lazy(() =>
@@ -101,7 +120,9 @@ const DocumentOcrPage = lazy(() =>
 // registre transversal.
 const BillingPage = lazy(() =>
   import('@/features/billing/pages/BillingPage').then((m) => ({
-    default: m.BillingPage,
+    default: m.BillingPage as ComponentType<
+      WithNavigationIntent<{ permissions: string[] | null }>
+    >,
   })),
 );
 // ARCH-011A — Business Date + Night Audit.
@@ -110,9 +131,24 @@ const NightAuditPage = lazy(() =>
     default: m.NightAuditPage,
   })),
 );
+const AgentActivityPage = lazy(() =>
+  import('@/features/agent-activity/pages/AgentActivityPage').then((m) => ({
+    default: m.AgentActivityPage,
+  })),
+);
 import { AppSidebar } from '@/components/layout/AppSidebar';
 import { AppTopbar } from '@/components/layout/AppTopbar';
+import { AppFooter } from '@/components/layout/AppFooter';
+import type { NavigationIntent } from '@/components/layout/GlobalSearch';
 import { NAV_ITEMS } from '@/components/layout/nav-items';
+
+export type { NavigationIntent };
+
+type WithNavigationIntent<P = Record<string, never>> = P & {
+  navigationIntent?: NavigationIntent | null;
+  onClearNavigationIntent?: () => void;
+};
+import { FloatingWindowsHost, useFloatingWindows } from '@/components/floating';
 import { logoutRequest, onAuthFailure } from '@/lib/api-client';
 import {
   clearLoggedInHint,
@@ -123,6 +159,7 @@ import {
 export type Tab =
   | 'dashboard'
   | 'reservations'
+  | 'groups'
   | 'checkin'
   | 'housekeeping'
   | 'maintenance'
@@ -138,8 +175,11 @@ export type Tab =
   | 'audit'
   | 'document-ocr'
   | 'billing'
-  | 'night-audit';
+  | 'night-audit'
+  | 'my-activity';
 type AuthScreen = 'login' | 'forgot-password';
+
+const MAX_TAB_HISTORY = 20;
 
 // Coquille applicative : sidebar repliable (navigation principale) + topbar
 // (titre de page, pointage self-service, déconnexion). Pas de routeur —
@@ -147,7 +187,52 @@ type AuthScreen = 'login' | 'forgot-password';
 // docs/plan-execution-claude-code.md §1 ; un simple switch d'onglet suffit
 // tant qu'il n'y a pas d'URL profonde à adresser.
 function App() {
-  const [tab, setTab] = useState<Tab>('dashboard');
+  const [navState, setNavState] = useState<{ tab: Tab; history: Tab[] }>({
+    tab: 'dashboard',
+    history: [],
+  });
+  const { tab, history: tabHistory } = navState;
+
+  const navigateToTab = useCallback((nextTab: Tab) => {
+    setNavState((prev) => {
+      if (prev.tab === nextTab) return prev;
+      return {
+        tab: nextTab,
+        history: [...prev.history, prev.tab].slice(-MAX_TAB_HISTORY),
+      };
+    });
+  }, []);
+
+  const [navigationIntent, setNavigationIntent] =
+    useState<NavigationIntent | null>(null);
+  const handleGoBack = useCallback(() => {
+    setNavState((prev) => {
+      if (prev.history.length === 0) return prev;
+      const previousTab = prev.history[prev.history.length - 1];
+      return {
+        tab: previousTab,
+        history: prev.history.slice(0, -1),
+      };
+    });
+    setNavigationIntent(null);
+  }, []);
+
+  const previousTab =
+    tabHistory.length > 0 ? tabHistory[tabHistory.length - 1] : null;
+  const previousTabLabel = previousTab
+    ? NAV_ITEMS.find((item) => item.tab === previousTab)?.label
+    : undefined;
+
+  const handleNavigateIntent = useCallback(
+    (intent: NavigationIntent) => {
+      navigateToTab(intent.tab);
+      setNavigationIntent(intent);
+    },
+    [navigateToTab],
+  );
+  const clearNavigationIntent = useCallback(() => {
+    setNavigationIntent(null);
+  }, []);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   // CH-034 — tiroir de navigation mobile (docs/audits/PHASE_11_FRONTEND_QUALITE.md
   // §4.7), distinct de `sidebarCollapsed` (mode icônes seules, desktop
@@ -167,9 +252,17 @@ function App() {
   );
   const [authScreen, setAuthScreen] = useState<AuthScreen>('login');
   const [logoutGuardOpen, setLogoutGuardOpen] = useState(false);
+  const [logoutShiftStatut, setLogoutShiftStatut] =
+    useState<StatutTimeShift | null>(null);
   // CH-011 — permissions effectives de l'utilisateur courant, `null` tant
   // qu'elles n'ont pas encore été chargées (voir AppSidebar).
   const [permissions, setPermissions] = useState<string[] | null>(null);
+  const [currentUser, setCurrentUser] = useState<{
+    nom: string;
+    role: string;
+  } | null>(null);
+  const floating = useFloatingWindows();
+  const { closeAll: closeAllFloating } = floating;
   // Design Marine & Or — identité visuelle publique (nom + logo), chargée
   // une seule fois indépendamment de l'authentification (route @Public(),
   // consommée aussi bien par LoginPage que par le shell applicatif). `null`
@@ -209,8 +302,12 @@ function App() {
       setIsAuthenticated(false);
       setAuthScreen('login');
       setPermissions(null);
+      setCurrentUser(null);
+      setNavigationIntent(null);
+      setNavState({ tab: 'dashboard', history: [] });
+      closeAllFloating();
     });
-  }, []);
+  }, [closeAllFloating]);
 
   // CH-011 — recharge les permissions à chaque (re)connexion. Pas de
   // rafraîchissement périodique : un retrait de permission en cours de
@@ -228,8 +325,19 @@ function App() {
         // après un F5 échouerait à tort en 403.
         setCsrfToken(user.csrfToken);
         setPermissions(user.permissions);
+        const nomFromEmail = user.email
+          .split('@')[0]
+          .replace(/[._-]+/g, ' ')
+          .replace(/\b\w/g, (c) => c.toUpperCase());
+        setCurrentUser({
+          nom: (user as { nom?: string }).nom ?? nomFromEmail,
+          role: user.roleName,
+        });
       })
-      .catch(() => setPermissions([]));
+      .catch(() => {
+        setPermissions([]);
+        setCurrentUser(null);
+      });
   }, [isAuthenticated]);
 
   // Si l'onglet actif devient invisible (permissions chargées, ex. rôle
@@ -247,13 +355,15 @@ function App() {
     if (permissions !== null) {
       const activeItem = NAV_ITEMS.find((item) => item.tab === tab);
       const activeVisible = activeItem
-        ? permissions.includes(activeItem.permission)
+        ? !activeItem.permission || permissions.includes(activeItem.permission)
         : false;
       if (!activeVisible) {
-        const firstVisible = NAV_ITEMS.find((item) =>
-          permissions.includes(item.permission),
+        const firstVisible = NAV_ITEMS.find(
+          (item) => !item.permission || permissions.includes(item.permission),
         );
-        if (firstVisible) setTab(firstVisible.tab);
+        if (firstVisible) {
+          setNavState({ tab: firstVisible.tab, history: [] });
+        }
       }
     }
   }
@@ -269,6 +379,10 @@ function App() {
     setAuthScreen('login');
     setLogoutGuardOpen(false);
     setPermissions(null);
+    setCurrentUser(null);
+    setNavigationIntent(null);
+    setNavState({ tab: 'dashboard', history: [] });
+    floating.closeAll();
   }
 
   // BR-RH-004 (ADR-007) : une déconnexion pendant un service de pointage
@@ -278,6 +392,7 @@ function App() {
     try {
       const statut = await statutCourant();
       if (statut.bloqueDeconnexion) {
+        setLogoutShiftStatut(statut.statut);
         setLogoutGuardOpen(true);
         return;
       }
@@ -304,6 +419,7 @@ function App() {
         onForgotPassword={() => setAuthScreen('forgot-password')}
         logoUrl={resolvedLogoUrl}
         raisonSociale={branding?.raisonSociale}
+        loginBackgroundUrl={branding?.loginBackgroundUrl}
       />
     );
   }
@@ -312,7 +428,7 @@ function App() {
     <div className="flex h-screen">
       <AppSidebar
         activeTab={tab}
-        onNavigate={setTab}
+        onNavigate={navigateToTab}
         collapsed={sidebarCollapsed}
         onToggleCollapsed={() => setSidebarCollapsed((c) => !c)}
         mobileOpen={mobileNavOpen}
@@ -325,64 +441,147 @@ function App() {
           activeTab={tab}
           onLogout={handleLogout}
           onOpenMobileNav={() => setMobileNavOpen(true)}
-          onNavigate={setTab}
+          onNavigate={navigateToTab}
+          onNavigateIntent={handleNavigateIntent}
+          canGoBack={tabHistory.length > 0}
+          previousTabLabel={previousTabLabel}
+          onGoBack={handleGoBack}
           permissions={permissions}
+          onOpenFloating={floating.openWindow}
+          openFloatingIds={floating.windows.map((w) => w.id)}
         />
-        <div className="flex-1 overflow-auto">
-          {/* CH-031 — une erreur de rendu dans l'onglet actif ne doit plus
-              jamais faire tomber toute l'application (docs/audits/
-              PHASE_11_FRONTEND_QUALITE.md §4.5). resetKey=tab : changer
-              d'onglet réarme automatiquement la limite, même sans passer
-              par le bouton « Revenir au tableau de bord ». */}
-          <ErrorBoundary resetKey={tab} onReset={() => setTab('dashboard')}>
-            {/* CH-030 — état de chargement explicite pendant le
-                téléchargement du chunk de l'onglet (EXIGENCES_UX.md :
-                jamais un écran blanc), même patron textuel que les états
-                `loading` déjà en place dans chaque écran (ex.
-                HousekeepingPage). */}
-            <Suspense
-              fallback={
-                <p className="text-muted-foreground p-6 text-sm">Chargement…</p>
-              }
-            >
-              {tab === 'dashboard' && (
-                <DashboardPage onNavigate={setTab} permissions={permissions} />
-              )}
-              {tab === 'reservations' && (
-                <ReservationsCalendarPage permissions={permissions ?? []} />
-              )}
-              {tab === 'checkin' && (
-                <CheckinPage permissions={permissions} onNavigate={setTab} />
-              )}
-              {tab === 'housekeeping' && (
-                <HousekeepingPage
-                  permissions={permissions}
-                  onNavigate={setTab}
-                />
-              )}
-              {tab === 'maintenance' && <MaintenancePage />}
-              {tab === 'restaurant' && <RestaurantPage />}
-              {tab === 'guests' && <GuestsPage />}
-              {tab === 'companies' && <CompaniesPage />}
-              {tab === 'parameters' && <ParametersPage />}
-              {tab === 'hr' && <HrPage />}
-              {tab === 'stock' && <StockPage />}
-              {tab === 'purchase-orders' && <PurchaseOrdersPage />}
-              {tab === 'reporting' && <ReportingPage />}
-              {tab === 'notifications' && <NotificationsPage />}
-              {tab === 'audit' && <AuditPage />}
-              {tab === 'document-ocr' && <DocumentOcrPage />}
-              {tab === 'billing' && <BillingPage permissions={permissions} />}
-              {tab === 'night-audit' && (
-                <NightAuditPage permissions={permissions} />
-              )}
-            </Suspense>
-          </ErrorBoundary>
-        </div>
+        <main className="flex-1 overflow-auto print:overflow-visible">
+          <div className="flex min-h-full flex-col">
+            <div className="flex-1">
+              {/* CH-031 — une erreur de rendu dans l'onglet actif ne doit plus
+                  jamais faire tomber toute l'application (docs/audits/
+                  PHASE_11_FRONTEND_QUALITE.md §4.5). resetKey=tab : changer
+                  d'onglet réarme automatiquement la limite, même sans passer
+                  par le bouton « Revenir au tableau de bord ». */}
+              <ErrorBoundary
+                resetKey={tab}
+                onReset={() => navigateToTab('dashboard')}
+              >
+                {/* CH-030 — état de chargement explicite pendant le
+                    téléchargement du chunk de l'onglet (EXIGENCES_UX.md :
+                    jamais un écran blanc), même patron textuel que les états
+                    `loading` déjà en place dans chaque écran (ex.
+                    HousekeepingPage). */}
+                <Suspense
+                  fallback={
+                    <p className="text-muted-foreground p-6 text-sm">
+                      Chargement…
+                    </p>
+                  }
+                >
+                  {permissions === null ? (
+                    <p className="text-muted-foreground p-6 text-sm">
+                      Chargement…
+                    </p>
+                  ) : (
+                    <>
+                      {tab === 'dashboard' && (
+                        <DashboardPage
+                          onNavigate={navigateToTab}
+                          permissions={permissions}
+                          userName={currentUser?.nom}
+                          userRole={currentUser?.role}
+                          onOpenFloating={floating.openWindow}
+                        />
+                      )}
+                      {tab === 'my-activity' && (
+                        <AgentActivityPage
+                          userName={currentUser?.nom}
+                          userRole={currentUser?.role}
+                        />
+                      )}
+                      {tab === 'reservations' && (
+                        <ReservationsCalendarPage
+                          permissions={permissions}
+                          navigationIntent={navigationIntent}
+                          onClearNavigationIntent={clearNavigationIntent}
+                        />
+                      )}
+                      {tab === 'groups' && <GroupsPage />}
+                      {tab === 'checkin' && (
+                        <CheckinPage
+                          permissions={permissions}
+                          onNavigate={navigateToTab}
+                        />
+                      )}
+                      {tab === 'housekeeping' && (
+                        <HousekeepingPage
+                          permissions={permissions}
+                          onNavigate={navigateToTab}
+                          navigationIntent={navigationIntent}
+                          onClearNavigationIntent={clearNavigationIntent}
+                        />
+                      )}
+                      {tab === 'maintenance' && <MaintenancePage />}
+                      {tab === 'restaurant' && <RestaurantPage />}
+                      {tab === 'guests' && (
+                        <GuestsPage
+                          navigationIntent={navigationIntent}
+                          onClearNavigationIntent={clearNavigationIntent}
+                        />
+                      )}
+                      {tab === 'companies' && (
+                        <CompaniesPage
+                          navigationIntent={navigationIntent}
+                          onClearNavigationIntent={clearNavigationIntent}
+                        />
+                      )}
+                      {tab === 'parameters' && (
+                        <ParametersPage onBrandingUpdated={setBranding} />
+                      )}
+                      {tab === 'hr' && <HrPage />}
+                      {tab === 'stock' && <StockPage />}
+                      {tab === 'purchase-orders' && <PurchaseOrdersPage />}
+                      {tab === 'reporting' && <ReportingPage />}
+                      {tab === 'notifications' && <NotificationsPage />}
+                      {tab === 'audit' && <AuditPage />}
+                      {tab === 'document-ocr' && <DocumentOcrPage />}
+                      {tab === 'billing' && (
+                        <BillingPage
+                          permissions={permissions}
+                          navigationIntent={navigationIntent}
+                          onClearNavigationIntent={clearNavigationIntent}
+                        />
+                      )}
+                      {tab === 'night-audit' && (
+                        <NightAuditPage permissions={permissions} />
+                      )}
+                    </>
+                  )}
+                </Suspense>
+              </ErrorBoundary>
+            </div>
+            <AppFooter />
+          </div>
+        </main>
+      </div>
+      <div className="print:hidden">
+        <FloatingWindowsHost
+          windows={floating.windows}
+          permissions={permissions}
+          userName={currentUser?.nom}
+          userRole={currentUser?.role}
+          onFocus={floating.focusWindow}
+          onMove={floating.moveWindow}
+          onMinimize={floating.minimizeWindow}
+          onRestore={floating.restoreWindow}
+          onToggleExpand={floating.toggleExpandWindow}
+          onIntegrate={(id, targetTab) => {
+            floating.closeWindow(id);
+            navigateToTab(targetTab);
+          }}
+          onClose={floating.closeWindow}
+        />
       </div>
       <Toaster />
       <LogoutGuardDialog
         open={logoutGuardOpen}
+        shiftStatut={logoutShiftStatut}
         onCancel={() => setLogoutGuardOpen(false)}
         onResolved={doLogout}
       />

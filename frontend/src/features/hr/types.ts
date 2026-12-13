@@ -2,6 +2,7 @@ export type StatutTimeShift = 'NON_DEMARRE' | 'ACTIF' | 'EN_PAUSE' | 'TERMINE';
 export type TypeSegment = 'TRAVAIL' | 'PAUSE';
 
 export interface StatutCourant {
+  hasEmployee?: boolean;
   bloqueDeconnexion: boolean;
   statut: StatutTimeShift;
   timeShiftId: number | null;

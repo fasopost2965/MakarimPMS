@@ -20,12 +20,12 @@ test('check-in walk-in, check-out bloqué sur solde impayé, débloqué après p
   await openAuthenticatedApp(page);
   await gotoTab(page, 'checkin');
 
-  await page.getByRole('button', { name: '+ Check-in walk-in' }).click();
+  await page.getByRole('button', { name: 'Check-in walk-in' }).click();
   await page.locator('#guest-nom').fill(guest.nom);
   await page.locator('#guest-prenom').fill(guest.prenom);
   await page.getByRole('button', { name: 'Continuer' }).click();
 
-  await pickFromSelectSearch(page, 'room', '501', /501/);
+  await pickFromSelectSearch(page, 'room', '303', /303/);
   await page.locator('#dateCheckoutPrevue').fill(demain);
   await page.locator('#nombreOccupants').fill('2');
   await page.getByRole('button', { name: 'Continuer' }).click();
@@ -34,7 +34,7 @@ test('check-in walk-in, check-out bloqué sur solde impayé, débloqué après p
   const stayRow = page
     .getByRole('button')
     .filter({ hasText: guest.nom })
-    .filter({ hasText: '501' });
+    .filter({ hasText: '303' });
   await expect(stayRow).toBeVisible();
   await stayRow.click();
 
@@ -54,8 +54,8 @@ test('check-in walk-in, check-out bloqué sur solde impayé, débloqué après p
   await page.getByRole('tab', { name: 'Détails' }).click();
   await page.getByRole('button', { name: 'Check-out', exact: true }).click();
   await expect(page.getByText('Check-out effectué')).toBeVisible();
-  await page.getByRole('button', { name: 'Fermer' }).click();
+  await page.getByRole('button', { name: 'Fermer', exact: true }).click();
 
   // La remise en état passe désormais exclusivement par HousekeepingTask.
-  await completeHousekeepingTaskForRoom(page, '501');
+  await completeHousekeepingTaskForRoom(page, '303');
 });

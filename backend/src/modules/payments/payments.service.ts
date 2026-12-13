@@ -41,7 +41,7 @@ export class PaymentsService {
   //   5. gardes OVERPAYMENT / PAYMENT_NOT_REQUIRED
   //   6. création du Payment
   //   7. création de la FolioLine PAIEMENT (creditFolioLine, inchangé)
-  async createPayment(dto: CreatePaymentDto) {
+  async createPayment(dto: CreatePaymentDto, userId?: number) {
     const montantDecimal = new Prisma.Decimal(dto.montant);
 
     // 1. idempotencyKey traitée en premier, avant tout verrou/garde — un
@@ -120,6 +120,7 @@ export class PaymentsService {
           data: {
             folioId: dto.folioId,
             invoiceId: dto.invoiceId ?? null,
+            userId: userId ?? null,
             moyen: dto.moyen,
             montant: montantDecimal,
             idempotencyKey: dto.idempotencyKey,

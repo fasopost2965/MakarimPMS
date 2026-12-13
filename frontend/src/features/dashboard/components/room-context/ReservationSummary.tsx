@@ -52,15 +52,18 @@ export function ReservationSummary({ room, permissions, onNavigate }: Props) {
     }
   }, [room.id]);
 
+  const canRead = can('reservations:read');
+
   useEffect(() => {
+    if (!canRead) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
     return () => {
       requestSequence.current += 1;
     };
-  }, [load]);
+  }, [canRead, load]);
 
-  if (!can('reservations:read')) return <AccessDenied />;
+  if (!canRead) return <AccessDenied />;
 
   if (loading) {
     return (

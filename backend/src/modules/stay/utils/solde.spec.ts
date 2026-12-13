@@ -91,7 +91,27 @@ describe('computeFolioSummary', () => {
       },
     ];
     const summary = computeFolioSummary(folios);
+    expect(summary.totalChargesTTC.toNumber()).toBe(1000);
     expect(summary.balanceTTC.toNumber()).toBe(0);
     expect(summary.balanceTTC.isNegative()).toBe(false);
+  });
+
+  it('soustrait AJUSTEMENT_BAISSE de totalChargesTTC pour garantir totalChargesTTC - totalPaidTTC === balanceTTC', () => {
+    const folios = [
+      {
+        lignes: [
+          ligne(TypeLigneFolio.HEBERGEMENT, 1000),
+          ligne(TypeLigneFolio.AJUSTEMENT_BAISSE, 150),
+          ligne(TypeLigneFolio.PAIEMENT, 400),
+        ],
+      },
+    ];
+    const summary = computeFolioSummary(folios);
+    expect(summary.totalChargesTTC.toNumber()).toBe(850);
+    expect(summary.totalPaidTTC.toNumber()).toBe(400);
+    expect(summary.balanceTTC.toNumber()).toBe(450);
+    expect(summary.totalChargesTTC.sub(summary.totalPaidTTC).toNumber()).toBe(
+      summary.balanceTTC.toNumber(),
+    );
   });
 });

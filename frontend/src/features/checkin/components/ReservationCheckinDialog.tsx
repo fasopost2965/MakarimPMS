@@ -2,13 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { FormModal } from '@/components/ui/form-modal';
 import { ErrorState } from '@/components/ui/error-state';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -57,18 +51,19 @@ const DEPOSIT_STATUS_LABEL: Record<ReservationDeposit['statut'], string> = {
 };
 
 export function ReservationCheckinDialog(props: Props) {
-  return (
-    <Dialog
-      open={props.reservation !== null}
-      onOpenChange={(next) => !next && props.onClose()}
-    >
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        {props.reservation && (
-          <ReservationCheckinForm {...props} reservation={props.reservation} />
-        )}
-      </DialogContent>
-    </Dialog>
-  );
+  if (!props.reservation) {
+    return (
+      <FormModal
+        open={false}
+        onOpenChange={(next) => !next && props.onClose()}
+        title="Check-in"
+        size="2xl"
+      >
+        {null}
+      </FormModal>
+    );
+  }
+  return <ReservationCheckinForm {...props} reservation={props.reservation} />;
 }
 
 function ReservationCheckinForm({
@@ -102,7 +97,7 @@ function ReservationCheckinForm({
       ? String(reservation.nombreOccupants)
       : '',
   );
-  const headingRef = useRef<HTMLHeadingElement>(null);
+  const headingRef = useRef<HTMLSpanElement>(null);
   const submitLockRef = useRef(false);
   const canReadPayments = permissions?.includes('payments:read') ?? false;
   const isBlacklisted = reservation.guest.categorie === 'BLACKLIST';
@@ -203,17 +198,26 @@ function ReservationCheckinForm({
     setStep((current) => Math.min(3, current + 1) as 1 | 2 | 3);
   }
 
+  const confirmDisabledReason = isBlacklisted
+    ? 'Client en liste noire — validation ou levée requise'
+    : !occupantsValid
+      ? 'Renseignez un nombre d’occupants valide à l’étape 2'
+      : availabilityLoading
+        ? 'Vérification de la disponibilité en cours…'
+        : availability?.disponible !== true
+          ? 'La chambre n’est pas disponible pour ces dates'
+          : undefined;
+
   return (
-    <form
-      className="flex flex-col gap-5"
-      // FIN-102 — nécessaire depuis l'ajout du champ "Nombre d'occupants"
-      // (required) à l'étape 2 : ce champ reste monté (seulement masqué en
-      // CSS, comme le reste des sections par étape) tant que l'étape 1 est
-      // active, et la validation HTML5 native du navigateur bloquerait
-      // sinon toute soumission du formulaire (y compris "Continuer" à
-      // l'étape 1) tant qu'il est vide — même précédent que
-      // WalkinCheckinDialog, qui pose déjà `noValidate` pour cette raison.
-      noValidate
+    <FormModal
+      open
+      onOpenChange={(next) => !next && onClose()}
+      title={
+        <span ref={headingRef} tabIndex={-1} className="outline-none">
+          Check-in — étape {step} sur 3
+        </span>
+      }
+      size="2xl"
       onSubmit={(event) => {
         event.preventDefault();
         if (step < 3) {
@@ -229,13 +233,44 @@ function ReservationCheckinForm({
           onConfirm(nombreOccupantsNum);
         }
       }}
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            disabled={submitting}
+          >
+            Annuler
+          </Button>
+          {step > 1 && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setStep((step - 1) as 1 | 2)}
+              disabled={submitting}
+            >
+              Précédent
+            </Button>
+          )}
+          {step < 3 ? (
+            <Button type="button" onClick={nextStep}>
+              Continuer
+            </Button>
+          ) : (
+            <Button
+              type="submit"
+              disabled={!canConfirm}
+              disabledReason={
+                !submitting && !canConfirm ? confirmDisabledReason : undefined
+              }
+            >
+              {submitting ? 'Check-in…' : 'Confirmer le check-in'}
+            </Button>
+          )}
+        </>
+      }
     >
-      <DialogHeader>
-        <DialogTitle ref={headingRef} tabIndex={-1}>
-          Check-in — étape {step} sur 3
-        </DialogTitle>
-      </DialogHeader>
-
       <nav aria-label="Étapes du check-in" className="grid grid-cols-3 gap-2">
         {['Client et alertes', 'Réservation et chambre', 'Confirmation'].map(
           (label, index) => {
@@ -326,7 +361,7 @@ function ReservationCheckinForm({
             max={capacite}
             value={nombreOccupants}
             onChange={(event) => setNombreOccupants(event.target.value)}
-            required
+            required={step === 2}
           />
           {nombreOccupants !== '' && !occupantsValid && (
             <p className="text-destructive text-xs">
@@ -402,35 +437,7 @@ function ReservationCheckinForm({
         </div>
         {error && <AlertMessage variant="danger">{error}</AlertMessage>}
       </section>
-
-      <DialogFooter className="flex-col-reverse gap-2 sm:flex-row">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onClose}
-          disabled={submitting}
-        >
-          Annuler
-        </Button>
-        {step > 1 && (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setStep((step - 1) as 1 | 2)}
-            disabled={submitting}
-          >
-            Précédent
-          </Button>
-        )}
-        <Button type="submit" disabled={step === 3 ? !canConfirm : false}>
-          {step < 3
-            ? 'Continuer'
-            : submitting
-              ? 'Check-in…'
-              : 'Confirmer le check-in'}
-        </Button>
-      </DialogFooter>
-    </form>
+    </FormModal>
   );
 }
 

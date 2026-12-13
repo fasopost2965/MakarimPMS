@@ -25,7 +25,7 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        'bg-card flex flex-col items-center gap-3 rounded-lg border px-6 py-12 text-center',
+        'bg-card flex flex-col items-center gap-3 rounded-lg px-6 py-12 text-center shadow-[var(--shadow-border)]',
         className,
       )}
     >
@@ -34,9 +34,9 @@ export function EmptyState({
           {icon}
         </span>
       )}
-      <p className="text-sm font-bold">{title}</p>
+      <p className="text-sm font-bold text-balance">{title}</p>
       {description && (
-        <p className="text-muted-foreground max-w-[280px] text-xs">
+        <p className="text-muted-foreground max-w-[280px] text-xs text-pretty">
           {description}
         </p>
       )}

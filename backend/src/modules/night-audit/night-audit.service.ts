@@ -650,6 +650,7 @@ export class NightAuditService {
       warningsAcknowledged,
       blockersOpen,
       folioCharges,
+      folioDownwardAdjustments,
       restaurantCharges,
       taxes,
       payments,
@@ -702,6 +703,14 @@ export class NightAuditService {
               TypeLigneFolio.AJUSTEMENT_HAUSSE,
             ],
           },
+        },
+        _sum: { montant: true },
+      }),
+      this.prisma.folioLine.aggregate({
+        where: {
+          createdAt: { gte: start, lt: end },
+          annulee: false,
+          type: TypeLigneFolio.AJUSTEMENT_BAISSE,
         },
         _sum: { montant: true },
       }),
@@ -782,9 +791,9 @@ export class NightAuditService {
         blockersOpen,
       },
       finance: {
-        folioCharges: (
-          folioCharges._sum.montant ?? new Prisma.Decimal(0)
-        ).toString(),
+        folioCharges: (folioCharges._sum.montant ?? new Prisma.Decimal(0))
+          .sub(folioDownwardAdjustments._sum.montant ?? new Prisma.Decimal(0))
+          .toString(),
         payments: (payments._sum.montant ?? new Prisma.Decimal(0)).toString(),
         invoicesIssued,
         creditNotes,

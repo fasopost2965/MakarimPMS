@@ -34,9 +34,12 @@ export class CreatePublicReservationDto {
   @ValidateIf(
     (o: CreatePublicReservationDto) =>
       o.nombreOccupants !== undefined ||
-      ([FormuleHebergement.HALF_BOARD, FormuleHebergement.FULL_BOARD] as FormuleHebergement[]).includes(
-        o.formule as FormuleHebergement,
-      ),
+      (
+        [
+          FormuleHebergement.HALF_BOARD,
+          FormuleHebergement.FULL_BOARD,
+        ] as FormuleHebergement[]
+      ).includes(o.formule as FormuleHebergement),
   )
   @IsNotEmpty({
     message:

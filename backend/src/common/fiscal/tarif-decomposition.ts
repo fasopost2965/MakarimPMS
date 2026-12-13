@@ -61,6 +61,9 @@ export function decomposerTarifPublicTTC(params: {
   tarifPublicTTC: Prisma.Decimal;
   nuits: number;
   occupants: number;
+  // Lot B1 (DGI Maroc) — nombre d'adultes assujettis à TPT + TS (enfants < 12 ans
+  // exonérés). Optionnel : retombe sur `occupants` pour rétrocompatibilité totale.
+  adultesTaxables?: number;
   formule: FormuleHebergement;
   roomType: RoomTypeFormulePricingLike;
   taxesApplicables: TaxeApplicableLike[];
@@ -69,10 +72,12 @@ export function decomposerTarifPublicTTC(params: {
     tarifPublicTTC,
     nuits,
     occupants,
+    adultesTaxables,
     formule,
     roomType,
     taxesApplicables,
   } = params;
+  const nbAdultesTaxables = adultesTaxables ?? occupants;
 
   // Prestation standard incluse (petit-déjeuner/demi-pension/pension
   // complète) — ROOM_ONLY n'ajoute jamais rien (même garde que
@@ -82,21 +87,17 @@ export function decomposerTarifPublicTTC(params: {
       ? new Prisma.Decimal(0)
       : calculateFormuleTotal(formule, roomType, nuits, occupants);
 
-  // Taxes statutaires : chaque taxe MONTANT_FIXE (seul mode réellement
-  // configuré aujourd'hui, cf. seed.ts — TAXE_SEJOUR) est indépendante du
-  // résiduel HEBERGEMENT (nuits × occupants × taux), donc jamais circulaire.
-  // Une taxe POURCENTAGE hypothétique (aucune ne passe le filtre
-  // `applicableParDefaut`/exclusion TVA_HEBERGEMENT/TVA_ANNEXE aujourd'hui,
-  // voir BillingService.generateInvoice) serait calculée ici sur le résiduel
-  // encore disponible après la formule incluse et les taxes déjà traitées
-  // dans cette boucle (ordre du tableau `taxesApplicables`) — décision de
-  // cadrage documentée pour rester cohérente avec l'invariant final, jamais
-  // exercée en pratique faute de configuration réelle (point 10 de la
-  // mission FIN-102, aucun taux TPT codé en dur).
+  // Taxes statutaires : chaque taxe MONTANT_FIXE (TS = 3.00 MAD, TPT = 1.30 MAD,
+  // soit 4.30 MAD/adulte/nuit) s'applique exclusivement aux adultes taxables.
   const taxesStatutaires: TaxeStatutaireDecomposee[] = [];
   let baseRestante = tarifPublicTTC.sub(formuleIncluse);
   for (const tax of taxesApplicables) {
-    const montant = computeTaxLineAmount(tax, nuits, occupants, baseRestante);
+    const montant = computeTaxLineAmount(
+      tax,
+      nuits,
+      nbAdultesTaxables,
+      baseRestante,
+    );
     taxesStatutaires.push({
       taxRateConfigId: tax.id,
       type: tax.type,

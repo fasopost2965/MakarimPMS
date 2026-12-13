@@ -31,11 +31,13 @@ export function SectionHeader({
       )}
     >
       <div className="min-w-0">
-        <Tag id={id} className="text-[15px] leading-5 font-bold">
+        <Tag id={id} className="text-[15px] leading-5 font-bold text-balance">
           {title}
         </Tag>
         {description && (
-          <p className="text-muted-foreground mt-0.5 text-xs">{description}</p>
+          <p className="text-muted-foreground mt-0.5 text-xs text-pretty">
+            {description}
+          </p>
         )}
       </div>
       {action && <div className="shrink-0">{action}</div>}

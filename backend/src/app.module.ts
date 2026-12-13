@@ -32,6 +32,7 @@ import { ChannelManagerModule } from './modules/channel-manager/channel-manager.
 import { RestaurantModule } from './modules/restaurant/restaurant.module';
 import { PurchaseOrdersModule } from './modules/purchase-orders/purchase-orders.module';
 import { NightAuditModule } from './modules/night-audit/night-audit.module';
+import { GroupsModule } from './modules/groups/groups.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { PermissionsGuard } from './common/guards/permissions.guard';
 import { CsrfGuard } from './common/guards/csrf.guard';
@@ -56,6 +57,8 @@ import { CsrfGuard } from './common/guards/csrf.guard';
         redact: {
           paths: [
             'req.headers.authorization',
+            'req.headers.cookie',
+            'res.headers["set-cookie"]',
             'req.body.motDePasse',
             'req.body.nouveauMotDePasse',
             'req.body.refreshToken',
@@ -84,9 +87,11 @@ import { CsrfGuard } from './common/guards/csrf.guard';
     RoomsModule,
     ParametersModule,
     ReservationsModule,
+    // Ordre significatif : BillingModule doit précéder StayModule afin que
+    // GET /stays/facturables soit enregistré avant GET /stays/:id (ParseIntPipe).
+    BillingModule,
     StayModule,
     HousekeepingModule,
-    BillingModule,
     PaymentsModule,
     DashboardModule,
     MaintenanceModule,
@@ -104,6 +109,7 @@ import { CsrfGuard } from './common/guards/csrf.guard';
     RestaurantModule,
     PurchaseOrdersModule,
     NightAuditModule,
+    GroupsModule,
   ],
   controllers: [AppController],
   providers: [

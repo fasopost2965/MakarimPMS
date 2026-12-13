@@ -215,7 +215,7 @@ export class NotificationsService {
           canal: dto.canal,
           sujet: dto.sujet ?? null,
         },
-        motif: dto.motif,
+        motif: dto.motif?.trim() || "Création d'un modèle de notification",
       });
 
       return created;
@@ -268,7 +268,7 @@ export class NotificationsService {
         targetId: id,
         oldValue,
         newValue,
-        motif: dto.motif,
+        motif: dto.motif?.trim() || 'Mise à jour du modèle de notification',
       });
 
       return updated;

@@ -7,6 +7,6 @@ import { IsNotEmpty, IsString, MinLength } from 'class-validator';
 export class CreateCreditNoteDto {
   @IsString()
   @IsNotEmpty()
-  @MinLength(10)
+  @MinLength(3)
   motif: string;
 }

@@ -35,7 +35,7 @@ export interface HousekeepingTask {
   room: {
     id: number;
     numero: string;
-    etage: number;
+    etage: number | null;
     statut: StatutChambre;
     roomTypeId: number;
   };

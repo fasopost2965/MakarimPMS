@@ -76,7 +76,7 @@ test('Réservations Modern Operations — Liste, Planning, wizard, panneau et ag
     page
       .getByRole('dialog')
       .getByRole('button', { name: 'Annuler la réservation' }),
-  ).not.toBeVisible();
+  ).toBeVisible();
   await page.keyboard.press('Escape');
 
   // Planning conserve la même réservation (chambres × jours, mécanique de

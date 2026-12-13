@@ -13,4 +13,18 @@ export class CheckinFromReservationDto {
   @IsInt()
   @Min(1)
   nombreOccupants?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  nbAdultes?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  nbEnfants?: number;
+
+  @IsOptional()
+  @IsInt()
+  companyId?: number;
 }

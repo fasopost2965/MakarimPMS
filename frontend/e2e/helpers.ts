@@ -109,7 +109,7 @@ export async function makeRoomNeedsCleaning(
     .slice(0, 10);
 
   await gotoTab(page, 'checkin');
-  await page.getByRole('button', { name: '+ Check-in walk-in' }).click();
+  await page.getByRole('button', { name: 'Check-in walk-in' }).click();
   await page.locator('#guest-nom').fill(guest.nom);
   await page.locator('#guest-prenom').fill(guest.prenom);
   await page.getByRole('button', { name: 'Continuer' }).click();
@@ -142,7 +142,7 @@ export async function makeRoomNeedsCleaning(
   await page.getByRole('tab', { name: 'Détails' }).click();
   await page.getByRole('button', { name: 'Check-out', exact: true }).click();
   await expect(page.getByText('Check-out effectué')).toBeVisible();
-  await page.getByRole('button', { name: 'Fermer' }).click();
+  await page.getByRole('button', { name: 'Fermer', exact: true }).click();
 }
 
 // DESIGN-008 — mis à jour pour le nouvel écran Housekeeping (switch
@@ -168,7 +168,8 @@ export async function completeHousekeepingTaskForRoom(
   if (await createButton.isVisible()) {
     await createButton.click();
     await page
-      .getByLabel('Motif (minimum 10 caractères)')
+      .getByRole('dialog')
+      .getByLabel(/Motif/i)
       .fill(`Création E2E chambre ${roomNumber}`);
     await page.getByRole('button', { name: 'Créer la tâche' }).click();
   }
@@ -184,9 +185,10 @@ export async function completeHousekeepingTaskForRoom(
   await page.getByRole('button', { name: 'Terminer' }).click();
   await page.getByRole('button', { name: 'Valider' }).click();
   await page
-    .getByLabel('Motif (minimum 10 caractères)')
+    .getByRole('dialog')
+    .getByLabel(/Motif/i)
     .fill(`Validation E2E chambre ${roomNumber}`);
-  await page.getByRole('button', { name: 'Valider' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Valider' }).click();
 
   await page.getByRole('tab', { name: 'Chambres' }).click();
   await expect(page.getByText('Libre & propre').first()).toBeVisible();

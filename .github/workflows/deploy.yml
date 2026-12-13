@@ -13,13 +13,13 @@ name: Deploy
 #                   compte dédié relève d'un chantier de durcissement séparé)
 #   VPS_SSH_KEY   : clé privée SSH dédiée au déploiement (paire générée pour ce seul usage)
 #   VPS_SSH_PORT  : optionnel, 22 par défaut
-# Prérequis sur le VPS (une fois, hors pipeline) : dépôt cloné dans /opt/makarimpms,
+# Prérequis sur le VPS (une fois, hors pipeline) : dépôt cloné dans /opt/MakarimPMS,
 # docker-compose.yml + docker-compose.prod.yml présents, fichier .env réel (voir
 # OPERATIONS_RUNBOOK.md §1.2) à côté, MySQL/Redis déjà démarrés au moins une fois.
 on:
   # Désactivé en bêta : plus aucun déploiement automatique après CI sur main.
-  # workflow_dispatch seul ; le job build-and-push est alors ignoré (il exige
-  # workflow_run). Réactiver après validation de la checklist go-live (J2).
+  # Déclenchement manuel uniquement via workflow_dispatch ; réactiver
+  # workflow_run après validation de la checklist go-live (J2).
   workflow_dispatch:
 
 concurrency:
@@ -28,7 +28,7 @@ concurrency:
 
 jobs:
   build-and-push:
-    if: github.event.workflow_run.conclusion == 'success'
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -38,11 +38,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Déterminer le tag d'image
         id: tag
-        run: echo "sha_tag=sha-${{ github.event.workflow_run.head_sha }}" >> "$GITHUB_OUTPUT"
+        run: echo "sha_tag=sha-${{ github.event.workflow_run.head_sha || github.sha }}" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
 
@@ -105,10 +105,10 @@ jobs:
           port: ${{ secrets.VPS_SSH_PORT || 22 }}
           script: |
             set -eu
-            cd /opt/makarimpms
-            state_dir=/opt/makarimpms/.deploy-state
+            cd /opt/MakarimPMS
+            state_dir=/opt/MakarimPMS/.deploy-state
             state_file="$state_dir/${{ github.run_id }}-${{ github.run_attempt }}-${{ needs.build-and-push.outputs.sha_tag }}.state"
-            lock_file=/opt/makarimpms/.deploy.lock
+            lock_file=/opt/MakarimPMS/.deploy.lock
             mkdir -p "$state_dir"
             exec 9>"$lock_file"
             if ! flock -n 9; then
@@ -171,10 +171,10 @@ jobs:
           port: ${{ secrets.VPS_SSH_PORT || 22 }}
           script: |
             set -eu
-            cd /opt/makarimpms
-            state_dir=/opt/makarimpms/.deploy-state
+            cd /opt/MakarimPMS
+            state_dir=/opt/MakarimPMS/.deploy-state
             state_file="$state_dir/${{ github.run_id }}-${{ github.run_attempt }}-${{ needs.build-and-push.outputs.sha_tag }}.state"
-            lock_file=/opt/makarimpms/.deploy.lock
+            lock_file=/opt/MakarimPMS/.deploy.lock
             mkdir -p "$state_dir"
             exec 9>"$lock_file"
             if ! flock -n 9; then
@@ -239,11 +239,11 @@ jobs:
           port: ${{ secrets.VPS_SSH_PORT || 22 }}
           script: |
             set -eu
-            cd /opt/makarimpms
-            state_dir=/opt/makarimpms/.deploy-state
+            cd /opt/MakarimPMS
+            state_dir=/opt/MakarimPMS/.deploy-state
             state_file="$state_dir/${{ github.run_id }}-${{ github.run_attempt }}-${{ needs.build-and-push.outputs.sha_tag }}.state"
             rollback_safe_file="$state_file.rollback-safe"
-            lock_file=/opt/makarimpms/.deploy.lock
+            lock_file=/opt/MakarimPMS/.deploy.lock
 
             read_phase() {
               [ -f "$state_file" ] || return 1
@@ -357,11 +357,11 @@ jobs:
           port: ${{ secrets.VPS_SSH_PORT || 22 }}
           script: |
             set -eu
-            cd /opt/makarimpms
-            state_dir=/opt/makarimpms/.deploy-state
+            cd /opt/MakarimPMS
+            state_dir=/opt/MakarimPMS/.deploy-state
             state_file="$state_dir/${{ github.run_id }}-${{ github.run_attempt }}-${{ needs.build-and-push.outputs.sha_tag }}.state"
             rollback_safe_file="$state_file.rollback-safe"
-            lock_file=/opt/makarimpms/.deploy.lock
+            lock_file=/opt/MakarimPMS/.deploy.lock
 
             read_phase() {
               [ -f "$state_file" ] || return 1
@@ -453,11 +453,11 @@ jobs:
           port: ${{ secrets.VPS_SSH_PORT || 22 }}
           script: |
             set -eu
-            cd /opt/makarimpms
-            state_dir=/opt/makarimpms/.deploy-state
+            cd /opt/MakarimPMS
+            state_dir=/opt/MakarimPMS/.deploy-state
             state_file="$state_dir/${{ github.run_id }}-${{ github.run_attempt }}-${{ needs.build-and-push.outputs.sha_tag }}.state"
             rollback_safe_file="$state_file.rollback-safe"
-            lock_file=/opt/makarimpms/.deploy.lock
+            lock_file=/opt/MakarimPMS/.deploy.lock
 
             read_phase() {
               [ -f "$state_file" ] || return 1
@@ -562,7 +562,7 @@ jobs:
 
   deployment-result:
     needs: [build-and-push, prepare-deploy-state-1, prepare-deploy-state-2, deploy-attempt-1, deploy-attempt-2, rollback, promote-stable]
-    if: ${{ always() && github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ always() && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success') }}
     runs-on: ubuntu-latest
     steps:
       - name: Conclure explicitement le déploiement
