@@ -208,13 +208,16 @@ describe('Reporting — ventilation fiscale et rapport de police (e2e)', () => {
       // FolioLine avant de calculer le total — on lit son montant réel
       // plutôt que de le recalculer en dur ici, pour ne pas dupliquer la
       // règle métier (montant fixe × nuits × capacité) dans le test.
-      const ligneTaxeSejour = await prisma.folioLine.findFirstOrThrow({
-        where: { folioId, type: 'TAXE_SEJOUR' },
+      const lignesTaxes = await prisma.folioLine.findMany({
+        where: { folioId, type: 'TAXE_SEJOUR', annulee: false },
       });
+      const totalTaxes = lignesTaxes.reduce(
+        (acc, l) => acc + l.montant.toNumber(),
+        0,
+      );
       // FIN-101B (ADR-008) : montantTotal = somme des charges TTC actives,
       // aucune TVA n'est plus ajoutée par-dessus (calculateInvoiceTotal).
-      const ttcAttendu =
-        montantHebergement + 100 + ligneTaxeSejour.montant.toNumber();
+      const ttcAttendu = montantHebergement + 100 + totalTaxes;
       expect(Number(invoiceBody.montantTotal)).toBeCloseTo(ttcAttendu, 2);
     });
   });

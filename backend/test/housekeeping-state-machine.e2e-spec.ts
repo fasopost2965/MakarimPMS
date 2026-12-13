@@ -180,11 +180,20 @@ describe('Housekeeping — machine à états complète (e2e)', () => {
     expect(persistedStay.statut).toBe('CHECKOUT');
     // Lot A (ADR-001) — seules les nuits restantes (>= date métier courante)
     // sont libérées au check-out ; les nuits passées restent pour l'historique.
-    const todayUtc = new Date();
-    todayUtc.setUTCHours(0, 0, 0, 0);
+    const openBusinessDay = await prisma.businessDay.findFirst({
+      where: { status: 'OPEN' },
+      orderBy: { date: 'desc' },
+    });
+    const businessDate = openBusinessDay
+      ? openBusinessDay.date
+      : (() => {
+          const d = new Date();
+          d.setUTCHours(0, 0, 0, 0);
+          return d;
+        })();
     expect(
       await prisma.roomNight.count({
-        where: { stayId, date: { gte: todayUtc } },
+        where: { stayId, date: { gte: businessDate } },
       }),
     ).toBe(0);
     expect(
