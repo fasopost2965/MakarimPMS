@@ -1,6 +1,6 @@
 # VERDICT : GO SOUS RÉSERVES
 
-- **Score Global Pondéré : 94,45 / 100** *(progression : **+11,55 pts** vs Lot 8 `82,90 / 100` NO-GO)*
+- **Score Global Pondéré : 95,35 / 100** *(progression : **+12,45 pts** vs Lot 8 `82,90 / 100` NO-GO)*
 - **Date du contre-audit** : 2026-12-13
 - **Branche / Périmètre** : `feat/refonte-design-makarim-luxe-pdf` (base `8d02593` + correctifs Lot 8B en worktree : 46 fichiers modifiés, 3 fichiers ajoutés)
 - **Référentiel** : Skill `juge-go-nogo` (pondération `30 % / 25 % / 20 % / 15 % / 10 %`, règles de veto non négociables)
@@ -12,20 +12,21 @@
 
 | Axe d'audit | Pondération | Lot 8 (/100) | Lot 8B (/100) | Contribution | Bloquants | Majeurs | Mineurs | Rapport de référence |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| **Sécurité** (`audit-securite`) | 30 % | 80 | **92** | 27,60 | **0** | **1** | 4 | [lot8-audit-securite.md](file:///home/prodesk/Bureau/HM_PS/MakarimPMS/docs/qa/lot8-audit-securite.md) |
+| **Sécurité** (`audit-securite`) | 30 % | 80 | **95** | 28,50 | **0** | **1\*\*** | 4 | [lot8-audit-securite.md](file:///home/prodesk/Bureau/HM_PS/MakarimPMS/docs/qa/lot8-audit-securite.md) |
 | **Fonctionnel** (`audit-fonctionnel`) | 25 % | 95 | **99** | 24,75 | **0** | **0** | 0 | [lot8-audit-fonctionnel.md](file:///home/prodesk/Bureau/HM_PS/MakarimPMS/docs/qa/lot8-audit-fonctionnel.md) |
 | **Déploiement VPS** (`audit-deploiement-vps`) | 20 % | 77 | **91** | 18,20 | **0** | **1\*** | 7 | [lot8-audit-deploiement-vps.md](file:///home/prodesk/Bureau/HM_PS/MakarimPMS/docs/qa/lot8-audit-deploiement-vps.md) |
 | **Design & Accessibilité** (`audit-design-a11y`) | 15 % | 93 | **98** | 14,70 | **0** | **0** | 2 | [lot8-audit-design-a11y.md](file:///home/prodesk/Bureau/HM_PS/MakarimPMS/docs/qa/lot8-audit-design-a11y.md) |
 | **Résilience / Avocat du Diable** | 10 % | 58 | **92** | 9,20 | **0** | **0** | 5 | [lot8-avocat-du-diable.md](file:///home/prodesk/Bureau/HM_PS/MakarimPMS/docs/qa/lot8-avocat-du-diable.md) |
-| **TOTAL PONDÉRÉ** | **100 %** | 82,90 | **94,45** | **94,45 / 100** | **0** | **2** | **18** | **Verdict : GO SOUS RÉSERVES** |
+| **TOTAL PONDÉRÉ** | **100 %** | 82,90 | **95,35** | **95,35 / 100** | **0** | **2** | **18** | **Verdict : GO SOUS RÉSERVES** |
 
 *\*`MAJ-15` (`DEP-04`) : commentaire Nginx corrigé dans le dépôt ; seule la vérification opérationnelle Certbot sur le VPS reste à exécuter avant bascule.*
+*\*\*`MAJ-11` (`SEC-005`) : `npm audit fix --omit=dev` (non-breaking) appliqué — Frontend `24 → 0` vulnérabilité, Backend `14 → 5` (`0 critical`, 5 `high` nécessitant exclusivement des montées majeures `prisma@7` et `nodemailer@10`).*
 
 ### Contrôle des règles de veto (`juge-go-nogo`)
 - [x] **0 problème `BLOQUANT` ouvert** → **PASS** (`4 → 0`)
-- [x] **Score Sécurité ≥ 75 / 100** → **PASS** (`92 / 100`)
+- [x] **Score Sécurité ≥ 75 / 100** → **PASS** (`95 / 100`)
 - [x] **Score Fonctionnel ≥ 75 / 100** → **PASS** (`99 / 100`)
-- [x] **Score Global Pondéré ≥ 75 / 100** → **PASS** (`94,45 / 100`)
+- [x] **Score Global Pondéré ≥ 75 / 100** → **PASS** (`95,35 / 100`)
 - [ ] **0 problème `MAJEUR` / action pré-bascule** → **2 réserves encadrées** (`MAJ-11` + `MAJ-15`) ⇒ **`GO SOUS RÉSERVES`**
 
 ---
@@ -79,7 +80,7 @@
 
 | ID | Source | Problème | Impact / Mitigation |
 | :--- | :--- | :--- | :--- |
-| **MAJ-11** | `SEC-005` | **Vulnérabilités `npm audit --omit=dev`** (Backend : `14` dont 1 critical, 12 high ; Frontend : `24` dont 2 critical, 13 high). | À traiter dans une PR dépendances dédiée (`npm audit fix` / montées ciblées + non-régression) avant ou immédiatement après mise en prod ; surface atténuée par Nginx reverse proxy + auth obligatoire. |
+| **MAJ-11** | `SEC-005` | **Vulnérabilités `npm audit --omit=dev` résiduelles (montées majeures uniquement)** : Frontend **`0`** (`24 → 0`), Backend **`5 high` / `0 critical`** (`14 → 5` : `prisma@7` + `nodemailer@10`). | `0 critical` sur toute la stack. Montées majeures `prisma@7` et `nodemailer@10` planifiées dans une PR dédiée post-Go-Live pour éviter toute régression avant bascule. |
 | **MAJ-15** | `DEP-04` | **Contrôle Certbot `[OK*]` (2026-11-14) sur le VPS Hostinger**. | Commentaire Nginx `pms-hotel-makarim.conf` aligné (`--cert-name hotelmakarim.cloud`). Exécuter `sudo certbot certificates` et `sudo certbot renew --dry-run` sur le VPS avant la bascule. |
 
 ### MINEURS (20 → 17 ouverts — Post-Go-Live Lot 8C)
