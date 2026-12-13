@@ -54,7 +54,7 @@ test('check-in walk-in, check-out bloqué sur solde impayé, débloqué après p
   await page.getByRole('tab', { name: 'Détails' }).click();
   await page.getByRole('button', { name: 'Check-out', exact: true }).click();
   await expect(page.getByText('Check-out effectué')).toBeVisible();
-  await page.getByRole('button', { name: 'Fermer' }).click();
+  await page.getByRole('button', { name: 'Fermer', exact: true }).click();
 
   // La remise en état passe désormais exclusivement par HousekeepingTask.
   await completeHousekeepingTaskForRoom(page, '303');
