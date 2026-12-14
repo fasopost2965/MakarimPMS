@@ -6,7 +6,7 @@ import {
   useMemo,
   useState,
 } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
   AlertTriangle,
@@ -29,6 +29,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { Tab } from '@/App';
+import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
@@ -543,19 +544,27 @@ export function DashboardPage({
           aria-selected={dashboardView === 'cockpit'}
           onClick={() => setDashboardView('cockpit')}
           className={cn(
-            'inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C29B59]',
+            'relative inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C29B59]',
             dashboardView === 'cockpit'
-              ? 'border-[#1E2D6B] bg-[#1E2D6B] text-white shadow-xs'
+              ? 'border-transparent text-white'
               : 'border-[#E6E0D4] bg-white text-[#535C6E] hover:border-[#C29B59]/60 hover:bg-[#FAF8F4] hover:text-[#141C2F]',
           )}
         >
+          {dashboardView === 'cockpit' && (
+            <motion.span
+              layoutId="dashboard-view-pill"
+              aria-hidden="true"
+              transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+              className="pointer-events-none absolute -inset-px rounded-xl bg-[#1E2D6B] shadow-xs"
+            />
+          )}
           <LayoutDashboard
             className={cn(
-              'size-4',
+              'relative z-10 size-4',
               dashboardView === 'cockpit' ? 'text-[#E6D2A8]' : 'text-[#1E2D6B]',
             )}
           />
-          Cockpit Exploitation
+          <span className="relative z-10">Cockpit Exploitation</span>
         </button>
 
         {canReadAgenda && (
@@ -565,21 +574,29 @@ export function DashboardPage({
             aria-selected={dashboardView === 'agenda'}
             onClick={() => setDashboardView('agenda')}
             className={cn(
-              'inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C29B59]',
+              'relative inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C29B59]',
               dashboardView === 'agenda'
-                ? 'border-[#1E2D6B] bg-[#1E2D6B] text-white shadow-xs'
+                ? 'border-transparent text-white'
                 : 'border-[#E6E0D4] bg-white text-[#535C6E] hover:border-[#C29B59]/60 hover:bg-[#FAF8F4] hover:text-[#141C2F]',
             )}
           >
+            {dashboardView === 'agenda' && (
+              <motion.span
+                layoutId="dashboard-view-pill"
+                aria-hidden="true"
+                transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                className="pointer-events-none absolute -inset-px rounded-xl bg-[#1E2D6B] shadow-xs"
+              />
+            )}
             <CalendarDays
               className={cn(
-                'size-4',
+                'relative z-10 size-4',
                 dashboardView === 'agenda'
                   ? 'text-[#E6D2A8]'
                   : 'text-[#1E2D6B]',
               )}
             />
-            Agenda Réception
+            <span className="relative z-10">Agenda Réception</span>
           </button>
         )}
 
@@ -590,23 +607,31 @@ export function DashboardPage({
             aria-selected={dashboardView === 'rooms'}
             onClick={() => setDashboardView('rooms')}
             className={cn(
-              'inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C29B59]',
+              'relative inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C29B59]',
               dashboardView === 'rooms'
-                ? 'border-[#1E2D6B] bg-[#1E2D6B] text-white shadow-xs'
+                ? 'border-transparent text-white'
                 : 'border-[#E6E0D4] bg-white text-[#535C6E] hover:border-[#C29B59]/60 hover:bg-[#FAF8F4] hover:text-[#141C2F]',
             )}
           >
+            {dashboardView === 'rooms' && (
+              <motion.span
+                layoutId="dashboard-view-pill"
+                aria-hidden="true"
+                transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                className="pointer-events-none absolute -inset-px rounded-xl bg-[#1E2D6B] shadow-xs"
+              />
+            )}
             <Building2
               className={cn(
-                'size-4',
+                'relative z-10 size-4',
                 dashboardView === 'rooms' ? 'text-[#E6D2A8]' : 'text-[#1E2D6B]',
               )}
             />
-            Plan par étage
+            <span className="relative z-10">Plan par étage</span>
             {rooms && rooms.length > 0 && (
               <span
                 className={cn(
-                  'rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums',
+                  'relative z-10 rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums',
                   dashboardView === 'rooms'
                     ? 'bg-white/15 text-[#E6D2A8]'
                     : 'bg-[#F4F0E8] text-[#1E2D6B]',
@@ -619,515 +644,549 @@ export function DashboardPage({
         )}
       </div>
 
-      {dashboardView === 'cockpit' ? (
-        <>
-          {/* 4 KPI Palace 5* */}
-          {loading && (
-            <div
-              aria-label="Chargement des indicateurs"
-              className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
-            >
-              {Array.from({ length: 4 }, (_, index) => (
-                <KpiCardSkeleton key={index} className="border-[#E6E0D4]" />
-              ))}
-            </div>
-          )}
-
-          {error && !loading && (
-            <ErrorState
-              title="Impossible de charger les indicateurs"
-              description={error}
-              onRetry={() => void refetch()}
-            />
-          )}
-
-          {resume && !loading && (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <motion.div
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                whileHover={{ y: -4 }}
-                whileTap={{ scale: 0.99 }}
-                transition={{
-                  duration: 0.4,
-                  delay: 0,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
-              >
-                <KpiCard
-                  label="Taux d'occupation"
-                  value={`${resume.tauxOccupation}%`}
-                  progress={resume.tauxOccupation}
-                  hint={`${resume.chambresOccupees} / ${resume.totalChambres} chambres occupées · maintenance incluse`}
-                  icon={BedDouble}
-                  tone="primary"
-                  className="h-full border-[#E6E0D4] transition-shadow hover:border-[#C29B59]/70 hover:shadow-md"
-                  onClick={
-                    canReadRooms ? () => setDashboardView('rooms') : undefined
-                  }
-                />
-              </motion.div>
-              <motion.div
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                whileHover={{ y: -4 }}
-                whileTap={{ scale: 0.99 }}
-                transition={{
-                  duration: 0.4,
-                  delay: 0.07,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
-              >
-                <KpiCard
-                  label="Arrivées du jour"
-                  value={String(resume.arriveesAujourdhui)}
-                  hint={
-                    resume.arriveesAujourdhui > 0
-                      ? 'Check-in attendus aujourd’hui'
-                      : 'Aucune arrivée prévue'
-                  }
-                  icon={LogIn}
-                  tone={resume.arriveesAujourdhui > 0 ? 'success' : 'neutral'}
-                  className="h-full border-[#E6E0D4] transition-shadow hover:border-[#C29B59]/70 hover:shadow-md"
-                  onClick={
-                    can('checkin:read') ? () => navigate('checkin') : undefined
-                  }
-                />
-              </motion.div>
-              <motion.div
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                whileHover={{ y: -4 }}
-                whileTap={{ scale: 0.99 }}
-                transition={{
-                  duration: 0.4,
-                  delay: 0.14,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
-              >
-                <KpiCard
-                  label="Départs du jour"
-                  value={String(resume.departsAujourdhui)}
-                  hint={
-                    resume.departsAujourdhui > 0
-                      ? 'Check-out à clôturer'
-                      : 'Aucun départ prévu'
-                  }
-                  icon={LogOut}
-                  tone={resume.departsAujourdhui > 0 ? 'warning' : 'neutral'}
-                  className="h-full border-[#E6E0D4] transition-shadow hover:border-[#C29B59]/70 hover:shadow-md"
-                  onClick={
-                    can('checkin:read') ? () => navigate('checkin') : undefined
-                  }
-                />
-              </motion.div>
-              <motion.div
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                whileHover={{ y: -4 }}
-                whileTap={{ scale: 0.99 }}
-                transition={{
-                  duration: 0.4,
-                  delay: 0.21,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
-              >
-                <KpiCard
-                  label="Encaissé aujourd'hui"
-                  value={
-                    <MoneyDisplay
-                      value={resume.encaisseAujourdhui}
-                      className="font-mono text-2xl font-semibold whitespace-nowrap text-[#141C2F] tabular-nums"
-                    />
-                  }
-                  hint={`${resume.chambresANettoyer} chambre${resume.chambresANettoyer > 1 ? 's' : ''} à nettoyer`}
-                  icon={Banknote}
-                  tone="neutral"
-                  className="h-full border-[#E6E0D4] transition-shadow hover:border-[#C29B59]/70 hover:shadow-md"
-                  onClick={
-                    can('billing:read') ? () => navigate('billing') : undefined
-                  }
-                />
-              </motion.div>
-            </div>
-          )}
-
-          {/* Priorités immédiates du jour + Mouvements du jour (Arrivées / Départs / À traiter) */}
-          <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[1.25fr_1fr]">
-            <section
-              aria-labelledby="dashboard-priority-actions"
-              className="rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[var(--shadow-card)]"
-            >
-              <div className="flex items-center justify-between gap-2 pb-3">
-                <div>
-                  <h2
-                    id="dashboard-priority-actions"
-                    className="font-serif text-lg font-semibold text-[#141C2F]"
-                  >
-                    Actions prioritaires du jour
-                  </h2>
-                  <p className="text-xs text-[#535C6E]">
-                    Accès direct aux points d&apos;attention opérationnels.
-                  </p>
-                </div>
-                {priorityActions.length > 0 && (
-                  <span className="rounded-full border border-[#E6E0D4] bg-[#FAF8F4] px-2.5 py-0.5 text-xs font-semibold text-[#1E2D6B] tabular-nums">
-                    {priorityActions.length}
-                  </span>
-                )}
-              </div>
-
-              {priorityActions.length === 0 ? (
-                <div className="flex items-center gap-3 rounded-xl border border-[#CBE8DA] bg-[#E8F5EE]/60 px-4 py-3.5 text-sm text-[#154A34]">
-                  <CheckCircle2 className="size-4 shrink-0" />
-                  <span>
-                    Toutes les opérations prioritaires du jour sont sous
-                    contrôle.
-                  </span>
-                </div>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  {priorityActions.map((item) => {
-                    const Icon = item.icon;
-                    const style = PRIORITY_TONE_STYLE[item.tone];
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => navigate(item.tab)}
-                        className="group flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#E6E0D4]/90 bg-[#FAF8F4]/50 px-3.5 py-2.5 text-left transition-all hover:border-[#C29B59]/60 hover:bg-[#FAF8F4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C29B59]"
-                      >
-                        <div className="flex min-w-0 items-center gap-3">
-                          <span
-                            className={cn(
-                              'flex size-8 shrink-0 items-center justify-center rounded-lg',
-                              style.iconBg,
-                            )}
-                          >
-                            <Icon className="size-4" />
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-[#141C2F]">
-                              {item.label}
-                            </p>
-                            <p className="truncate text-xs text-[#535C6E]">
-                              {item.detail}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          {item.count !== undefined && (
-                            <Badge
-                              variant={style.badge}
-                              className="tabular-nums"
-                            >
-                              {item.count}
-                            </Badge>
-                          )}
-                          <ArrowRight className="size-4 text-[#535C6E] transition-transform group-hover:translate-x-0.5 group-hover:text-[#1E2D6B]" />
-                        </div>
-                      </button>
-                    );
-                  })}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={dashboardView}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+          className="flex flex-col gap-5"
+        >
+          {dashboardView === 'cockpit' ? (
+            <>
+              {/* 4 KPI Palace 5* */}
+              {loading && (
+                <div
+                  aria-label="Chargement des indicateurs"
+                  className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+                >
+                  {Array.from({ length: 4 }, (_, index) => (
+                    <KpiCardSkeleton key={index} className="border-[#E6E0D4]" />
+                  ))}
                 </div>
               )}
-            </section>
 
-            {/* Mouvements du jour : Arrivées / Départs / À traiter */}
-            <div className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
-              <div className="flex items-center border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-4 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setOpsTab('today')}
-                  className={cn(
-                    'relative cursor-pointer px-3 pb-3 text-sm font-semibold transition-colors',
-                    opsTab === 'today'
-                      ? 'text-[#1E2D6B] after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[#C29B59]'
-                      : 'text-[#535C6E] hover:text-[#141C2F]',
-                  )}
+              {error && !loading && (
+                <ErrorState
+                  title="Impossible de charger les indicateurs"
+                  description={error}
+                  onRetry={() => void refetch()}
+                />
+              )}
+
+              {resume && !loading && (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                  <motion.div
+                    initial={{ opacity: 0, y: 16 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    whileHover={{ y: -4 }}
+                    whileTap={{ scale: 0.99 }}
+                    transition={{
+                      duration: 0.4,
+                      delay: 0,
+                      ease: [0.22, 1, 0.36, 1],
+                    }}
+                  >
+                    <KpiCard
+                      label="Taux d'occupation"
+                      value={
+                        <AnimatedNumber
+                          value={resume.tauxOccupation}
+                          suffix="%"
+                        />
+                      }
+                      progress={resume.tauxOccupation}
+                      hint={`${resume.chambresOccupees} / ${resume.totalChambres} chambres occupées · maintenance incluse`}
+                      icon={BedDouble}
+                      tone="primary"
+                      className="h-full border-[#E6E0D4] transition-shadow hover:border-[#C29B59]/70 hover:shadow-md"
+                      onClick={
+                        canReadRooms
+                          ? () => setDashboardView('rooms')
+                          : undefined
+                      }
+                    />
+                  </motion.div>
+                  <motion.div
+                    initial={{ opacity: 0, y: 16 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    whileHover={{ y: -4 }}
+                    whileTap={{ scale: 0.99 }}
+                    transition={{
+                      duration: 0.4,
+                      delay: 0.07,
+                      ease: [0.22, 1, 0.36, 1],
+                    }}
+                  >
+                    <KpiCard
+                      label="Arrivées du jour"
+                      value={
+                        <AnimatedNumber value={resume.arriveesAujourdhui} />
+                      }
+                      hint={
+                        resume.arriveesAujourdhui > 0
+                          ? 'Check-in attendus aujourd’hui'
+                          : 'Aucune arrivée prévue'
+                      }
+                      icon={LogIn}
+                      tone={
+                        resume.arriveesAujourdhui > 0 ? 'success' : 'neutral'
+                      }
+                      className="h-full border-[#E6E0D4] transition-shadow hover:border-[#C29B59]/70 hover:shadow-md"
+                      onClick={
+                        can('checkin:read')
+                          ? () => navigate('checkin')
+                          : undefined
+                      }
+                    />
+                  </motion.div>
+                  <motion.div
+                    initial={{ opacity: 0, y: 16 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    whileHover={{ y: -4 }}
+                    whileTap={{ scale: 0.99 }}
+                    transition={{
+                      duration: 0.4,
+                      delay: 0.14,
+                      ease: [0.22, 1, 0.36, 1],
+                    }}
+                  >
+                    <KpiCard
+                      label="Départs du jour"
+                      value={
+                        <AnimatedNumber value={resume.departsAujourdhui} />
+                      }
+                      hint={
+                        resume.departsAujourdhui > 0
+                          ? 'Check-out à clôturer'
+                          : 'Aucun départ prévu'
+                      }
+                      icon={LogOut}
+                      tone={
+                        resume.departsAujourdhui > 0 ? 'warning' : 'neutral'
+                      }
+                      className="h-full border-[#E6E0D4] transition-shadow hover:border-[#C29B59]/70 hover:shadow-md"
+                      onClick={
+                        can('checkin:read')
+                          ? () => navigate('checkin')
+                          : undefined
+                      }
+                    />
+                  </motion.div>
+                  <motion.div
+                    initial={{ opacity: 0, y: 16 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    whileHover={{ y: -4 }}
+                    whileTap={{ scale: 0.99 }}
+                    transition={{
+                      duration: 0.4,
+                      delay: 0.21,
+                      ease: [0.22, 1, 0.36, 1],
+                    }}
+                  >
+                    <KpiCard
+                      label="Encaissé aujourd'hui"
+                      value={
+                        <MoneyDisplay
+                          value={resume.encaisseAujourdhui}
+                          className="font-mono text-2xl font-semibold whitespace-nowrap text-[#141C2F] tabular-nums"
+                        />
+                      }
+                      hint={`${resume.chambresANettoyer} chambre${resume.chambresANettoyer > 1 ? 's' : ''} à nettoyer`}
+                      icon={Banknote}
+                      tone="neutral"
+                      className="h-full border-[#E6E0D4] transition-shadow hover:border-[#C29B59]/70 hover:shadow-md"
+                      onClick={
+                        can('billing:read')
+                          ? () => navigate('billing')
+                          : undefined
+                      }
+                    />
+                  </motion.div>
+                </div>
+              )}
+
+              {/* Priorités immédiates du jour + Mouvements du jour (Arrivées / Départs / À traiter) */}
+              <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[1.25fr_1fr]">
+                <section
+                  aria-labelledby="dashboard-priority-actions"
+                  className="rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[var(--shadow-card)]"
                 >
-                  Arrivées &amp; Départs
-                </button>
-                {(canReadRooms || can('maintenance:read')) && (
-                  <button
-                    type="button"
-                    onClick={() => setOpsTab('tasks')}
-                    className={cn(
-                      'relative flex cursor-pointer items-center gap-1.5 px-3 pb-3 text-sm font-semibold transition-colors',
-                      opsTab === 'tasks'
-                        ? 'text-[#1E2D6B] after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[#C29B59]'
-                        : 'text-[#535C6E] hover:text-[#141C2F]',
-                    )}
-                  >
-                    À traiter
-                    {openTasksCount > 0 && (
-                      <span className="rounded-full bg-[#F4F0E8] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#1E2D6B] tabular-nums">
-                        {openTasksCount}
+                  <div className="flex items-center justify-between gap-2 pb-3">
+                    <div>
+                      <h2
+                        id="dashboard-priority-actions"
+                        className="font-serif text-lg font-semibold text-[#141C2F]"
+                      >
+                        Actions prioritaires du jour
+                      </h2>
+                      <p className="text-xs text-[#535C6E]">
+                        Accès direct aux points d&apos;attention opérationnels.
+                      </p>
+                    </div>
+                    {priorityActions.length > 0 && (
+                      <span className="rounded-full border border-[#E6E0D4] bg-[#FAF8F4] px-2.5 py-0.5 text-xs font-semibold text-[#1E2D6B] tabular-nums">
+                        {priorityActions.length}
                       </span>
                     )}
-                  </button>
-                )}
-              </div>
-              <div className="p-2 [&_[data-slot=card]]:border-0 [&_[data-slot=card]]:shadow-none">
-                {opsTab === 'today' ? (
-                  <TodayPanel
-                    canRead={can('checkin:read')}
-                    onNavigate={() => navigate('checkin')}
-                  />
-                ) : (
-                  <ATraiterPanel
-                    rooms={canReadRooms ? rooms : null}
-                    tickets={can('maintenance:read') ? tickets : null}
-                  />
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Synthèse rapide du parc chambres — Palace 5* */}
-          <section
-            aria-label="Synthèse du parc chambres"
-            className="rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[var(--shadow-card)] sm:p-6"
-          >
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E6E0D4] pb-4">
-              <div>
-                <div className="mb-1.5 h-0.5 w-8 rounded-full bg-[#C29B59]" />
-                <h2 className="font-serif text-lg font-semibold text-[#141C2F]">
-                  Synthèse rapide du parc chambres
-                </h2>
-                <p className="mt-0.5 text-xs text-[#535C6E]">
-                  Répartition en temps réel des statuts d&apos;hébergement.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {canReadAgenda && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 rounded-lg border-[#E6E0D4] text-xs font-medium text-[#1E2D6B] hover:border-[#C29B59] hover:bg-[#FAF8F4]"
-                    onClick={() => setDashboardView('agenda')}
-                  >
-                    <CalendarDays className="mr-1.5 size-3.5 text-[#C29B59]" />
-                    Agenda Réception
-                  </Button>
-                )}
-                {canReadRooms && (
-                  <Button
-                    type="button"
-                    variant="default"
-                    size="sm"
-                    className="h-8 rounded-lg bg-[#1E2D6B] text-xs font-semibold text-white hover:bg-[#162254]"
-                    onClick={() => setDashboardView('rooms')}
-                  >
-                    <Building2 className="mr-1.5 size-3.5 text-[#E6D2A8]" />
-                    Ouvrir le plan par étage
-                  </Button>
-                )}
-                {canReadRooms && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 rounded-lg border-[#E6E0D4] text-xs font-medium text-[#1E2D6B] hover:bg-[#FAF8F4]"
-                    onClick={() => navigate('housekeeping')}
-                  >
-                    Housekeeping
-                  </Button>
-                )}
-              </div>
-            </div>
-
-            {roomStatusBreakdown ? (
-              <div className="space-y-5 pt-5">
-                {/* Barre horizontale segmentée + total */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs text-[#535C6E]">
-                    <span className="font-medium text-[#141C2F]">
-                      Parc total
-                    </span>
-                    <span className="font-mono font-semibold text-[#1E2D6B] tabular-nums">
-                      {roomStatusBreakdown.total} chambre
-                      {roomStatusBreakdown.total > 1 ? 's' : ''}
-                    </span>
                   </div>
-                  <div
-                    role="img"
-                    aria-label={`Répartition visuelle : ${roomStatusBreakdown.free} libres, ${roomStatusBreakdown.occupied} occupées, ${roomStatusBreakdown.dirty} à nettoyer, ${roomStatusBreakdown.maintenance} en maintenance sur ${roomStatusBreakdown.total} chambres`}
-                    className="flex h-3.5 w-full gap-0.5 overflow-hidden rounded-full bg-[#F4F0E8] p-0.5"
-                  >
-                    {roomStatusBreakdown.free > 0 && (
-                      <div
-                        title={`Libres & propres : ${roomStatusBreakdown.free}`}
-                        style={{
-                          width: `${(roomStatusBreakdown.free / roomStatusBreakdown.total) * 100}%`,
-                        }}
-                        className="h-full rounded-full bg-[#166E4D] transition-all"
-                      />
+
+                  {priorityActions.length === 0 ? (
+                    <div className="flex items-center gap-3 rounded-xl border border-[#CBE8DA] bg-[#E8F5EE]/60 px-4 py-3.5 text-sm text-[#154A34]">
+                      <CheckCircle2 className="size-4 shrink-0" />
+                      <span>
+                        Toutes les opérations prioritaires du jour sont sous
+                        contrôle.
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-2">
+                      {priorityActions.map((item) => {
+                        const Icon = item.icon;
+                        const style = PRIORITY_TONE_STYLE[item.tone];
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => navigate(item.tab)}
+                            className="group flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#E6E0D4]/90 bg-[#FAF8F4]/50 px-3.5 py-2.5 text-left transition-all hover:border-[#C29B59]/60 hover:bg-[#FAF8F4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C29B59]"
+                          >
+                            <div className="flex min-w-0 items-center gap-3">
+                              <span
+                                className={cn(
+                                  'flex size-8 shrink-0 items-center justify-center rounded-lg',
+                                  style.iconBg,
+                                )}
+                              >
+                                <Icon className="size-4" />
+                              </span>
+                              <div className="min-w-0">
+                                <p className="truncate text-sm font-semibold text-[#141C2F]">
+                                  {item.label}
+                                </p>
+                                <p className="truncate text-xs text-[#535C6E]">
+                                  {item.detail}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2">
+                              {item.count !== undefined && (
+                                <Badge
+                                  variant={style.badge}
+                                  className="tabular-nums"
+                                >
+                                  {item.count}
+                                </Badge>
+                              )}
+                              <ArrowRight className="size-4 text-[#535C6E] transition-transform group-hover:translate-x-0.5 group-hover:text-[#1E2D6B]" />
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+
+                {/* Mouvements du jour : Arrivées / Départs / À traiter */}
+                <div className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[var(--shadow-card)]">
+                  <div className="flex items-center border-b border-[#E6E0D4] bg-[#FAF8F4]/70 px-4 pt-3">
+                    <button
+                      type="button"
+                      onClick={() => setOpsTab('today')}
+                      className={cn(
+                        'relative cursor-pointer px-3 pb-3 text-sm font-semibold transition-colors',
+                        opsTab === 'today'
+                          ? 'text-[#1E2D6B] after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[#C29B59]'
+                          : 'text-[#535C6E] hover:text-[#141C2F]',
+                      )}
+                    >
+                      Arrivées &amp; Départs
+                    </button>
+                    {(canReadRooms || can('maintenance:read')) && (
+                      <button
+                        type="button"
+                        onClick={() => setOpsTab('tasks')}
+                        className={cn(
+                          'relative flex cursor-pointer items-center gap-1.5 px-3 pb-3 text-sm font-semibold transition-colors',
+                          opsTab === 'tasks'
+                            ? 'text-[#1E2D6B] after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[#C29B59]'
+                            : 'text-[#535C6E] hover:text-[#141C2F]',
+                        )}
+                      >
+                        À traiter
+                        {openTasksCount > 0 && (
+                          <span className="rounded-full bg-[#F4F0E8] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#1E2D6B] tabular-nums">
+                            {openTasksCount}
+                          </span>
+                        )}
+                      </button>
                     )}
-                    {roomStatusBreakdown.reserved > 0 && (
-                      <div
-                        title={`Réservées : ${roomStatusBreakdown.reserved}`}
-                        style={{
-                          width: `${(roomStatusBreakdown.reserved / roomStatusBreakdown.total) * 100}%`,
-                        }}
-                        className="h-full rounded-full bg-sky-500 transition-all"
+                  </div>
+                  <div className="p-2 [&_[data-slot=card]]:border-0 [&_[data-slot=card]]:shadow-none">
+                    {opsTab === 'today' ? (
+                      <TodayPanel
+                        canRead={can('checkin:read')}
+                        onNavigate={() => navigate('checkin')}
                       />
-                    )}
-                    {roomStatusBreakdown.occupied > 0 && (
-                      <div
-                        title={`Occupées / Départs : ${roomStatusBreakdown.occupied}`}
-                        style={{
-                          width: `${(roomStatusBreakdown.occupied / roomStatusBreakdown.total) * 100}%`,
-                        }}
-                        className="h-full rounded-full bg-[#1E2D6B] transition-all"
-                      />
-                    )}
-                    {roomStatusBreakdown.dirty > 0 && (
-                      <div
-                        title={`À nettoyer / Ménage : ${roomStatusBreakdown.dirty}`}
-                        style={{
-                          width: `${(roomStatusBreakdown.dirty / roomStatusBreakdown.total) * 100}%`,
-                        }}
-                        className="h-full rounded-full bg-amber-500 transition-all"
-                      />
-                    )}
-                    {roomStatusBreakdown.maintenance > 0 && (
-                      <div
-                        title={`En maintenance : ${roomStatusBreakdown.maintenance}`}
-                        style={{
-                          width: `${(roomStatusBreakdown.maintenance / roomStatusBreakdown.total) * 100}%`,
-                        }}
-                        className="h-full rounded-full bg-rose-500 transition-all"
+                    ) : (
+                      <ATraiterPanel
+                        rooms={canReadRooms ? rooms : null}
+                        tickets={can('maintenance:read') ? tickets : null}
                       />
                     )}
                   </div>
                 </div>
-
-                {/* Tuiles de statut aérées */}
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  <div className="rounded-xl border border-[#CBE8DA] bg-[#FAFDFB] p-3.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#154A34]">
-                        <span className="size-2 rounded-full bg-[#166E4D]" />
-                        Libres &amp; propres
-                      </span>
-                      <span className="font-mono text-[11px] text-[#535C6E] tabular-nums">
-                        {Math.round(
-                          (roomStatusBreakdown.free /
-                            roomStatusBreakdown.total) *
-                            100,
-                        )}
-                        %
-                      </span>
-                    </div>
-                    <p className="font-serif mt-2 text-2xl font-semibold text-[#154A34] tabular-nums">
-                      {roomStatusBreakdown.free}
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl border border-[#1E2D6B]/20 bg-[#F8FAFE] p-3.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E2D6B]">
-                        <span className="size-2 rounded-full bg-[#1E2D6B]" />
-                        Occupées / Départs
-                      </span>
-                      <span className="font-mono text-[11px] text-[#535C6E] tabular-nums">
-                        {Math.round(
-                          (roomStatusBreakdown.occupied /
-                            roomStatusBreakdown.total) *
-                            100,
-                        )}
-                        %
-                      </span>
-                    </div>
-                    <p className="font-serif mt-2 text-2xl font-semibold text-[#1E2D6B] tabular-nums">
-                      {roomStatusBreakdown.occupied}
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl border border-[#F5D79E] bg-[#FFFDF8] p-3.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#7D4508]">
-                        <span className="size-2 rounded-full bg-amber-500" />À
-                        nettoyer / Ménage
-                      </span>
-                      <span className="font-mono text-[11px] text-[#535C6E] tabular-nums">
-                        {Math.round(
-                          (roomStatusBreakdown.dirty /
-                            roomStatusBreakdown.total) *
-                            100,
-                        )}
-                        %
-                      </span>
-                    </div>
-                    <p className="font-serif mt-2 text-2xl font-semibold text-[#7D4508] tabular-nums">
-                      {roomStatusBreakdown.dirty}
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl border border-[#F6C8C5] bg-[#FFFBFB] p-3.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#8F241D]">
-                        <span className="size-2 rounded-full bg-rose-500" />
-                        En maintenance
-                      </span>
-                      <span className="font-mono text-[11px] text-[#535C6E] tabular-nums">
-                        {Math.round(
-                          (roomStatusBreakdown.maintenance /
-                            roomStatusBreakdown.total) *
-                            100,
-                        )}
-                        %
-                      </span>
-                    </div>
-                    <p className="font-serif mt-2 text-2xl font-semibold text-[#8F241D] tabular-nums">
-                      {roomStatusBreakdown.maintenance}
-                    </p>
-                  </div>
-                </div>
               </div>
-            ) : (
-              <div className="mt-4 rounded-xl border border-[#E6E0D4] bg-[#FAF8F4] px-4 py-6 text-center text-xs text-[#535C6E]">
-                {resume
-                  ? `${resume.chambresOccupees} occupées sur ${resume.totalChambres} chambres (${resume.chambresANettoyer} à nettoyer).`
-                  : 'Synthèse du parc indisponible.'}
-              </div>
-            )}
-          </section>
 
-          {can('reporting:read') && (
-            <div className="pb-6">
-              <Suspense
-                fallback={<Skeleton className="h-[180px] w-full rounded-2xl" />}
+              {/* Synthèse rapide du parc chambres — Palace 5* */}
+              <section
+                aria-label="Synthèse du parc chambres"
+                className="rounded-2xl border border-[#E6E0D4] bg-white p-5 shadow-[var(--shadow-card)] sm:p-6"
               >
-                <OperationalForecastStrip />
-              </Suspense>
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E6E0D4] pb-4">
+                  <div>
+                    <div className="mb-1.5 h-0.5 w-8 rounded-full bg-[#C29B59]" />
+                    <h2 className="font-serif text-lg font-semibold text-[#141C2F]">
+                      Synthèse rapide du parc chambres
+                    </h2>
+                    <p className="mt-0.5 text-xs text-[#535C6E]">
+                      Répartition en temps réel des statuts d&apos;hébergement.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {canReadAgenda && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 rounded-lg border-[#E6E0D4] text-xs font-medium text-[#1E2D6B] hover:border-[#C29B59] hover:bg-[#FAF8F4]"
+                        onClick={() => setDashboardView('agenda')}
+                      >
+                        <CalendarDays className="mr-1.5 size-3.5 text-[#C29B59]" />
+                        Agenda Réception
+                      </Button>
+                    )}
+                    {canReadRooms && (
+                      <Button
+                        type="button"
+                        variant="default"
+                        size="sm"
+                        className="h-8 rounded-lg bg-[#1E2D6B] text-xs font-semibold text-white hover:bg-[#162254]"
+                        onClick={() => setDashboardView('rooms')}
+                      >
+                        <Building2 className="mr-1.5 size-3.5 text-[#E6D2A8]" />
+                        Ouvrir le plan par étage
+                      </Button>
+                    )}
+                    {canReadRooms && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 rounded-lg border-[#E6E0D4] text-xs font-medium text-[#1E2D6B] hover:bg-[#FAF8F4]"
+                        onClick={() => navigate('housekeeping')}
+                      >
+                        Housekeeping
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                {roomStatusBreakdown ? (
+                  <div className="space-y-5 pt-5">
+                    {/* Barre horizontale segmentée + total */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-xs text-[#535C6E]">
+                        <span className="font-medium text-[#141C2F]">
+                          Parc total
+                        </span>
+                        <span className="font-mono font-semibold text-[#1E2D6B] tabular-nums">
+                          {roomStatusBreakdown.total} chambre
+                          {roomStatusBreakdown.total > 1 ? 's' : ''}
+                        </span>
+                      </div>
+                      <div
+                        role="img"
+                        aria-label={`Répartition visuelle : ${roomStatusBreakdown.free} libres, ${roomStatusBreakdown.occupied} occupées, ${roomStatusBreakdown.dirty} à nettoyer, ${roomStatusBreakdown.maintenance} en maintenance sur ${roomStatusBreakdown.total} chambres`}
+                        className="flex h-3.5 w-full gap-0.5 overflow-hidden rounded-full bg-[#F4F0E8] p-0.5"
+                      >
+                        {roomStatusBreakdown.free > 0 && (
+                          <div
+                            title={`Libres & propres : ${roomStatusBreakdown.free}`}
+                            style={{
+                              width: `${(roomStatusBreakdown.free / roomStatusBreakdown.total) * 100}%`,
+                            }}
+                            className="h-full rounded-full bg-[#166E4D] transition-all"
+                          />
+                        )}
+                        {roomStatusBreakdown.reserved > 0 && (
+                          <div
+                            title={`Réservées : ${roomStatusBreakdown.reserved}`}
+                            style={{
+                              width: `${(roomStatusBreakdown.reserved / roomStatusBreakdown.total) * 100}%`,
+                            }}
+                            className="h-full rounded-full bg-sky-500 transition-all"
+                          />
+                        )}
+                        {roomStatusBreakdown.occupied > 0 && (
+                          <div
+                            title={`Occupées / Départs : ${roomStatusBreakdown.occupied}`}
+                            style={{
+                              width: `${(roomStatusBreakdown.occupied / roomStatusBreakdown.total) * 100}%`,
+                            }}
+                            className="h-full rounded-full bg-[#1E2D6B] transition-all"
+                          />
+                        )}
+                        {roomStatusBreakdown.dirty > 0 && (
+                          <div
+                            title={`À nettoyer / Ménage : ${roomStatusBreakdown.dirty}`}
+                            style={{
+                              width: `${(roomStatusBreakdown.dirty / roomStatusBreakdown.total) * 100}%`,
+                            }}
+                            className="h-full rounded-full bg-amber-500 transition-all"
+                          />
+                        )}
+                        {roomStatusBreakdown.maintenance > 0 && (
+                          <div
+                            title={`En maintenance : ${roomStatusBreakdown.maintenance}`}
+                            style={{
+                              width: `${(roomStatusBreakdown.maintenance / roomStatusBreakdown.total) * 100}%`,
+                            }}
+                            className="h-full rounded-full bg-rose-500 transition-all"
+                          />
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Tuiles de statut aérées */}
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      <div className="rounded-xl border border-[#CBE8DA] bg-[#FAFDFB] p-3.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#154A34]">
+                            <span className="size-2 rounded-full bg-[#166E4D]" />
+                            Libres &amp; propres
+                          </span>
+                          <span className="font-mono text-[11px] text-[#535C6E] tabular-nums">
+                            {Math.round(
+                              (roomStatusBreakdown.free /
+                                roomStatusBreakdown.total) *
+                                100,
+                            )}
+                            %
+                          </span>
+                        </div>
+                        <p className="font-serif mt-2 text-2xl font-semibold text-[#154A34] tabular-nums">
+                          {roomStatusBreakdown.free}
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl border border-[#1E2D6B]/20 bg-[#F8FAFE] p-3.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E2D6B]">
+                            <span className="size-2 rounded-full bg-[#1E2D6B]" />
+                            Occupées / Départs
+                          </span>
+                          <span className="font-mono text-[11px] text-[#535C6E] tabular-nums">
+                            {Math.round(
+                              (roomStatusBreakdown.occupied /
+                                roomStatusBreakdown.total) *
+                                100,
+                            )}
+                            %
+                          </span>
+                        </div>
+                        <p className="font-serif mt-2 text-2xl font-semibold text-[#1E2D6B] tabular-nums">
+                          {roomStatusBreakdown.occupied}
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl border border-[#F5D79E] bg-[#FFFDF8] p-3.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#7D4508]">
+                            <span className="size-2 rounded-full bg-amber-500" />
+                            À nettoyer / Ménage
+                          </span>
+                          <span className="font-mono text-[11px] text-[#535C6E] tabular-nums">
+                            {Math.round(
+                              (roomStatusBreakdown.dirty /
+                                roomStatusBreakdown.total) *
+                                100,
+                            )}
+                            %
+                          </span>
+                        </div>
+                        <p className="font-serif mt-2 text-2xl font-semibold text-[#7D4508] tabular-nums">
+                          {roomStatusBreakdown.dirty}
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl border border-[#F6C8C5] bg-[#FFFBFB] p-3.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#8F241D]">
+                            <span className="size-2 rounded-full bg-rose-500" />
+                            En maintenance
+                          </span>
+                          <span className="font-mono text-[11px] text-[#535C6E] tabular-nums">
+                            {Math.round(
+                              (roomStatusBreakdown.maintenance /
+                                roomStatusBreakdown.total) *
+                                100,
+                            )}
+                            %
+                          </span>
+                        </div>
+                        <p className="font-serif mt-2 text-2xl font-semibold text-[#8F241D] tabular-nums">
+                          {roomStatusBreakdown.maintenance}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-4 rounded-xl border border-[#E6E0D4] bg-[#FAF8F4] px-4 py-6 text-center text-xs text-[#535C6E]">
+                    {resume
+                      ? `${resume.chambresOccupees} occupées sur ${resume.totalChambres} chambres (${resume.chambresANettoyer} à nettoyer).`
+                      : 'Synthèse du parc indisponible.'}
+                  </div>
+                )}
+              </section>
+
+              {can('reporting:read') && (
+                <div className="pb-6">
+                  <Suspense
+                    fallback={
+                      <Skeleton className="h-[180px] w-full rounded-2xl" />
+                    }
+                  >
+                    <OperationalForecastStrip />
+                  </Suspense>
+                </div>
+              )}
+            </>
+          ) : dashboardView === 'agenda' ? (
+            <div className="pb-6">
+              <ReceptionAgendaView
+                rooms={rooms}
+                permissions={permissions}
+                onSelectRoom={setSelectedRoom}
+                onNavigate={(target) => navigate(target)}
+                onOpenFloating={onOpenFloating}
+                onRoomsChanged={refreshRooms}
+              />
+            </div>
+          ) : (
+            <div className="pb-6">
+              {canReadRooms && (
+                <RoomsStateGrid
+                  rooms={rooms}
+                  onNavigate={() => navigate('housekeeping')}
+                  onRoomClick={setSelectedRoom}
+                />
+              )}
             </div>
           )}
-        </>
-      ) : dashboardView === 'agenda' ? (
-        <div className="pb-6">
-          <ReceptionAgendaView
-            rooms={rooms}
-            permissions={permissions}
-            onSelectRoom={setSelectedRoom}
-            onNavigate={(target) => navigate(target)}
-            onOpenFloating={onOpenFloating}
-            onRoomsChanged={refreshRooms}
-          />
-        </div>
-      ) : (
-        <div className="pb-6">
-          {canReadRooms && (
-            <RoomsStateGrid
-              rooms={rooms}
-              onNavigate={() => navigate('housekeeping')}
-              onRoomClick={setSelectedRoom}
-            />
-          )}
-        </div>
-      )}
+        </motion.div>
+      </AnimatePresence>
 
       <RoomContextModal
         room={selectedRoom}

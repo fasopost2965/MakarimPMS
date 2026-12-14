@@ -1,5 +1,6 @@
 import { lazy, Suspense, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   ArrowLeft,
   ExternalLink,
@@ -71,6 +72,9 @@ interface FloatingWindowCardProps {
   renderModule?: (id: FloatingModuleId) => ReactNode;
 }
 
+const isJsdomEnvironment =
+  typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent);
+
 function FloatingWindowCard({
   win,
   allWindows,
@@ -88,6 +92,8 @@ function FloatingWindowCard({
 }: FloatingWindowCardProps) {
   const meta = FLOATING_MODULE_MAP[win.id];
   const Icon = meta.icon;
+  const prefersReducedMotion = useReducedMotion();
+  const shouldAnimateExit = !prefersReducedMotion && !isJsdomEnvironment;
   const otherWindows = allWindows.filter((w) => w.id !== win.id);
   const dragOriginRef = useRef<{
     mouseX: number;
@@ -179,158 +185,186 @@ function FloatingWindowCard({
       aria-label={`Fenêtre flottante ${meta.title}`}
       onMouseDown={() => onFocus(win.id)}
       style={win.expanded ? expandedStyle : compactStyle}
-      className={`fixed z-30 flex flex-col overflow-hidden rounded-xl border border-[#E6E0D4] bg-[#FAF8F4] shadow-2xl transition-[width,height] duration-150 ${
+      className={`fixed z-30 flex flex-col transition-[width,height] duration-150 ${
         win.expanded
           ? 'h-[86vh] w-[92vw] max-w-[1160px]'
           : 'h-[560px] max-h-[calc(100vh-5rem)] w-[720px] max-w-[calc(100vw-2rem)]'
       }`}
     >
-      {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
-      <div
-        data-slot="floating-window-header"
-        onMouseDown={handleHeaderMouseDown}
-        className={`flex shrink-0 items-center justify-between gap-2 bg-[#1E2D6B] px-3.5 py-2.5 text-white select-none ${
-          win.expanded ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
-        }`}
+      <motion.div
+        initial={
+          prefersReducedMotion
+            ? { opacity: 0 }
+            : { opacity: 0, scale: 0.96, y: 10 }
+        }
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={
+          shouldAnimateExit ? { opacity: 0, scale: 0.96, y: 10 } : undefined
+        }
+        transition={
+          prefersReducedMotion
+            ? { duration: 0.12 }
+            : { type: 'spring', stiffness: 420, damping: 32, mass: 0.8 }
+        }
+        className="flex h-full w-full flex-col overflow-hidden rounded-xl border border-[#E6E0D4] bg-[#FAF8F4] shadow-2xl"
       >
-        <div className="flex min-w-0 items-center gap-2">
-          <Icon className="size-4 shrink-0 text-[#E6D2A8]" aria-hidden="true" />
-          <h2 className="font-serif truncate text-sm font-semibold tracking-tight text-white">
-            {meta.title}
-          </h2>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={() => onMinimize(win.id)}
-            title="Réduire dans la barre"
-            aria-label={`Réduire ${meta.title}`}
-            className="flex size-7 items-center justify-center rounded-md text-white/80 transition-colors hover:bg-white/15 hover:text-white"
-          >
-            <Minus className="size-3.5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onToggleExpand(win.id)}
-            title={win.expanded ? 'Taille normale' : 'Agrandir'}
-            aria-label={
-              win.expanded
-                ? `Taille normale ${meta.title}`
-                : `Agrandir ${meta.title}`
-            }
-            className="flex size-7 items-center justify-center rounded-md text-white/80 transition-colors hover:bg-white/15 hover:text-white"
-          >
-            {win.expanded ? (
-              <Minimize2 className="size-3.5" />
-            ) : (
-              <Maximize2 className="size-3.5" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onIntegrate(win.id, meta.tab)}
-            title="Intégrer (Plein écran)"
-            aria-label={`Intégrer ${meta.title} en plein écran`}
-            className="flex h-7 items-center gap-1.5 rounded-md border border-[#E6D2A8]/35 bg-white/10 px-2 text-xs font-medium text-[#E6D2A8] transition-colors hover:bg-white/20 hover:text-white"
-          >
-            <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline">Plein écran</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onClose(win.id)}
-            title="Fermer"
-            aria-label={`Fermer ${meta.title}`}
-            className="flex size-7 items-center justify-center rounded-md text-white/80 transition-colors hover:bg-rose-500/80 hover:text-white"
-          >
-            <X className="size-3.5" />
-          </button>
-        </div>
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-auto bg-[#FAF8F4]">
-        <ErrorBoundary resetKey={win.id} onReset={() => onClose(win.id)}>
-          <Suspense
-            fallback={
-              <p className="text-muted-foreground p-6 text-sm">Chargement…</p>
-            }
-          >
-            {renderContent()}
-          </Suspense>
-        </ErrorBoundary>
-      </div>
-
-      <div
-        data-slot="floating-window-footer"
-        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#E6E0D4] bg-white/95 px-3 py-1.5"
-      >
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => onClose(win.id)}
-            aria-label={`Retour au tableau depuis ${meta.title}`}
-            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[#E6E0D4] bg-[#FAF8F4] px-2.5 text-xs font-medium text-[#1E2D6B] transition-colors hover:border-[#1E2D6B]/40 hover:bg-white"
-          >
-            <ArrowLeft className="size-3.5 text-[#C29B59]" aria-hidden="true" />
-            <span>Retour au tableau</span>
-          </button>
-
-          {otherWindows.length > 0 && (
-            <div
-              data-slot="floating-window-switcher"
-              className="flex flex-wrap items-center gap-1 border-l border-[#E6E0D4] pl-1.5"
-            >
-              {otherWindows.map((other) => {
-                const otherMeta = FLOATING_MODULE_MAP[other.id];
-                const OtherIcon = otherMeta.icon;
-                return (
-                  <button
-                    key={other.id}
-                    type="button"
-                    onClick={() =>
-                      other.minimized ? onRestore(other.id) : onFocus(other.id)
-                    }
-                    title={
-                      other.minimized
-                        ? `Restaurer ${otherMeta.title}`
-                        : `Basculer vers ${otherMeta.title}`
-                    }
-                    aria-label={
-                      other.minimized
-                        ? `Basculer vers ${otherMeta.title} (réduite)`
-                        : `Basculer vers ${otherMeta.title}`
-                    }
-                    className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E6E0D4] bg-white px-2 text-[11px] font-medium text-[#141C2F] transition-colors hover:border-[#1E2D6B]/40 hover:bg-[#FAF8F4]"
-                  >
-                    <OtherIcon
-                      className="size-3 text-[#1E2D6B]"
-                      aria-hidden="true"
-                    />
-                    <span className="truncate">{otherMeta.shortTitle}</span>
-                    {other.minimized && (
-                      <span className="text-[10px] text-[#8C7242]">•</span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => onClose(win.id)}
-          aria-label={`Fermer la fenêtre ${meta.title}`}
-          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium text-[#64748B] transition-colors hover:bg-rose-50 hover:text-rose-700"
+        {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
+        <div
+          data-slot="floating-window-header"
+          onMouseDown={handleHeaderMouseDown}
+          className={`flex shrink-0 items-center justify-between gap-2 bg-[#1E2D6B] px-3.5 py-2.5 text-white select-none ${
+            win.expanded
+              ? 'cursor-default'
+              : 'cursor-grab active:cursor-grabbing'
+          }`}
         >
-          <X className="size-3.5" aria-hidden="true" />
-          <span>Fermer</span>
-        </button>
-      </div>
+          <div className="flex min-w-0 items-center gap-2">
+            <Icon
+              className="size-4 shrink-0 text-[#E6D2A8]"
+              aria-hidden="true"
+            />
+            <h2 className="font-serif truncate text-sm font-semibold tracking-tight text-white">
+              {meta.title}
+            </h2>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => onMinimize(win.id)}
+              title="Réduire dans la barre"
+              aria-label={`Réduire ${meta.title}`}
+              className="flex size-7 items-center justify-center rounded-md text-white/80 transition-colors hover:bg-white/15 hover:text-white"
+            >
+              <Minus className="size-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onToggleExpand(win.id)}
+              title={win.expanded ? 'Taille normale' : 'Agrandir'}
+              aria-label={
+                win.expanded
+                  ? `Taille normale ${meta.title}`
+                  : `Agrandir ${meta.title}`
+              }
+              className="flex size-7 items-center justify-center rounded-md text-white/80 transition-colors hover:bg-white/15 hover:text-white"
+            >
+              {win.expanded ? (
+                <Minimize2 className="size-3.5" />
+              ) : (
+                <Maximize2 className="size-3.5" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onIntegrate(win.id, meta.tab)}
+              title="Intégrer (Plein écran)"
+              aria-label={`Intégrer ${meta.title} en plein écran`}
+              className="flex h-7 items-center gap-1.5 rounded-md border border-[#E6D2A8]/35 bg-white/10 px-2 text-xs font-medium text-[#E6D2A8] transition-colors hover:bg-white/20 hover:text-white"
+            >
+              <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Plein écran</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onClose(win.id)}
+              title="Fermer"
+              aria-label={`Fermer ${meta.title}`}
+              className="flex size-7 items-center justify-center rounded-md text-white/80 transition-colors hover:bg-rose-500/80 hover:text-white"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-auto bg-[#FAF8F4]">
+          <ErrorBoundary resetKey={win.id} onReset={() => onClose(win.id)}>
+            <Suspense
+              fallback={
+                <p className="text-muted-foreground p-6 text-sm">Chargement…</p>
+              }
+            >
+              {renderContent()}
+            </Suspense>
+          </ErrorBoundary>
+        </div>
+
+        <div
+          data-slot="floating-window-footer"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#E6E0D4] bg-white/95 px-3 py-1.5"
+        >
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onClose(win.id)}
+              aria-label={`Retour au tableau depuis ${meta.title}`}
+              className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[#E6E0D4] bg-[#FAF8F4] px-2.5 text-xs font-medium text-[#1E2D6B] transition-colors hover:border-[#1E2D6B]/40 hover:bg-white"
+            >
+              <ArrowLeft
+                className="size-3.5 text-[#C29B59]"
+                aria-hidden="true"
+              />
+              <span>Retour au tableau</span>
+            </button>
+
+            {otherWindows.length > 0 && (
+              <div
+                data-slot="floating-window-switcher"
+                className="flex flex-wrap items-center gap-1 border-l border-[#E6E0D4] pl-1.5"
+              >
+                {otherWindows.map((other) => {
+                  const otherMeta = FLOATING_MODULE_MAP[other.id];
+                  const OtherIcon = otherMeta.icon;
+                  return (
+                    <button
+                      key={other.id}
+                      type="button"
+                      onClick={() =>
+                        other.minimized
+                          ? onRestore(other.id)
+                          : onFocus(other.id)
+                      }
+                      title={
+                        other.minimized
+                          ? `Restaurer ${otherMeta.title}`
+                          : `Basculer vers ${otherMeta.title}`
+                      }
+                      aria-label={
+                        other.minimized
+                          ? `Basculer vers ${otherMeta.title} (réduite)`
+                          : `Basculer vers ${otherMeta.title}`
+                      }
+                      className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E6E0D4] bg-white px-2 text-[11px] font-medium text-[#141C2F] transition-colors hover:border-[#1E2D6B]/40 hover:bg-[#FAF8F4]"
+                    >
+                      <OtherIcon
+                        className="size-3 text-[#1E2D6B]"
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{otherMeta.shortTitle}</span>
+                      {other.minimized && (
+                        <span className="text-[10px] text-[#8C7242]">•</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onClose(win.id)}
+            aria-label={`Fermer la fenêtre ${meta.title}`}
+            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium text-[#64748B] transition-colors hover:bg-rose-50 hover:text-rose-700"
+          >
+            <X className="size-3.5" aria-hidden="true" />
+            <span>Fermer</span>
+          </button>
+        </div>
+      </motion.div>
     </section>
   );
 }
@@ -349,31 +383,31 @@ export function FloatingWindowsHost({
   onClose,
   renderModule,
 }: FloatingWindowsHostProps) {
-  if (windows.length === 0) return null;
-
   const activeWindows = windows.filter((w) => !w.minimized);
   const minimizedWindows = windows.filter((w) => w.minimized);
 
   return createPortal(
     <div data-slot="floating-windows-portal">
-      {activeWindows.map((win) => (
-        <FloatingWindowCard
-          key={win.id}
-          win={win}
-          allWindows={windows}
-          permissions={permissions}
-          userName={userName}
-          userRole={userRole}
-          onFocus={onFocus}
-          onMove={onMove}
-          onMinimize={onMinimize}
-          onRestore={onRestore}
-          onToggleExpand={onToggleExpand}
-          onIntegrate={onIntegrate}
-          onClose={onClose}
-          renderModule={renderModule}
-        />
-      ))}
+      <AnimatePresence>
+        {activeWindows.map((win) => (
+          <FloatingWindowCard
+            key={win.id}
+            win={win}
+            allWindows={windows}
+            permissions={permissions}
+            userName={userName}
+            userRole={userRole}
+            onFocus={onFocus}
+            onMove={onMove}
+            onMinimize={onMinimize}
+            onRestore={onRestore}
+            onToggleExpand={onToggleExpand}
+            onIntegrate={onIntegrate}
+            onClose={onClose}
+            renderModule={renderModule}
+          />
+        ))}
+      </AnimatePresence>
 
       {minimizedWindows.length > 0 && (
         <div
