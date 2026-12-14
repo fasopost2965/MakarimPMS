@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   ChevronDown,
   ChevronRight,
@@ -234,16 +235,40 @@ export function AppSidebar({
                           aria-current={active ? 'page' : undefined}
                           onClick={() => handleNavigate(tab)}
                           className={cn(
-                            'focus-visible:ring-[#C29B59]/50 relative flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-[13.5px] font-medium transition-all duration-[var(--duration-fast)] focus-visible:ring-2 focus-visible:outline-none md:min-h-9',
+                            'focus-visible:ring-[#C29B59]/50 relative flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-[13.5px] font-medium transition-colors duration-[var(--duration-fast)] focus-visible:ring-2 focus-visible:outline-none md:min-h-9',
                             active
-                              ? 'bg-white/14 text-white font-semibold shadow-xs before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-r-full before:bg-[#C29B59]'
+                              ? 'text-white font-semibold'
                               : 'text-white/75 hover:bg-white/8 hover:text-white',
                             !showLabels && 'justify-center px-0',
                           )}
                         >
-                          <Icon className="size-4 shrink-0" />
+                          {active && (
+                            <>
+                              <motion.span
+                                layoutId="sidebar-active-pill"
+                                transition={{
+                                  type: 'spring',
+                                  stiffness: 420,
+                                  damping: 34,
+                                }}
+                                className="pointer-events-none absolute inset-0 rounded-lg bg-white/14 shadow-xs"
+                              />
+                              <motion.span
+                                layoutId="sidebar-active-bar"
+                                transition={{
+                                  type: 'spring',
+                                  stiffness: 420,
+                                  damping: 34,
+                                }}
+                                className="pointer-events-none absolute inset-y-1.5 left-0 w-[3px] rounded-r-full bg-[#C29B59]"
+                              />
+                            </>
+                          )}
+                          <Icon className="relative z-10 size-4 shrink-0" />
                           {showLabels && (
-                            <span className="truncate">{label}</span>
+                            <span className="relative z-10 truncate">
+                              {label}
+                            </span>
                           )}
                         </button>
                       );
