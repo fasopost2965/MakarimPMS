@@ -1,6 +1,12 @@
-"use client";
+'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 /*
  * Thinking Loader – a small "the model is working" pill, in a single self-contained file.
@@ -24,13 +30,18 @@ export type ThinkingLoaderProps = {
   done?: boolean;
   /** Label once done – a string, or a function that gets the seconds since the loader started */
   doneLabel?: string | ((seconds: number) => string);
-  size?: "sm" | "md";
+  size?: 'sm' | 'md';
   /** "pill" = bordered capsule, "plain" = just the spinner and the label, e.g. inside a chat bubble */
-  variant?: "pill" | "plain";
+  variant?: 'pill' | 'plain';
   className?: string;
 };
 
-const DEFAULT_PHASES = ["Thinking", "Searching the web", "Reading sources", "Writing response"];
+const DEFAULT_PHASES = [
+  'Thinking',
+  'Searching the web',
+  'Reading sources',
+  'Writing response',
+];
 const RAYS = Array.from({ length: 8 }, (_, i) => i);
 // 75s reads "1m 15s", a long run "2h 05m" or "3d 4h"
 const took = (s: number) => {
@@ -38,7 +49,9 @@ const took = (s: number) => {
   const m = Math.floor(s / 60);
   if (m < 60) return `${m}m ${s % 60}s`;
   const h = Math.floor(m / 60);
-  return h < 24 ? `${h}h ${String(m % 60).padStart(2, "0")}m` : `${Math.floor(h / 24)}d ${h % 24}h`;
+  return h < 24
+    ? `${h}h ${String(m % 60).padStart(2, '0')}m`
+    : `${Math.floor(h / 24)}d ${h % 24}h`;
 };
 
 export function ThinkingLoader({
@@ -48,43 +61,64 @@ export function ThinkingLoader({
   loop = false,
   done = false,
   doneLabel = (s) => `Thought for ${took(s)}`,
-  size = "md",
-  variant = "pill",
+  size = 'md',
+  variant = 'pill',
   className,
 }: ThinkingLoaderProps) {
   // An empty or missing list still says something; 0 or NaN never spins the timer every frame
-  const given = Array.isArray(phasesProp) ? phasesProp.map((p) => String(p ?? "")) : [];
+  const given = Array.isArray(phasesProp)
+    ? phasesProp.map((p) => String(p ?? ''))
+    : [];
   const phases = given.length ? given : DEFAULT_PHASES.slice(0, 1);
-  const interval = Number.isFinite(intervalProp) && intervalProp > 0 ? Math.max(intervalProp, 200) : 2200;
+  const interval =
+    Number.isFinite(intervalProp) && intervalProp > 0
+      ? Math.max(intervalProp, 200)
+      : 2200;
   const [step, setStep] = useState(0);
-  const [started, setStarted] = useState(() => Date.now());
-  const [seconds, setSeconds] = useState<number | null>(null);
+  const startedRef = useRef<number | null>(null);
+  const [seconds, setSeconds] = useState<number>(1);
 
-  // Read the clock in the same render that turns done on – and restart it when work starts again
-  const elapsed = seconds ?? Math.max(1, Math.round((Date.now() - started) / 1000));
-  if (done && seconds === null) setSeconds(elapsed);
-  if (!done && seconds !== null) {
-    setSeconds(null);
-    setStarted(Date.now());
-    setStep(0);
-  }
+  useEffect(() => {
+    if (!done) {
+      startedRef.current = Date.now();
+      return;
+    }
+    const start = startedRef.current ?? Date.now();
+    const elapsed = Math.max(1, Math.round((Date.now() - start) / 1000));
+    const id = window.setTimeout(() => setSeconds(elapsed), 0);
+    return () => window.clearTimeout(id);
+  }, [done]);
 
   // Advance through the phases on a timer – unless the phase is controlled
   useEffect(() => {
-    if (done || (phase !== undefined && Number.isFinite(phase)) || phases.length < 2) return;
+    if (
+      done ||
+      (phase !== undefined && Number.isFinite(phase)) ||
+      phases.length < 2
+    )
+      return;
     const id = window.setInterval(() => {
       setStep((s) => (s + 1 < phases.length ? s + 1 : loop ? 0 : s));
     }, interval);
     return () => window.clearInterval(id);
   }, [done, phase, phases.length, interval, loop]);
 
-  const wanted = phase !== undefined && Number.isFinite(phase) ? Math.floor(phase) : step;
+  const wanted =
+    phase !== undefined && Number.isFinite(phase) ? Math.floor(phase) : step;
   const index = Math.min(Math.max(wanted, 0), Math.max(phases.length - 1, 0));
-  const label = String((done ? (typeof doneLabel === "function" ? doneLabel(elapsed) : doneLabel) : phases[index]) ?? "");
+  const label = String(
+    (done
+      ? typeof doneLabel === 'function'
+        ? doneLabel(seconds)
+        : doneLabel
+      : phases[index]) ?? '',
+  );
 
   // The label on screen and the one rolling out – swapped during render so both animate in the same frame
   const [shown, setShown] = useState({ key: 0, text: label });
-  const [leaving, setLeaving] = useState<{ key: number; text: string } | null>(null);
+  const [leaving, setLeaving] = useState<{ key: number; text: string } | null>(
+    null,
+  );
   if (label !== shown.text) {
     setLeaving(shown);
     setShown({ key: shown.key + 1, text: label });
@@ -97,11 +131,10 @@ export function ThinkingLoader({
   const measured = useRef(false);
   // Finished from its first render (a "Thought for 12s" line in a chat's history): it never glides, so CSS sizes it and
   // nothing is measured or observed – hundreds of them in a long thread cost no layout. Any change of label leaves this.
-  const doneAtMount = useRef(done);
-  const still = doneAtMount.current && done && shown.key === 0;
+  const [doneAtMount] = useState(done);
+  const still = doneAtMount && done && shown.key === 0;
   // Width of the label, capped by the room next to the spinner – a label that doesn't fit ends in "…"
-  const fit = useRef(() => {});
-  fit.current = () => {
+  const fit = useCallback(() => {
     const r = root.current;
     const b = box.current;
     const c = current.current;
@@ -112,42 +145,49 @@ export function ThinkingLoader({
     // Measured with the box at the label's full width – a parent that wraps around the pill grows with it, so only a
     // container that's really too narrow cuts the label. Without a transition, so the pill still glides from where it was.
     const was = { width: b.style.width, transition: b.style.transition };
-    b.style.transition = "none";
+    b.style.transition = 'none';
     b.style.width = `${full}px`;
     const pad = parent ? getComputedStyle(parent) : null;
-    const inner = parent && pad ? parent.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight) : 0;
-    const room = parent ? Math.floor(inner - (r.offsetWidth - b.offsetWidth)) : full;
+    const inner =
+      parent && pad
+        ? parent.clientWidth -
+          parseFloat(pad.paddingLeft) -
+          parseFloat(pad.paddingRight)
+        : 0;
+    const room = parent
+      ? Math.floor(inner - (r.offsetWidth - b.offsetWidth))
+      : full;
     b.style.width = was.width;
     b.getBoundingClientRect();
     b.style.transition = was.transition;
     const cut = room > 0 && full > room;
-    r.toggleAttribute("data-cut", cut);
+    r.toggleAttribute('data-cut', cut);
     b.style.width = `${cut ? room : full}px`;
-  };
+  }, []);
   useLayoutEffect(() => {
     const b = box.current;
     if (!b || still) return;
-    if (!measured.current) b.style.transition = "none";
-    fit.current();
+    if (!measured.current) b.style.transition = 'none';
+    fit();
     if (!measured.current) {
       b.getBoundingClientRect();
-      b.style.transition = "";
+      b.style.transition = '';
       measured.current = true;
     }
-  }, [shown.key, still]);
+  }, [shown.key, still, fit]);
   // A container that narrows or widens gets the label fitted again
   useEffect(() => {
     const parent = root.current?.parentElement;
-    if (still || !parent || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => fit.current());
+    if (still || !parent || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => fit());
     ro.observe(parent);
     return () => ro.disconnect();
-  }, [still]);
+  }, [still, fit]);
 
   return (
     <span
       ref={root}
-      className={["ui-tl", className].filter(Boolean).join(" ")}
+      className={['ui-tl', className].filter(Boolean).join(' ')}
       data-size={size}
       data-variant={variant}
       data-done={done || undefined}
@@ -194,7 +234,13 @@ export function ThinkingLoader({
         <span
           key={shown.key}
           ref={current}
-          className={["ui-tl__label", shown.key > 0 && "ui-tl__label--in", !done && "ui-tl__shine"].filter(Boolean).join(" ")}
+          className={[
+            'ui-tl__label',
+            shown.key > 0 && 'ui-tl__label--in',
+            !done && 'ui-tl__shine',
+          ]
+            .filter(Boolean)
+            .join(' ')}
           data-text={shown.text}
           title={shown.text}
           dir="auto"
