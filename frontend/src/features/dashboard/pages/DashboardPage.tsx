@@ -48,6 +48,7 @@ import { ReceptionAgendaView } from '../components/ReceptionAgendaView';
 import { ATraiterPanel } from '../components/ATraiterPanel';
 import { TodayPanel } from '../components/TodayPanel';
 import { RoomContextModal } from '../components/RoomContextModal';
+import { AiBriefingCard } from '../components/AiBriefingCard';
 
 const OperationalForecastStrip = lazy(() =>
   import('../components/OperationalForecastStrip').then((m) => ({
@@ -805,6 +806,22 @@ export function DashboardPage({
                     />
                   </motion.div>
                 </div>
+              )}
+
+              {resume && !loading && (
+                <AiBriefingCard
+                  resume={resume}
+                  toCleanCount={toCleanCount}
+                  blockedRoomsCount={blockedRoomsCount}
+                  urgentTicketsCount={urgentTickets.length}
+                  canReadRooms={canReadRooms}
+                  canReadCheckin={can('checkin:read')}
+                  canReadHousekeeping={can('housekeeping:read')}
+                  canReadMaintenance={can('maintenance:read')}
+                  canReadBilling={can('billing:read')}
+                  onNavigate={navigate}
+                  onOpenRoomsView={() => setDashboardView('rooms')}
+                />
               )}
 
               {/* Priorités immédiates du jour + Mouvements du jour (Arrivées / Départs / À traiter) */}
