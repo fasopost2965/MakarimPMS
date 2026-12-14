@@ -6,6 +6,7 @@ import {
   useState,
   type ComponentType,
 } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Toaster } from '@/components/ui/toast';
 import { LogoutGuardDialog } from '@/features/hr/components/LogoutGuardDialog';
@@ -479,8 +480,18 @@ function App() {
                       Chargement…
                     </p>
                   ) : (
-                    <>
-                      {tab === 'dashboard' && (
+                    <AnimatePresence mode="wait">
+                      <motion.div
+                        key={tab}
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{
+                          duration: 0.2,
+                          ease: [0.22, 1, 0.36, 1],
+                        }}
+                      >
+                        {tab === 'dashboard' && (
                         <DashboardPage
                           onNavigate={navigateToTab}
                           permissions={permissions}
@@ -548,10 +559,11 @@ function App() {
                           onClearNavigationIntent={clearNavigationIntent}
                         />
                       )}
-                      {tab === 'night-audit' && (
-                        <NightAuditPage permissions={permissions} />
-                      )}
-                    </>
+                        {tab === 'night-audit' && (
+                          <NightAuditPage permissions={permissions} />
+                        )}
+                      </motion.div>
+                    </AnimatePresence>
                   )}
                 </Suspense>
               </ErrorBoundary>

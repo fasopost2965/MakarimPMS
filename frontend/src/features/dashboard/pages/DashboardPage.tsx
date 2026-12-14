@@ -6,6 +6,7 @@ import {
   useMemo,
   useState,
 } from 'react';
+import { motion } from 'motion/react';
 import {
   Activity,
   AlertTriangle,
@@ -642,64 +643,112 @@ export function DashboardPage({
 
           {resume && !loading && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <KpiCard
-                label="Taux d'occupation"
-                value={`${resume.tauxOccupation}%`}
-                progress={resume.tauxOccupation}
-                hint={`${resume.chambresOccupees} / ${resume.totalChambres} chambres occupées · maintenance incluse`}
-                icon={BedDouble}
-                tone="primary"
-                className="border-[#E6E0D4] hover:border-[#C29B59]/60"
-                onClick={
-                  canReadRooms ? () => setDashboardView('rooms') : undefined
-                }
-              />
-              <KpiCard
-                label="Arrivées du jour"
-                value={String(resume.arriveesAujourdhui)}
-                hint={
-                  resume.arriveesAujourdhui > 0
-                    ? 'Check-in attendus aujourd’hui'
-                    : 'Aucune arrivée prévue'
-                }
-                icon={LogIn}
-                tone={resume.arriveesAujourdhui > 0 ? 'success' : 'neutral'}
-                className="border-[#E6E0D4] hover:border-[#C29B59]/60"
-                onClick={
-                  can('checkin:read') ? () => navigate('checkin') : undefined
-                }
-              />
-              <KpiCard
-                label="Départs du jour"
-                value={String(resume.departsAujourdhui)}
-                hint={
-                  resume.departsAujourdhui > 0
-                    ? 'Check-out à clôturer'
-                    : 'Aucun départ prévu'
-                }
-                icon={LogOut}
-                tone={resume.departsAujourdhui > 0 ? 'warning' : 'neutral'}
-                className="border-[#E6E0D4] hover:border-[#C29B59]/60"
-                onClick={
-                  can('checkin:read') ? () => navigate('checkin') : undefined
-                }
-              />
-              <KpiCard
-                label="Encaissé aujourd'hui"
-                value={
-                  <MoneyDisplay
-                    value={resume.encaisseAujourdhui}
-                    className="font-mono text-2xl font-semibold whitespace-nowrap text-[#141C2F] tabular-nums"
-                  />
-                }
-                hint={`${resume.chambresANettoyer} chambre${resume.chambresANettoyer > 1 ? 's' : ''} à nettoyer`}
-                icon={Banknote}
-                tone="neutral"
-                className="border-[#E6E0D4] hover:border-[#C29B59]/60"
-                onClick={
-                  can('billing:read') ? () => navigate('billing') : undefined
-                }
-              />
+              <motion.div
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                whileHover={{ y: -4 }}
+                whileTap={{ scale: 0.99 }}
+                transition={{
+                  duration: 0.4,
+                  delay: 0,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+              >
+                <KpiCard
+                  label="Taux d'occupation"
+                  value={`${resume.tauxOccupation}%`}
+                  progress={resume.tauxOccupation}
+                  hint={`${resume.chambresOccupees} / ${resume.totalChambres} chambres occupées · maintenance incluse`}
+                  icon={BedDouble}
+                  tone="primary"
+                  className="h-full border-[#E6E0D4] transition-shadow hover:border-[#C29B59]/70 hover:shadow-md"
+                  onClick={
+                    canReadRooms ? () => setDashboardView('rooms') : undefined
+                  }
+                />
+              </motion.div>
+              <motion.div
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                whileHover={{ y: -4 }}
+                whileTap={{ scale: 0.99 }}
+                transition={{
+                  duration: 0.4,
+                  delay: 0.07,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+              >
+                <KpiCard
+                  label="Arrivées du jour"
+                  value={String(resume.arriveesAujourdhui)}
+                  hint={
+                    resume.arriveesAujourdhui > 0
+                      ? 'Check-in attendus aujourd’hui'
+                      : 'Aucune arrivée prévue'
+                  }
+                  icon={LogIn}
+                  tone={resume.arriveesAujourdhui > 0 ? 'success' : 'neutral'}
+                  className="h-full border-[#E6E0D4] transition-shadow hover:border-[#C29B59]/70 hover:shadow-md"
+                  onClick={
+                    can('checkin:read') ? () => navigate('checkin') : undefined
+                  }
+                />
+              </motion.div>
+              <motion.div
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                whileHover={{ y: -4 }}
+                whileTap={{ scale: 0.99 }}
+                transition={{
+                  duration: 0.4,
+                  delay: 0.14,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+              >
+                <KpiCard
+                  label="Départs du jour"
+                  value={String(resume.departsAujourdhui)}
+                  hint={
+                    resume.departsAujourdhui > 0
+                      ? 'Check-out à clôturer'
+                      : 'Aucun départ prévu'
+                  }
+                  icon={LogOut}
+                  tone={resume.departsAujourdhui > 0 ? 'warning' : 'neutral'}
+                  className="h-full border-[#E6E0D4] transition-shadow hover:border-[#C29B59]/70 hover:shadow-md"
+                  onClick={
+                    can('checkin:read') ? () => navigate('checkin') : undefined
+                  }
+                />
+              </motion.div>
+              <motion.div
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                whileHover={{ y: -4 }}
+                whileTap={{ scale: 0.99 }}
+                transition={{
+                  duration: 0.4,
+                  delay: 0.21,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+              >
+                <KpiCard
+                  label="Encaissé aujourd'hui"
+                  value={
+                    <MoneyDisplay
+                      value={resume.encaisseAujourdhui}
+                      className="font-mono text-2xl font-semibold whitespace-nowrap text-[#141C2F] tabular-nums"
+                    />
+                  }
+                  hint={`${resume.chambresANettoyer} chambre${resume.chambresANettoyer > 1 ? 's' : ''} à nettoyer`}
+                  icon={Banknote}
+                  tone="neutral"
+                  className="h-full border-[#E6E0D4] transition-shadow hover:border-[#C29B59]/70 hover:shadow-md"
+                  onClick={
+                    can('billing:read') ? () => navigate('billing') : undefined
+                  }
+                />
+              </motion.div>
             </div>
           )}
 
