@@ -3,6 +3,8 @@
 > [!IMPORTANT]
 > **Post-audit (10 phases, code réel vérifié) — lire en priorité :**
 > - **État réel du projet et de ses écarts** : [`governance/ETAT_ACTUEL_PROJET.md`](./governance/ETAT_ACTUEL_PROJET.md)
+> - **Continuité de session & état courant (2026-12-15, PR #134 Motion + AffectUI & démo Remotion)** : [`governance/CONTINUITE_SESSION.md`](./governance/CONTINUITE_SESSION.md)
+> - **Journal des interventions vérifiées** : [`governance/JOURNAL_INTERVENTIONS.md`](./governance/JOURNAL_INTERVENTIONS.md)
 > - **Verdict GO / NO-GO Lot 8B & Clôture Go-Live (2026-12-13)** : [`qa/lot8b-verdict-go-nogo.md`](./qa/lot8b-verdict-go-nogo.md)
 > - **Guide de Formation & Cahier de Recette Utilisateur (PDF 14 p.)** : [`formation/Guide_Recette_Utilisateur_MakarimPMS.pdf`](./formation/Guide_Recette_Utilisateur_MakarimPMS.pdf)
 > - **Charte Icône 3D / Favicon (hors documents PDF)** : [`design_icone_hotel_makarim.md`](./design_icone_hotel_makarim.md)

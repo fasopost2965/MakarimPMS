@@ -90,3 +90,5 @@ Le déploiement en production (VPS Hostinger, Docker Compose + Nginx + Certbot) 
 ## Suivi visuel du rendu frontend pendant le développement
 
 Le frontend tourne en mode `vite dev` avec hot-module-reload — toute modification de fichier sous `frontend/src/` se reflète immédiatement sur `http://127.0.0.1:5173` sans redémarrage manuel. C'est la configuration recommandée pour le suivi visuel continu demandé (Phase E, `docs/frontend-plan/PLAN_DEVELOPPEMENT_FRONTEND.md` §5).
+
+> **Note proxy local (2026-12-14)** : lorsque le backend tourne via Docker Compose avec `FRONTEND_URL=http://localhost:8081`, définir `VITE_API_URL=/api` dans `frontend/.env.local` (non versionné) permet de passer par le proxy Vite `/api → http://127.0.0.1:3000` (`frontend/vite.config.ts`) en même origine, sans erreur CORS.
