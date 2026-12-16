@@ -445,16 +445,12 @@ export function ReservationsCalendarPage({
   return (
     <div className="mx-auto flex h-full w-full max-w-[1440px] min-w-0 flex-col gap-4 p-4 sm:p-6">
       {/* En-tête Palace 5* Playfair Display */}
-      <header className="flex flex-wrap items-end justify-between gap-4">
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
         <div className="min-w-0">
-          <p className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.08em] text-[#7D5E29] uppercase">
-            <span className="size-1.5 rounded-full bg-[#C29B59]" />
-            Exploitation hôtel
-          </p>
-          <h1 className="font-serif mt-0.5 text-2xl font-semibold tracking-tight text-[#141C2F] sm:text-[30px]">
+          <h1 className="font-serif text-2xl font-semibold tracking-tight text-foreground sm:text-[30px]">
             Réservations &amp; Planning
           </h1>
-          <p className="mt-0.5 text-xs text-[#535C6E] capitalize">
+          <p className="mt-0.5 text-xs text-text-secondary capitalize">
             {new Date().toLocaleDateString('fr-FR', {
               weekday: 'long',
               day: 'numeric',
@@ -467,10 +463,10 @@ export function ReservationsCalendarPage({
         {canWrite && (
           <Button
             type="button"
-            className="h-10 shrink-0 gap-2 rounded-xl bg-[#1E2D6B] px-4 text-xs font-semibold text-white shadow-xs hover:bg-[#162254]"
+            className="h-10 shrink-0 gap-2 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-ink shadow-xs hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             onClick={() => setManualCreateOpen(true)}
           >
-            <Plus className="size-4 text-[#E6D2A8]" />
+            <Plus className="size-4 text-gold-light" />
             Nouvelle réservation
           </Button>
         )}
@@ -740,7 +736,7 @@ function MobileAgenda({
 
 function OperationsSkeleton() {
   return (
-    <Card className="min-h-72 flex-1 rounded-2xl border-[#E6E0D4]">
+    <Card className="min-h-72 flex-1 rounded-2xl border-border">
       <CardContent className="gap-3">
         <Skeleton className="h-10 w-full" />
         {Array.from({ length: 6 }, (_, index) => (

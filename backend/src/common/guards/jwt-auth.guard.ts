@@ -11,6 +11,13 @@ import type { AuthenticatedUser } from '../types/authenticated-user';
 
 const MOBILE_SCOPE_PREFIX = '/api/mobile/housekeeping';
 
+export function isMobileHousekeepingPath(path?: string): boolean {
+  if (!path) return false;
+  return (
+    path === MOBILE_SCOPE_PREFIX || path.startsWith(`${MOBILE_SCOPE_PREFIX}/`)
+  );
+}
+
 // Guard global (voir AppModule) : toute route est protégée par défaut, sauf
 // celles marquées @Public() (login, refresh, forgot/reset-password,
 // roles-actifs, self-checkin, booking). C'est le comportement "fail closed"
@@ -47,7 +54,7 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
     const user = request.user as AuthenticatedUser | undefined;
     if (
       user?.scope === 'mobile-housekeeping' &&
-      !request.path.startsWith(MOBILE_SCOPE_PREFIX)
+      !isMobileHousekeepingPath(request.path)
     ) {
       throw new UnauthorizedException(
         'Jeton mobile non valide en dehors de /mobile/housekeeping.',

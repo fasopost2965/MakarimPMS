@@ -475,24 +475,15 @@ export function HousekeepingPage({
   }
 
   return (
-    <div className="flex h-full flex-col overflow-auto bg-[#FAF8F4]/50">
+    <div className="flex h-full flex-col overflow-auto bg-background/50">
       <div className="mx-auto flex w-full max-w-[1700px] flex-col gap-5 p-4 sm:p-6">
-        <header className="flex shrink-0 flex-wrap items-end justify-between gap-x-4 gap-y-3 border-b border-[#E6E0D4] pb-4">
+        <header className="flex shrink-0 flex-wrap items-end justify-between gap-x-4 gap-y-3 border-b border-border pb-4">
           <div className="flex min-w-0 flex-col gap-1">
-            <div className="flex items-center gap-2">
-              <span
-                aria-hidden="true"
-                className="h-0.5 w-6 rounded-full bg-[#C29B59]"
-              />
-              <p className="text-[11px] font-semibold tracking-widest text-[#7B5E2A] uppercase">
-                Exploitation hôtel · Gouvernance
-              </p>
-            </div>
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h1 className="truncate font-serif text-2xl font-semibold tracking-tight text-[#141C2F] sm:text-[28px]">
+              <h1 className="truncate font-serif text-2xl font-semibold tracking-tight text-foreground sm:text-[28px]">
                 Gouvernante &amp; Étages
               </h1>
-              <p className="text-xs text-[#535C6E] first-letter:uppercase">
+              <p className="text-xs text-text-secondary capitalize">
                 {new Date().toLocaleDateString('fr-FR', {
                   weekday: 'long',
                   day: 'numeric',
@@ -504,7 +495,7 @@ export function HousekeepingPage({
           <div className="flex flex-wrap items-center gap-2">
             {lastUpdatedAt && (
               <p
-                className="text-xs text-[#535C6E] tabular-nums"
+                className="text-xs text-text-secondary tabular-nums"
                 aria-live="polite"
               >
                 Dernière mise à jour réussie :{' '}
@@ -518,10 +509,10 @@ export function HousekeepingPage({
               <Button
                 type="button"
                 variant="outline"
-                className="border-[#E6E0D4] bg-white text-[#141C2F] hover:border-[#C29B59]/70 hover:bg-[#FAF8F4]"
+                className="border-border bg-surface text-foreground hover:border-gold/70 hover:bg-background"
                 onClick={() => setIncidentDialogOpen(true)}
               >
-                <AlertTriangle className="size-3.5 text-[#C29B59]" />
+                <AlertTriangle className="size-3.5 text-gold" />
                 Signaler un incident
               </Button>
             )}
@@ -536,7 +527,9 @@ export function HousekeepingPage({
               }
             >
               <RefreshCw
-                className={refreshing ? 'size-4 animate-spin' : 'size-4'}
+                className={
+                  refreshing ? 'size-4 motion-safe:animate-spin' : 'size-4'
+                }
               />
               {refreshing ? 'Actualisation…' : 'Actualiser'}
             </Button>
@@ -599,9 +592,9 @@ export function HousekeepingPage({
                   )
                 }
                 className={cn(
-                  'border-[#E6E0D4] bg-white',
+                  'border-border bg-surface',
                   statutFilter === 'LIBRE_PROPRE' &&
-                    'border-[#C29B59] ring-1 ring-[#C29B59]/40',
+                    'border-gold ring-1 ring-gold/40',
                 )}
               />
               <KpiCard
@@ -616,9 +609,9 @@ export function HousekeepingPage({
                   )
                 }
                 className={cn(
-                  'border-[#E6E0D4] bg-white',
+                  'border-border bg-surface',
                   statutFilter === 'A_NETTOYER' &&
-                    'border-[#C29B59] ring-1 ring-[#C29B59]/40',
+                    'border-gold ring-1 ring-gold/40',
                 )}
               />
               <KpiCard
@@ -633,9 +626,9 @@ export function HousekeepingPage({
                   )
                 }
                 className={cn(
-                  'border-[#E6E0D4] bg-white',
+                  'border-border bg-surface',
                   statutFilter === 'EN_NETTOYAGE' &&
-                    'border-[#C29B59] ring-1 ring-[#C29B59]/40',
+                    'border-gold ring-1 ring-gold/40',
                 )}
               />
               <KpiCard
@@ -650,9 +643,9 @@ export function HousekeepingPage({
                   )
                 }
                 className={cn(
-                  'border-[#E6E0D4] bg-white',
+                  'border-border bg-surface',
                   statutFilter === 'EN_MAINTENANCE' &&
-                    'border-[#C29B59] ring-1 ring-[#C29B59]/40',
+                    'border-gold ring-1 ring-gold/40',
                 )}
               />
             </div>
@@ -697,8 +690,8 @@ export function HousekeepingPage({
                 role="group"
                 aria-label="Accès rapide par étage"
               >
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#535C6E]">
-                  <Building2 className="size-3.5 text-[#C29B59]" />
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-text-secondary">
+                  <Building2 className="size-3.5 text-gold" />
                   Étages :
                 </span>
                 <button
@@ -706,10 +699,10 @@ export function HousekeepingPage({
                   onClick={() => setFloorFilter(ALL_FILTER)}
                   aria-pressed={floorFilter === ALL_FILTER}
                   className={cn(
-                    'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+                    'rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                     floorFilter === ALL_FILTER
-                      ? 'border-[#1E2D6B] bg-[#1E2D6B] text-white'
-                      : 'border-[#E6E0D4] bg-white text-[#535C6E] hover:border-[#C29B59]/70 hover:text-[#141C2F]',
+                      ? 'border-primary bg-primary text-primary-ink'
+                      : 'border-border bg-surface text-text-secondary hover:border-gold/70 hover:text-foreground',
                   )}
                 >
                   Tous
@@ -729,10 +722,10 @@ export function HousekeepingPage({
                       }
                       aria-pressed={active}
                       className={cn(
-                        'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+                        'rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                         active
-                          ? 'border-[#1E2D6B] bg-[#1E2D6B] text-white'
-                          : 'border-[#E6E0D4] bg-white text-[#535C6E] hover:border-[#C29B59]/70 hover:text-[#141C2F]',
+                          ? 'border-primary bg-primary text-primary-ink'
+                          : 'border-border bg-surface text-text-secondary hover:border-gold/70 hover:text-foreground',
                       )}
                     >
                       {formatFloorPillLabel(floor)}

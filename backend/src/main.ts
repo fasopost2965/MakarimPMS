@@ -12,6 +12,7 @@ import {
   assertEncryptionKeyConfigured,
   assertStrongSecrets,
 } from './common/config/assert-strong-secrets';
+import { isPublicCorsRoute } from './common/config/cors-route-matcher';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 
 async function bootstrap() {
@@ -84,7 +85,6 @@ async function bootstrap() {
   // JWT + credentials) reste strictement limité à FRONTEND_URL comme
   // avant. Delegate (pas un objet statique) : seul moyen d'accéder au
   // chemin de la requête pour distinguer les deux cas.
-  const PUBLIC_CORS_PREFIXES = ['/api/booking', '/api/self-checkin'];
   // MAJ-14 — supprimer tout slash final sur FRONTEND_URL afin d'éviter un
   // mismatch exact sur l'en-tête Origin en CORS.
   const normalizedFrontendOrigin = process.env.FRONTEND_URL?.trim().replace(
@@ -95,9 +95,7 @@ async function bootstrap() {
     req,
     callback,
   ) => {
-    const isPublicRoute = PUBLIC_CORS_PREFIXES.some((prefix) =>
-      req.url?.startsWith(prefix),
-    );
+    const isPublicRoute = isPublicCorsRoute(req.url);
     callback(null, {
       origin: isPublicRoute ? true : normalizedFrontendOrigin,
       credentials: !isPublicRoute,

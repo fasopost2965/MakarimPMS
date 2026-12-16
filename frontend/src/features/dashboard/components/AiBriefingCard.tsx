@@ -154,14 +154,9 @@ export function AiBriefingCard({
             <Sparkles className="size-4" aria-hidden="true" />
           </span>
           <div>
-            <div className="flex items-center gap-2">
-              <h2 className="font-serif text-base font-semibold text-[#141C2F]">
-                Briefing IA du quart
-              </h2>
-              <span className="rounded-full border border-[#E6D2A8] bg-[#FAF4E8] px-2 py-0.5 text-[10.5px] font-semibold tracking-wide text-[#8A682B] uppercase">
-                AffectUI
-              </span>
-            </div>
+            <h2 className="font-serif text-base font-semibold text-[#141C2F]">
+              Briefing IA du quart
+            </h2>
             <p className="text-xs text-[#535C6E]">
               Synthèse opérationnelle instantanée basée sur vos indicateurs
               réels du jour.

@@ -443,8 +443,7 @@ export function DashboardPage({
             ) : null}
           </h1>
           <div className="mt-1 flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#7D5E29]">
-              <span className="size-1.5 rounded-full bg-[#C29B59]" />
+            <span className="inline-flex items-center text-xs font-medium text-gold-ink">
               <span className="capitalize">{formattedDate}</span>
             </span>
             {userRole && (
@@ -455,7 +454,7 @@ export function DashboardPage({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-start gap-2 lg:justify-end">
           {urgentTickets.length > 0 && (
             <Badge variant="destructive" className="gap-1 px-2.5 py-1">
               <AlertTriangle className="size-3.5" />
@@ -537,7 +536,7 @@ export function DashboardPage({
       <div
         role="tablist"
         aria-label="Vues du tableau de bord"
-        className="flex shrink-0 flex-wrap items-center gap-2"
+        className="inline-flex max-w-full shrink-0 items-center gap-1 self-start overflow-x-auto rounded-xl border border-[#E6E0D4] bg-white/90 p-1 shadow-[var(--shadow-card)]"
       >
         <button
           type="button"
@@ -545,10 +544,10 @@ export function DashboardPage({
           aria-selected={dashboardView === 'cockpit'}
           onClick={() => setDashboardView('cockpit')}
           className={cn(
-            'relative inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C29B59]',
+            'relative inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C29B59]',
             dashboardView === 'cockpit'
-              ? 'border-transparent text-white'
-              : 'border-[#E6E0D4] bg-white text-[#535C6E] hover:border-[#C29B59]/60 hover:bg-[#FAF8F4] hover:text-[#141C2F]',
+              ? 'text-white'
+              : 'text-[#535C6E] hover:bg-[#FAF8F4] hover:text-[#141C2F]',
           )}
         >
           {dashboardView === 'cockpit' && (
@@ -556,7 +555,7 @@ export function DashboardPage({
               layoutId="dashboard-view-pill"
               aria-hidden="true"
               transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-              className="pointer-events-none absolute -inset-px rounded-xl bg-[#1E2D6B] shadow-xs"
+              className="pointer-events-none absolute inset-0 rounded-lg bg-[#1E2D6B] shadow-2xs"
             />
           )}
           <LayoutDashboard
@@ -575,10 +574,10 @@ export function DashboardPage({
             aria-selected={dashboardView === 'agenda'}
             onClick={() => setDashboardView('agenda')}
             className={cn(
-              'relative inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C29B59]',
+              'relative inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C29B59]',
               dashboardView === 'agenda'
-                ? 'border-transparent text-white'
-                : 'border-[#E6E0D4] bg-white text-[#535C6E] hover:border-[#C29B59]/60 hover:bg-[#FAF8F4] hover:text-[#141C2F]',
+                ? 'text-white'
+                : 'text-[#535C6E] hover:bg-[#FAF8F4] hover:text-[#141C2F]',
             )}
           >
             {dashboardView === 'agenda' && (
@@ -586,7 +585,7 @@ export function DashboardPage({
                 layoutId="dashboard-view-pill"
                 aria-hidden="true"
                 transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                className="pointer-events-none absolute -inset-px rounded-xl bg-[#1E2D6B] shadow-xs"
+                className="pointer-events-none absolute inset-0 rounded-lg bg-[#1E2D6B] shadow-2xs"
               />
             )}
             <CalendarDays
@@ -608,10 +607,10 @@ export function DashboardPage({
             aria-selected={dashboardView === 'rooms'}
             onClick={() => setDashboardView('rooms')}
             className={cn(
-              'relative inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C29B59]',
+              'relative inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C29B59]',
               dashboardView === 'rooms'
-                ? 'border-transparent text-white'
-                : 'border-[#E6E0D4] bg-white text-[#535C6E] hover:border-[#C29B59]/60 hover:bg-[#FAF8F4] hover:text-[#141C2F]',
+                ? 'text-white'
+                : 'text-[#535C6E] hover:bg-[#FAF8F4] hover:text-[#141C2F]',
             )}
           >
             {dashboardView === 'rooms' && (
@@ -619,7 +618,7 @@ export function DashboardPage({
                 layoutId="dashboard-view-pill"
                 aria-hidden="true"
                 transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                className="pointer-events-none absolute -inset-px rounded-xl bg-[#1E2D6B] shadow-xs"
+                className="pointer-events-none absolute inset-0 rounded-lg bg-[#1E2D6B] shadow-2xs"
               />
             )}
             <Building2
@@ -867,7 +866,7 @@ export function DashboardPage({
                             key={item.id}
                             type="button"
                             onClick={() => navigate(item.tab)}
-                            className="group flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#E6E0D4]/90 bg-[#FAF8F4]/50 px-3.5 py-2.5 text-left transition-all hover:border-[#C29B59]/60 hover:bg-[#FAF8F4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C29B59]"
+                            className="group flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-border/90 bg-background/50 px-3.5 py-2.5 text-left transition-[background-color,border-color,box-shadow] hover:border-gold/60 hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
                           >
                             <div className="flex min-w-0 items-center gap-3">
                               <span
@@ -1034,7 +1033,7 @@ export function DashboardPage({
                             style={{
                               width: `${(roomStatusBreakdown.free / roomStatusBreakdown.total) * 100}%`,
                             }}
-                            className="h-full rounded-full bg-[#166E4D] transition-all"
+                            className="h-full rounded-full bg-success transition-opacity"
                           />
                         )}
                         {roomStatusBreakdown.reserved > 0 && (
@@ -1043,7 +1042,7 @@ export function DashboardPage({
                             style={{
                               width: `${(roomStatusBreakdown.reserved / roomStatusBreakdown.total) * 100}%`,
                             }}
-                            className="h-full rounded-full bg-sky-500 transition-all"
+                            className="h-full rounded-full bg-info transition-opacity"
                           />
                         )}
                         {roomStatusBreakdown.occupied > 0 && (
@@ -1052,7 +1051,7 @@ export function DashboardPage({
                             style={{
                               width: `${(roomStatusBreakdown.occupied / roomStatusBreakdown.total) * 100}%`,
                             }}
-                            className="h-full rounded-full bg-[#1E2D6B] transition-all"
+                            className="h-full rounded-full bg-primary transition-opacity"
                           />
                         )}
                         {roomStatusBreakdown.dirty > 0 && (
@@ -1061,7 +1060,7 @@ export function DashboardPage({
                             style={{
                               width: `${(roomStatusBreakdown.dirty / roomStatusBreakdown.total) * 100}%`,
                             }}
-                            className="h-full rounded-full bg-amber-500 transition-all"
+                            className="h-full rounded-full bg-warning transition-opacity"
                           />
                         )}
                         {roomStatusBreakdown.maintenance > 0 && (
@@ -1070,7 +1069,7 @@ export function DashboardPage({
                             style={{
                               width: `${(roomStatusBreakdown.maintenance / roomStatusBreakdown.total) * 100}%`,
                             }}
-                            className="h-full rounded-full bg-rose-500 transition-all"
+                            className="h-full rounded-full bg-destructive transition-opacity"
                           />
                         )}
                       </div>

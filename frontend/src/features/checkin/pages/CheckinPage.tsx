@@ -451,19 +451,15 @@ export function CheckinPage({
     FRONT_DESK_TABS.find((t) => t.key === view) ?? FRONT_DESK_TABS[0];
 
   return (
-    <div className="min-h-full w-full bg-[#FAF8F4]">
+    <div className="min-h-full w-full bg-background">
       <div className="mx-auto flex w-full max-w-[1600px] min-w-0 flex-col gap-5 p-4 sm:p-6">
         {/* En-tête Palace 5* */}
-        <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E6E0D4] pb-4">
+        <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
           <div className="flex min-w-0 flex-col gap-1">
-            <span className="inline-flex items-center gap-2 text-[11px] font-semibold tracking-[0.14em] text-[#7B5E2A] uppercase">
-              <span className="h-0.5 w-5 rounded-full bg-[#C29B59]" />
-              Réception &amp; Accueil · Makarim Palace
-            </span>
-            <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#141C2F] sm:text-[30px]">
+            <h1 className="font-serif text-2xl font-semibold tracking-tight text-foreground sm:text-[30px]">
               Accueil · Check-in &amp; Check-out
             </h1>
-            <p className="text-xs text-[#535C6E] capitalize">
+            <p className="text-xs text-text-secondary capitalize">
               {new Date().toLocaleDateString('fr-FR', {
                 weekday: 'long',
                 day: 'numeric',
@@ -478,12 +474,15 @@ export function CheckinPage({
               type="button"
               variant="outline"
               size="sm"
-              className="h-9 gap-2 rounded-xl border-[#E6E0D4] bg-white text-[#1E2D6B] hover:border-[#C29B59] hover:bg-[#FAF8F4]"
+              className="h-9 gap-2 rounded-xl border-border bg-surface text-primary hover:border-gold hover:bg-background"
               onClick={handleRefresh}
               disabled={refreshing}
             >
               <RefreshCw
-                className={cn('size-4', refreshing && 'animate-spin')}
+                className={cn(
+                  'size-4',
+                  refreshing && 'motion-safe:animate-spin',
+                )}
               />
               Actualiser
             </Button>
@@ -492,10 +491,10 @@ export function CheckinPage({
               <Button
                 type="button"
                 size="sm"
-                className="h-9 gap-1.5 rounded-xl bg-[#1E2D6B] px-4 text-xs font-semibold text-white shadow-xs hover:bg-[#162254]"
+                className="h-9 gap-1.5 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-ink shadow-xs hover:bg-primary-hover"
                 onClick={() => setWalkinOpen(true)}
               >
-                <Plus className="size-4 text-[#E6D2A8]" />
+                <Plus className="size-4 text-gold-light" />
                 Check-in walk-in
               </Button>
             )}
@@ -511,7 +510,7 @@ export function CheckinPage({
             Array.from({ length: 4 }, (_, index) => (
               <KpiCardSkeleton
                 key={index}
-                className="border-[#E6E0D4] bg-white"
+                className="border-border bg-surface"
               />
             ))
           ) : (
@@ -524,9 +523,9 @@ export function CheckinPage({
                 tone="primary"
                 onClick={() => setView('arrivees')}
                 className={cn(
-                  'border-[#E6E0D4] bg-white',
+                  'border-border bg-surface',
                   view === 'arrivees' &&
-                    'border-[#1E2D6B] ring-1 ring-[#1E2D6B]/15',
+                    'border-primary ring-1 ring-primary/15',
                 )}
               />
               <KpiCard
@@ -541,9 +540,8 @@ export function CheckinPage({
                 tone={fichesPoliceACompleter > 0 ? 'warning' : 'success'}
                 onClick={() => setView('sejours')}
                 className={cn(
-                  'border-[#E6E0D4] bg-white',
-                  view === 'sejours' &&
-                    'border-[#1E2D6B] ring-1 ring-[#1E2D6B]/15',
+                  'border-border bg-surface',
+                  view === 'sejours' && 'border-primary ring-1 ring-primary/15',
                 )}
               />
               <KpiCard
@@ -554,9 +552,8 @@ export function CheckinPage({
                 tone={departs.length > 0 ? 'warning' : 'neutral'}
                 onClick={() => setView('departs')}
                 className={cn(
-                  'border-[#E6E0D4] bg-white',
-                  view === 'departs' &&
-                    'border-[#1E2D6B] ring-1 ring-[#1E2D6B]/15',
+                  'border-border bg-surface',
+                  view === 'departs' && 'border-primary ring-1 ring-primary/15',
                 )}
               />
               <KpiCard
@@ -570,19 +567,19 @@ export function CheckinPage({
                 icon={UserPlus}
                 tone="primary"
                 onClick={canWalkin ? () => setWalkinOpen(true) : undefined}
-                className="border-[#C29B59]/50 bg-white [&>div>p]:text-[#7B5E2A] [&>div>span]:bg-[#C29B59]/15 [&>div>span]:text-[#C29B59]"
+                className="border-gold/50 bg-surface [&>div>p]:text-gold-ink [&>div>span]:bg-gold/15 [&>div>span]:text-gold"
               />
             </>
           )}
         </section>
 
         {/* Barre d'onglets métiers & recherche */}
-        <section className="flex flex-col gap-3 rounded-2xl border border-[#E6E0D4] bg-white p-4 shadow-[0_8px_24px_-12px_rgba(30,45,107,0.08)]">
+        <section className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div
               role="tablist"
               aria-label="Vue Accueil"
-              className="flex w-fit shrink-0 flex-wrap gap-1 rounded-xl border border-[#E6E0D4] bg-[#FAF8F4] p-1"
+              className="flex w-fit shrink-0 flex-wrap gap-1 rounded-xl border border-border bg-background p-1"
             >
               {FRONT_DESK_TABS.map((tab) => {
                 const Icon = tab.icon;
@@ -595,17 +592,17 @@ export function CheckinPage({
                     aria-selected={active}
                     onClick={() => setView(tab.key)}
                     className={cn(
-                      'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors',
+                      'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                       active
-                        ? 'bg-[#1E2D6B] text-[#FAF8F4] shadow-xs'
-                        : 'text-[#535C6E] hover:bg-white hover:text-[#141C2F]',
+                        ? 'bg-primary text-primary-ink shadow-xs'
+                        : 'text-text-secondary hover:bg-surface hover:text-foreground',
                     )}
                   >
                     <Icon
                       aria-hidden="true"
                       className={cn(
                         'size-3.5',
-                        active ? 'text-[#E6D2A8]' : 'text-[#7D5E29]',
+                        active ? 'text-gold-light' : 'text-gold-ink',
                       )}
                     />
                     {tab.label}
@@ -615,13 +612,13 @@ export function CheckinPage({
             </div>
 
             <div className="relative w-full min-w-0 lg:max-w-sm">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[#535C6E]" />
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-text-secondary" />
               <Input
                 aria-label="Rechercher un client ou une chambre"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Rechercher un client ou une chambre…"
-                className="h-9 border-[#E6E0D4] bg-[#FAF8F4]/50 pr-8 pl-8 focus-visible:bg-white"
+                className="h-9 border-border bg-background/50 pr-8 pl-8 focus-visible:bg-surface"
               />
               {search && (
                 <Button
@@ -638,14 +635,11 @@ export function CheckinPage({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E6E0D4]/70 pt-2.5 text-xs text-[#535C6E]">
-            <div className="flex items-center gap-2">
-              <span className="size-1.5 shrink-0 rounded-full bg-[#C29B59]" />
-              <span>{activeTabMeta.subtitle}</span>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2.5 text-xs text-text-secondary">
+            <span>{activeTabMeta.subtitle}</span>
             {!loading && fichesPoliceACompleter > 0 && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#C29B59]/40 bg-[#FAF8F4] px-2.5 py-0.5 text-[11px] font-medium text-[#7B5E2A]">
-                <AlertTriangle className="size-3 text-[#C29B59]" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-background px-2.5 py-0.5 text-[11px] font-medium text-gold-ink">
+                <AlertTriangle className="size-3 text-gold" />
                 {fichesPoliceACompleter} fiche
                 {fichesPoliceACompleter > 1 ? 's' : ''} de police à compléter
               </span>
@@ -669,7 +663,7 @@ export function CheckinPage({
         )}
 
         {/* Contenu métier borné */}
-        <section className="min-w-0 rounded-2xl border border-[#E6E0D4] bg-white p-4 shadow-[0_8px_24px_-12px_rgba(30,45,107,0.08)] sm:p-5">
+        <section className="min-w-0 rounded-2xl border border-border bg-surface p-4 shadow-[var(--shadow-card)] sm:p-5">
           <div className="max-h-[calc(100vh-360px)] min-h-[280px] overflow-y-auto pr-0.5">
             {loading ? (
               <div className="flex flex-col gap-2.5">

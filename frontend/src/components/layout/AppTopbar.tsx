@@ -14,7 +14,7 @@ import {
   getPermittedFloatingModules,
   type FloatingModuleId,
 } from '@/components/floating';
-import { NAV_CATEGORIES, NAV_ITEMS } from './nav-items';
+import { NAV_ITEMS } from './nav-items';
 import { NotificationCenter } from './NotificationCenter';
 import { GlobalSearch, type NavigationIntent } from './GlobalSearch';
 import { TopbarClockShift } from './TopbarClockShift';
@@ -51,9 +51,6 @@ export function AppTopbar({
 }: Props) {
   const activeItem = NAV_ITEMS.find((item) => item.tab === activeTab);
   const title = activeItem?.label ?? '';
-  const categoryLabel = NAV_CATEGORIES.find(
-    (category) => category.key === activeItem?.category,
-  )?.label;
 
   const permittedFloating = useMemo(
     () => getPermittedFloatingModules(permissions),
@@ -103,7 +100,7 @@ export function AppTopbar({
   }, [windowsMenuOpen, updateMenuCoords]);
 
   return (
-    <header className="bg-[#FAF8F4]/95 border-[#E6E0D4] flex h-16 shrink-0 items-center justify-between gap-3 border-b px-4 backdrop-blur-sm sm:px-6 print:hidden">
+    <header className="bg-background/95 border-border flex h-16 shrink-0 items-center justify-between gap-3 border-b px-4 backdrop-blur-sm sm:px-6 print:hidden">
       <div className="flex min-w-0 items-center gap-2.5">
         <Button
           type="button"
@@ -125,19 +122,14 @@ export function AppTopbar({
             aria-label={
               previousTabLabel ? `Retour vers ${previousTabLabel}` : 'Retour'
             }
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-[#E6E0D4] bg-white/90 px-2.5 text-xs font-medium text-[#1E2D6B] transition-colors hover:border-[#1E2D6B]/40 hover:bg-[#FAF8F4]"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border bg-surface/90 px-2.5 text-xs font-medium text-primary transition-colors hover:border-primary/40 hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
-            <ArrowLeft className="size-3.5 text-[#C29B59]" aria-hidden="true" />
+            <ArrowLeft className="size-3.5 text-gold" aria-hidden="true" />
             <span className="hidden sm:inline">Retour</span>
           </button>
         )}
         <div className="min-w-0">
-          {categoryLabel && (
-            <p className="text-[#7B5E2A] hidden truncate text-[10.5px] leading-3 font-semibold tracking-[0.06em] uppercase sm:block">
-              {categoryLabel}
-            </p>
-          )}
-          <h1 className="font-serif truncate text-[19px] leading-6 font-semibold tracking-tight text-[#141C2F] sm:text-[22px]">
+          <h1 className="font-serif truncate text-[19px] leading-6 font-semibold tracking-tight text-foreground sm:text-[22px]">
             {title}
           </h1>
         </div>
@@ -158,12 +150,12 @@ export function AppTopbar({
               onClick={() => setWindowsMenuOpen((o) => !o)}
               aria-label="Fenêtres flottantes"
               aria-expanded={windowsMenuOpen}
-              className="hidden h-8.5 items-center gap-1.5 rounded-md border border-[#E6E0D4] bg-white/90 px-2.5 text-xs font-medium text-[#1E2D6B] transition-colors hover:border-[#1E2D6B]/40 hover:bg-[#FAF8F4] sm:inline-flex"
+              className="hidden h-8.5 items-center gap-1.5 rounded-md border border-border bg-surface/90 px-2.5 text-xs font-medium text-primary transition-colors hover:border-primary/40 hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:inline-flex"
             >
-              <AppWindow className="size-3.5 text-[#C29B59]" />
+              <AppWindow className="size-3.5 text-gold" />
               <span>Fenêtres</span>
               {openFloatingIds.length > 0 && (
-                <span className="flex size-4 items-center justify-center rounded-full bg-[#1E2D6B] font-mono text-[10px] font-semibold text-white tabular-nums">
+                <span className="flex size-4 items-center justify-center rounded-full bg-primary font-mono text-[10px] font-semibold text-primary-ink tabular-nums">
                   {openFloatingIds.length}
                 </span>
               )}
@@ -175,10 +167,10 @@ export function AppTopbar({
                   ref={windowsMenuRef}
                   data-slot="floating-launcher-portal"
                   style={{ top: menuCoords.top, right: menuCoords.right }}
-                  className="fixed z-50 flex w-72 flex-col overflow-hidden rounded-xl border border-[#E6E0D4] bg-white shadow-xl"
+                  className="fixed z-50 flex w-72 flex-col overflow-hidden rounded-xl bg-surface shadow-[var(--shadow-elevated)]"
                 >
-                  <div className="border-b border-[#E6E0D4] bg-[#FAF8F4] px-3.5 py-2.5">
-                    <p className="font-serif text-sm font-semibold text-[#141C2F]">
+                  <div className="border-b border-border bg-background px-3.5 py-2.5">
+                    <p className="font-serif text-sm font-semibold text-foreground">
                       Fenêtres flottantes
                     </p>
                     <p className="text-muted-foreground text-[11px]">
@@ -197,16 +189,16 @@ export function AppTopbar({
                             onOpenFloating(mod.id);
                             setWindowsMenuOpen(false);
                           }}
-                          className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[#FAF8F4]"
+                          className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                         >
-                          <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-[#1E2D6B]/10 text-[#1E2D6B]">
+                          <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
                             <Icon className="size-4" />
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="flex items-center gap-1.5 text-xs font-semibold text-[#141C2F]">
+                            <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
                               <span className="truncate">{mod.title}</span>
                               {isOpen && (
-                                <span className="shrink-0 rounded-full bg-[#E6D2A8]/50 px-1.5 py-0.5 text-[9.5px] font-semibold text-[#8C6825]">
+                                <span className="shrink-0 rounded-full bg-gold-soft px-1.5 py-0.5 text-[9.5px] font-semibold text-gold-ink">
                                   Ouverte
                                 </span>
                               )}

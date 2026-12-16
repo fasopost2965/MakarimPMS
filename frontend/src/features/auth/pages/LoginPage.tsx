@@ -92,9 +92,9 @@ export function LoginPage({
     .map(([, label]) => label);
 
   return (
-    <div className="flex min-h-screen w-full overflow-hidden bg-[#FAF8F4]">
+    <div className="flex min-h-screen w-full overflow-hidden bg-background">
       {/* Colonne gauche — Photographie éditoriale Hôtel Makarim Tétouan */}
-      <div className="relative hidden w-[54%] shrink-0 overflow-hidden bg-[#131D47] lg:flex lg:flex-col lg:justify-between">
+      <div className="relative hidden w-[54%] shrink-0 overflow-hidden bg-hero-bg lg:flex lg:flex-col lg:justify-between">
         <motion.img
           src={heroImageSrc}
           alt={hotelName}
@@ -132,19 +132,19 @@ export function LoginPage({
               <span className="font-serif block text-xl font-semibold tracking-tight text-white drop-shadow-xs">
                 {hotelName}
               </span>
-              <span className="block text-[11px] font-medium tracking-[0.18em] text-[#F0DCAC] uppercase">
-                Tétouan · Maroc
+              <span className="block text-xs font-medium text-gold-light">
+                Tétouan, Maroc
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 rounded-full border border-white/20 bg-[#131D47]/55 px-3.5 py-1.5 text-xs text-white backdrop-blur-md">
-            <Clock className="size-3.5 text-[#F0DCAC]" aria-hidden="true" />
+          <div className="flex items-center gap-2 rounded-full border border-white/20 bg-hero-bg/75 px-3.5 py-1.5 text-xs text-white">
+            <Clock className="size-3.5 text-gold-light" aria-hidden="true" />
             <span className="font-mono font-semibold tabular-nums">
               {timeStr}
             </span>
-            <span className="text-white/40">·</span>
-            <span className="text-[11px] text-[#F0DCAC]">
+            <span className="text-white/40">/</span>
+            <span className="text-[11px] text-gold-light">
               {getShiftLabel(now.getHours())}
             </span>
           </div>
@@ -160,14 +160,18 @@ export function LoginPage({
           <motion.div
             initial={{ scaleX: 0 }}
             animate={{ scaleX: 1 }}
-            transition={{ duration: 0.65, delay: 0.35, ease: [0.22, 1, 0.36, 1] }}
+            transition={{
+              duration: 0.65,
+              delay: 0.35,
+              ease: [0.22, 1, 0.36, 1],
+            }}
             style={{ transformOrigin: 'left' }}
-            className="mb-4 h-0.5 w-14 bg-[#C29B59]"
+            className="mb-4 h-0.5 w-14 bg-gold"
           />
           <h1 className="font-serif max-w-md text-3xl leading-snug font-semibold text-white drop-shadow-xs">
             L&apos;art de recevoir, piloté avec précision.
           </h1>
-          <p className="mt-2.5 max-w-md text-sm leading-relaxed text-white/80">
+          <p className="mt-2.5 max-w-md text-sm leading-relaxed text-pretty text-white/85">
             Réception, réservations, gouvernance, restauration et facturation
             réunis dans un espace unique dédié aux équipes de l&apos;{hotelName}
             .
@@ -185,7 +189,7 @@ export function LoginPage({
                     delay: 0.45 + idx * 0.07,
                     ease: [0.22, 1, 0.36, 1],
                   }}
-                  className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11.5px] font-medium text-white/90 backdrop-blur-sm"
+                  className="rounded-full border border-white/20 bg-hero-bg/70 px-3 py-1 text-[11.5px] font-medium text-white/95"
                 >
                   {label}
                 </motion.span>
@@ -213,7 +217,7 @@ export function LoginPage({
         >
           {/* En-tête mobile/tablette */}
           <div className="mb-6 flex flex-col items-center gap-2.5 text-center lg:hidden">
-            <span className="flex size-14 items-center justify-center rounded-2xl border border-[#E6E0D4] bg-white p-2 shadow-sm">
+            <span className="flex size-14 items-center justify-center rounded-2xl border border-border bg-surface p-2 shadow-sm">
               <img
                 src={brandLogo}
                 alt={`Logo ${hotelName}`}
@@ -221,23 +225,23 @@ export function LoginPage({
               />
             </span>
             <div>
-              <p className="font-serif text-xl font-semibold text-[#1E2D6B]">
+              <p className="font-serif text-xl font-semibold text-primary">
                 {hotelName}
               </p>
-              <p className="text-[11px] tracking-[0.14em] text-[#8C7242] uppercase">
-                Tétouan · Système de Gestion Hôtelière
+              <p className="text-xs font-medium text-gold-ink">
+                Tétouan, Système de Gestion Hôtelière
               </p>
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-2xl border border-[#E6E0D4] bg-white shadow-[0_18px_48px_-14px_rgba(30,45,107,0.14)]">
+          <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-[var(--shadow-elevated)]">
             {/* Double filet signature Palace en haut de carte */}
-            <div className="h-1.5 w-full bg-[#1E2D6B]" />
-            <div className="h-0.5 w-full bg-[#C29B59]" />
+            <div className="h-1.5 w-full bg-primary" />
+            <div className="h-0.5 w-full bg-gold" />
 
             <div className="p-8 sm:p-9">
               <div className="mb-6 flex items-center gap-3">
-                <span className="hidden size-11 shrink-0 items-center justify-center rounded-xl border border-[#E6E0D4] bg-[#FAF8F4] p-1.5 lg:flex">
+                <span className="hidden size-11 shrink-0 items-center justify-center rounded-xl border border-border bg-background p-1.5 lg:flex">
                   <img
                     src={brandLogo}
                     alt={`Logo ${hotelName}`}
@@ -245,11 +249,11 @@ export function LoginPage({
                   />
                 </span>
                 <div>
-                  <h2 className="font-serif text-2xl font-semibold tracking-tight text-[#141C2F]">
+                  <h2 className="font-serif text-2xl font-semibold tracking-tight text-foreground">
                     Connexion
                   </h2>
-                  <p className="text-xs text-[#535C6E]">
-                    Accès sécurisé · Votre espace s&apos;adapte à votre profil
+                  <p className="text-xs text-pretty text-text-secondary">
+                    Accès sécurisé adapté à votre profil
                   </p>
                 </div>
               </div>
@@ -258,13 +262,13 @@ export function LoginPage({
                 <div className="flex flex-col gap-1.5">
                   <Label
                     htmlFor="email"
-                    className="text-xs font-semibold text-[#141C2F]"
+                    className="text-xs font-semibold text-foreground"
                   >
                     Adresse email
                   </Label>
                   <div className="relative">
                     <Mail
-                      className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#8C7242]"
+                      className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-gold-ink"
                       aria-hidden="true"
                     />
                     <Input
@@ -272,7 +276,7 @@ export function LoginPage({
                       type="email"
                       autoComplete="username"
                       placeholder="vous@hotelmakarim.ma"
-                      className="h-11 rounded-lg border-[#DED7C9] bg-[#FAF8F4]/70 pl-10 text-[#141C2F] placeholder:text-[#7B8394] focus:border-[#1E2D6B] focus:bg-white"
+                      className="h-11 rounded-lg border-input bg-background/70 pl-10 text-foreground placeholder:text-text-tertiary focus:border-primary focus:bg-surface"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       required
@@ -284,7 +288,7 @@ export function LoginPage({
                   <div className="flex items-center justify-between">
                     <Label
                       htmlFor="motDePasse"
-                      className="text-xs font-semibold text-[#141C2F]"
+                      className="text-xs font-semibold text-foreground"
                     >
                       Mot de passe
                     </Label>
@@ -292,7 +296,7 @@ export function LoginPage({
                       type="button"
                       variant="ghost"
                       size="xs"
-                      className="h-auto px-1.5 py-0.5 text-xs font-medium text-[#8C7242] hover:bg-[#FAF8F4] hover:text-[#1E2D6B]"
+                      className="h-auto px-1.5 py-0.5 text-xs font-medium text-gold-ink hover:bg-background hover:text-primary"
                       onClick={onForgotPassword}
                     >
                       Mot de passe oublié ?
@@ -300,7 +304,7 @@ export function LoginPage({
                   </div>
                   <div className="relative">
                     <Lock
-                      className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#8C7242]"
+                      className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-gold-ink"
                       aria-hidden="true"
                     />
                     <Input
@@ -308,7 +312,7 @@ export function LoginPage({
                       type="password"
                       autoComplete="current-password"
                       placeholder="••••••••"
-                      className="h-11 rounded-lg border-[#DED7C9] bg-[#FAF8F4]/70 pl-10 text-[#141C2F] placeholder:text-[#7B8394] focus:border-[#1E2D6B] focus:bg-white"
+                      className="h-11 rounded-lg border-input bg-background/70 pl-10 text-foreground placeholder:text-text-tertiary focus:border-primary focus:bg-surface"
                       value={motDePasse}
                       onChange={(e) => setMotDePasse(e.target.value)}
                       required
@@ -325,7 +329,7 @@ export function LoginPage({
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -6 }}
                       transition={{ duration: 0.2 }}
-                      className="rounded-lg border border-[#F6C8C5] bg-[#FDECEB] px-3 py-2 text-xs font-medium text-[#8F241D]"
+                      className="rounded-lg border border-destructive-border bg-destructive-soft px-3 py-2 text-xs font-medium text-destructive-ink"
                     >
                       {error}
                     </motion.p>
@@ -340,7 +344,7 @@ export function LoginPage({
                   <Button
                     type="submit"
                     disabled={submitting}
-                    className="mt-2 h-11 w-full rounded-lg bg-[#1E2D6B] text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#152154]"
+                    className="mt-2 h-11 w-full rounded-lg bg-primary text-sm font-semibold text-primary-ink shadow-sm transition-colors hover:bg-primary-hover"
                   >
                     {submitting ? 'Connexion en cours…' : 'Se connecter'}
                   </Button>
@@ -349,8 +353,8 @@ export function LoginPage({
             </div>
           </div>
 
-          <p className="mt-5 text-center text-[11px] text-[#7B8394]">
-            {hotelName} · Système de Gestion Hôtelière (PMS)
+          <p className="mt-5 text-center text-[11px] text-text-tertiary">
+            {hotelName}, Système de Gestion Hôtelière (PMS)
           </p>
         </motion.div>
       </div>

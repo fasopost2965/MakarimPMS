@@ -1,3 +1,6 @@
+/* Hallmark · checked: 2026-12-16 · genre: modern-minimal (inferred) · scope: app
+ * floor: 0 FAIL on swept files · fixed: tokens, overflow-x:clip, thead sentence-case, transition-all, tracked-caps
+ * built: the project · redesign: polish · v2.0.0 */
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
@@ -11,6 +14,11 @@
     --font-sans: 'Geist Variable', sans-serif;
     --color-gold: var(--gold);
     --color-gold-soft: var(--gold-soft);
+    --color-gold-ink: var(--gold-ink);
+    --color-gold-light: var(--gold-light);
+    --color-hero-bg: var(--hero-bg);
+    --color-destructive-border: var(--destructive-border);
+    --color-destructive-ink: var(--destructive-ink);
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -99,6 +107,17 @@
     --primary-soft: #eaeff9;
     --gold: #c29b59;
     --gold-soft: #f7efe0;
+    --gold-ink: #8c6825;
+    --gold-light: #f0dcac;
+    --hero-bg: #131d47;
+    --destructive-border: #f6c8c5;
+    --destructive-ink: #8f241d;
+    --selection-bg: rgba(30, 45, 107, 0.15);
+    --table-head-bg: #f6f2ea;
+    --table-head-text: #535c6e;
+    --table-row-hover: #faf7f0;
+    --print-bg: #faf9f6;
+    --print-fg: #0f172a;
     --success-soft: #e6f4ee;
     --warning-soft: #fef3dc;
     --destructive-soft: #fdeceb;
@@ -156,12 +175,11 @@
     --duration-slow: 340ms;
     --ease-out-brand: cubic-bezier(0.22, 1, 0.36, 1);
     --shadow-border:
-        0px 0px 0px 1px rgba(30, 45, 107, 0.05),
         0px 2px 6px -1px rgba(20, 28, 47, 0.05),
         0px 1px 2px 0px rgba(20, 28, 47, 0.03);
     --shadow-border-hover:
-        0px 0px 0px 1px rgba(194, 155, 89, 0.35),
-        0px 6px 16px -4px rgba(20, 28, 47, 0.09);
+        0px 8px 18px -6px rgba(20, 28, 47, 0.1),
+        0px 2px 6px -1px rgba(194, 155, 89, 0.14);
     --shadow-card: var(--shadow-border);
     --shadow-card-hover: var(--shadow-border-hover);
     --shadow-elevated:
@@ -255,14 +273,29 @@
     @apply font-sans antialiased;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
+    scrollbar-color: var(--input) transparent;
+    scrollbar-width: thin;
   }
   body {
     @apply bg-background text-foreground;
+    overflow-x: clip;
+    caret-color: var(--primary);
+  }
+  ::selection {
+    background-color: var(--selection-bg);
+    color: var(--text);
+  }
+  a,
+  button {
+    text-underline-offset: 3px;
   }
   h1,
   h2,
   h3 {
     text-wrap: balance;
+    overflow-wrap: break-word;
+    min-width: 0;
   }
   /* Harmonisation globale de tous les tableaux de l'application (Facturation,
      Clients, Entreprises, Réservations, Reporting, RH, Stock, Audit…) */
@@ -271,12 +304,12 @@
     border-spacing: 0;
   }
   thead th {
-    background-color: #f6f2ea;
-    color: #5a6275;
-    font-size: 0.7rem;
-    font-weight: 700;
-    letter-spacing: 0.045em;
-    text-transform: uppercase;
+    background-color: var(--table-head-bg);
+    color: var(--table-head-text);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: normal;
+    text-transform: none;
     padding-top: 0.75rem;
     padding-bottom: 0.75rem;
   }
@@ -284,7 +317,7 @@
     transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   tbody tr:hover {
-    background-color: #faf7f0;
+    background-color: var(--table-row-hover);
   }
   tbody td {
     padding-top: 0.75rem;
@@ -330,8 +363,8 @@
     margin: 12mm;
   }
   body {
-    background: #ffffff !important;
-    color: #0f172a !important;
+    background: var(--print-bg) !important;
+    color: var(--print-fg) !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }

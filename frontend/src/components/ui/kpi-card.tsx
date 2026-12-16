@@ -106,8 +106,8 @@ export function KpiCard({
           </span>
         )}
       </div>
-      {/* §1.4 — valeur KPI harmonisée Playfair/serif + tabular-nums. */}
-      <p className="font-serif text-[26px] leading-8 font-semibold tracking-tight tabular-nums">
+      {/* Chiffres tabulaires alignés (Geist Variable lining figures) pour une lecture opérationnelle homogène */}
+      <p className="font-sans text-[28px] leading-8 font-bold tracking-[-0.025em] text-foreground tabular-nums">
         {value}
       </p>
       {progress !== undefined && (

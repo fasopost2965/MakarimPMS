@@ -143,19 +143,15 @@ export function BillingPage({
     BILLING_TABS.find((t) => t.key === view) ?? BILLING_TABS[0];
 
   return (
-    <div className="min-h-full w-full bg-[#FAF8F4]">
+    <div className="min-h-full w-full bg-background">
       <div className="mx-auto flex w-full max-w-[1600px] min-w-0 flex-col gap-5 p-4 sm:p-6">
         {/* En-tête Palace 5* */}
-        <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E6E0D4] pb-4">
+        <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
           <div className="flex min-w-0 flex-col gap-1">
-            <span className="inline-flex items-center gap-2 text-[11px] font-semibold tracking-[0.14em] text-[#7B5E2A] uppercase">
-              <span className="h-0.5 w-5 rounded-full bg-[#C29B59]" />
-              Finance &amp; Trésorerie · Makarim Palace
-            </span>
-            <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#141C2F] sm:text-[30px]">
+            <h1 className="font-serif text-2xl font-semibold tracking-tight text-foreground sm:text-[30px]">
               Facturation &amp; Folios
             </h1>
-            <p className="text-xs text-[#535C6E]">
+            <p className="text-xs text-text-secondary">
               Registre des factures émises, facturation multi-folios des
               séjours, encaissements, City Ledger &amp; avoirs.
             </p>
@@ -165,11 +161,13 @@ export function BillingPage({
             type="button"
             variant="outline"
             size="sm"
-            className="h-9 shrink-0 gap-2 rounded-xl border-[#E6E0D4] bg-white text-[#1E2D6B] hover:border-[#C29B59] hover:bg-[#FAF8F4]"
+            className="h-9 shrink-0 gap-2 rounded-xl border-border bg-surface text-primary hover:border-gold hover:bg-background"
             onClick={handleRefresh}
             disabled={refreshing}
           >
-            <RefreshCw className={cn('size-4', refreshing && 'animate-spin')} />
+            <RefreshCw
+              className={cn('size-4', refreshing && 'motion-safe:animate-spin')}
+            />
             Actualiser
           </Button>
         </header>
@@ -183,7 +181,7 @@ export function BillingPage({
             Array.from({ length: 4 }, (_, index) => (
               <KpiCardSkeleton
                 key={index}
-                className="border-[#E6E0D4] bg-white"
+                className="border-border bg-surface"
               />
             ))
           ) : (
@@ -194,7 +192,7 @@ export function BillingPage({
                 hint="Chiffre d'affaires facturé TTC (hors avoirs)"
                 icon={Receipt}
                 tone="primary"
-                className="border-[#E6E0D4] bg-white"
+                className="border-border bg-surface"
               />
               <KpiCard
                 label="Factures émises"
@@ -204,9 +202,9 @@ export function BillingPage({
                 tone="success"
                 onClick={() => setView('factures')}
                 className={cn(
-                  'border-[#E6E0D4] bg-white',
+                  'border-border bg-surface',
                   view === 'factures' &&
-                    'border-[#1E2D6B] ring-1 ring-[#1E2D6B]/15',
+                    'border-primary ring-1 ring-primary/15',
                 )}
               />
               <KpiCard
@@ -217,9 +215,8 @@ export function BillingPage({
                 tone={kpis.aFacturer > 0 ? 'warning' : 'neutral'}
                 onClick={() => setView('a-facturer')}
                 className={cn(
-                  'border-[#C29B59]/50 bg-white',
-                  view === 'a-facturer' &&
-                    'border-[#C29B59] ring-1 ring-[#C29B59]/30',
+                  'border-gold/50 bg-surface',
+                  view === 'a-facturer' && 'border-gold ring-1 ring-gold/30',
                 )}
               />
               <KpiCard
@@ -230,9 +227,9 @@ export function BillingPage({
                 tone={Number(kpis.aEncaisser) > 0 ? 'warning' : 'neutral'}
                 onClick={() => setView('paiements')}
                 className={cn(
-                  'border-[#E6E0D4] bg-white',
+                  'border-border bg-surface',
                   view === 'paiements' &&
-                    'border-[#1E2D6B] ring-1 ring-[#1E2D6B]/15',
+                    'border-primary ring-1 ring-primary/15',
                 )}
               />
             </>
@@ -240,12 +237,12 @@ export function BillingPage({
         </section>
 
         {/* Barre d'onglets métiers & filtres */}
-        <section className="flex flex-col gap-3 rounded-2xl border border-[#E6E0D4] bg-white p-4 shadow-[0_8px_24px_-12px_rgba(30,45,107,0.08)]">
+        <section className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div
               role="tablist"
               aria-label="Vue Facturation"
-              className="flex w-fit shrink-0 flex-wrap gap-1 rounded-xl border border-[#E6E0D4] bg-[#FAF8F4] p-1"
+              className="flex w-fit shrink-0 flex-wrap gap-1 rounded-xl border border-border bg-background p-1"
             >
               {BILLING_TABS.map((tab) => {
                 const Icon = tab.icon;
@@ -258,17 +255,17 @@ export function BillingPage({
                     aria-selected={active}
                     onClick={() => setView(tab.key)}
                     className={cn(
-                      'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors',
+                      'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                       active
-                        ? 'bg-[#1E2D6B] text-[#FAF8F4] shadow-xs'
-                        : 'text-[#535C6E] hover:bg-white hover:text-[#141C2F]',
+                        ? 'bg-primary text-primary-ink shadow-xs'
+                        : 'text-text-secondary hover:bg-surface hover:text-foreground',
                     )}
                   >
                     <Icon
                       aria-hidden="true"
                       className={cn(
                         'size-3.5',
-                        active ? 'text-[#E6D2A8]' : 'text-[#7D5E29]',
+                        active ? 'text-gold-light' : 'text-gold-ink',
                       )}
                     />
                     {tab.label}
@@ -279,13 +276,13 @@ export function BillingPage({
 
             <div className="flex flex-wrap items-end gap-2.5">
               <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[#535C6E]" />
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-text-secondary" />
                 <Input
                   aria-label="Recherche"
                   placeholder="Numéro, client, chambre…"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="h-9 w-56 border-[#E6E0D4] bg-[#FAF8F4]/50 pr-8 pl-8 focus-visible:bg-white"
+                  className="h-9 w-56 border-border bg-background/50 pr-8 pl-8 focus-visible:bg-surface"
                 />
                 {search && (
                   <Button
@@ -304,7 +301,7 @@ export function BillingPage({
               <div className="flex flex-col gap-1">
                 <Label
                   htmlFor="billing-from"
-                  className="text-[10px] font-medium text-[#535C6E]"
+                  className="text-[10px] font-medium text-text-secondary"
                 >
                   Du
                 </Label>
@@ -313,14 +310,14 @@ export function BillingPage({
                   type="date"
                   value={from}
                   onChange={(e) => setFrom(e.target.value)}
-                  className="h-9 w-36 border-[#E6E0D4] bg-[#FAF8F4]/50 focus-visible:bg-white"
+                  className="h-9 w-36 border-border bg-background/50 focus-visible:bg-surface"
                 />
               </div>
 
               <div className="flex flex-col gap-1">
                 <Label
                   htmlFor="billing-to"
-                  className="text-[10px] font-medium text-[#535C6E]"
+                  className="text-[10px] font-medium text-text-secondary"
                 >
                   Au
                 </Label>
@@ -329,7 +326,7 @@ export function BillingPage({
                   type="date"
                   value={to}
                   onChange={(e) => setTo(e.target.value)}
-                  className="h-9 w-36 border-[#E6E0D4] bg-[#FAF8F4]/50 focus-visible:bg-white"
+                  className="h-9 w-36 border-border bg-background/50 focus-visible:bg-surface"
                 />
               </div>
 
@@ -338,7 +335,7 @@ export function BillingPage({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-9 gap-1.5 border-[#E6E0D4] text-[#535C6E] hover:border-[#C29B59] hover:text-[#141C2F]"
+                  className="h-9 gap-1.5 border-border text-text-secondary hover:border-gold hover:text-foreground"
                   onClick={handleResetFilters}
                 >
                   <RotateCcw className="size-3.5" />
@@ -348,14 +345,13 @@ export function BillingPage({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 border-t border-[#E6E0D4]/70 pt-2.5 text-xs text-[#535C6E]">
-            <span className="size-1.5 shrink-0 rounded-full bg-[#C29B59]" />
+          <div className="flex items-center border-t border-border/70 pt-2.5 text-xs text-text-secondary">
             <span>{activeTabMeta.subtitle}</span>
           </div>
         </section>
 
         {/* Contenu métier borné & paginé */}
-        <section className="min-w-0 rounded-2xl border border-[#E6E0D4] bg-white p-4 shadow-[0_8px_24px_-12px_rgba(30,45,107,0.08)] sm:p-5">
+        <section className="min-w-0 rounded-2xl border border-border bg-surface p-4 shadow-[var(--shadow-card)] sm:p-5">
           <div className="max-h-[calc(100vh-360px)] min-h-[280px] overflow-y-auto pr-0.5">
             {view === 'factures' && (
               <InvoicesView
